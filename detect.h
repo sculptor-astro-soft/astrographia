@@ -30,6 +30,7 @@ typedef struct {
     double gain;         /* e-/ADU, for the SNR (default 1, or EGAIN/GAIN from the header) */
     double satlevel;     /* pixels at or above this are saturated (0 = unknown) */
     double min_fwhm;     /* reject sharper detections: hot pixels and cosmic rays (default 0.8 px) */
+    double aperture;     /* fixed aperture radius in px; 0 = 1.5 FWHM of each star (default) */
 } DetectParams;
 
 void detect_defaults(DetectParams *p);
