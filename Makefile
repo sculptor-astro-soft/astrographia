@@ -14,7 +14,7 @@ APP  = astrographia
 
 all: $(APP)
 
-APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/main.o
+APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/main.o
 
 $(APP): $(CORE) $(APPOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
@@ -40,6 +40,9 @@ src/report.o: src/report.c src/*.h core/*.h
 
 # these use GLib (key files, user folders) but not GTK
 src/cli.o src/config.o src/reduce.o src/obsparse.o src/orbreport.o: src/%.o: src/%.c src/*.h core/*.h
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
+
+src/splash.o: src/splash.c src/splash.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
 src/main.o: src/main.c src/*.h core/*.h
