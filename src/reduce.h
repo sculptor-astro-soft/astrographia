@@ -27,6 +27,9 @@ int  reduce_frame(Frame *f, const Config *c, CatCache *cc, const double *hint, c
 /* Aligns f with ref by its stars (both detected): fills f->to_ref and f->from_ref. */
 int  align_frame(Frame *f, const Frame *ref, char *msg, size_t len);
 
+/* Alignment from the two plates (or WCS), without matching stars. */
+int  align_frame_by_plate(Frame *f, const Frame *ref);
+
 void config_detect_params(const Config *c, DetectParams *dp);
 
 #endif

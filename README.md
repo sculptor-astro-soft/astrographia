@@ -9,10 +9,12 @@ astrometría fotográfica que empezó en 1887.
 Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
 Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
 
-## Qué hace (versión 0.3)
+## Qué hace (versión 0.4)
 
-Con la versión 0.2 ya se puede hacer astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3,
-alinear y animar la serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC.
+Se puede hacer la astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3, alinear y animar la
+serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC. Desde la 0.4 también calcula la órbita: una
+provisoria de Väisälä con una sola noche, para volver a encontrar el objeto, y una ajustada por mínimos cuadrados con
+varias noches, a partir de las mediciones o de reportes al MPC sin abrir ninguna imagen.
 
 ### Reducción de placa
 - **Catálogo**: Gaia DR3 por VizieR (en línea, con una copia local de cada campo), los paquetes Gaia de Uranographia
@@ -25,6 +27,34 @@ alinear y animar la serie, medir el objeto cuadro por cuadro y armar el reporte 
 - Pestaña **Referencia** con las estrellas usadas y sus residuos en AR y Dec; en la imagen, el catálogo como cruces
   azules y las estrellas rechazadas con una X roja (C para mostrarlo u ocultarlo).
 - **Punto cero fotométrico** contra el catálogo: magnitud de cualquier estrella bajo el cursor y del objeto medido.
+
+### Registro y WCS
+- Cada reducción se agrega a **`astrographia.log`**, en la carpeta de las imágenes, como el registro de Astrometrica:
+  imagen, hora, sitio, escala, centro, catálogo, rms, punto cero, las **constantes de placa** de cada término y **todas
+  las estrellas detectadas** con su posición ajustada, magnitud, SNR y FWHM, marcadas como de referencia usada (R),
+  rechazada (X) o saturada (S); las de referencia llevan la posición del catálogo y los residuos en AR y Dec.
+- La placa se **guarda en la cabecera de cada imagen como WCS** (TAN, o TAN-SIP para los órdenes 2 y 3), legible por
+  DS9, astropy o Aladin, con PLTSOLVD y el rms. Los datos de la imagen no se tocan.
+- Al abrir imágenes que ya tienen ese WCS, quedan reducidas sin hacer nada, y la serie **se alinea por las placas**,
+  sin detectar ni emparejar estrellas.
+- Las dos cosas se pueden apagar en Preferencias → Reducción.
+
+### Órbitas (Ctrl+B)
+- **Una noche: órbita provisoria de Väisälä.** Con dos o más posiciones de la misma noche supone que el objeto está en
+  el perihelio a mitad del arco con órbita circular (el criterio clásico para un objeto nuevo del cinturón principal;
+  si el movimiento es demasiado rápido para una circular, prueba excentricidades mayores). Da elementos indicativos y
+  **efemérides con un radio de búsqueda** para las noches siguientes: el que abarcan las variantes de Väisälä
+  (e de 0 a 0.3, en perihelio y en afelio) junto con el error del movimiento medido.
+- **Varias noches: mínimos cuadrados.** Arranca con el método de Gauss (tres posiciones de noches distintas) y con
+  Väisälä, y corrige los seis elementos por Levenberg-Marquardt, rechazando las posiciones a más de 3σ. Con arcos de más
+  de dos semanas integra el movimiento con **las perturbaciones de los ocho planetas**. Da los elementos osculantes
+  (eclíptica J2000) con su incertidumbre, H (sistema HG), los residuos O−C de cada posición y efemérides con su elipse
+  de incertidumbre de 3σ.
+- **Fuentes**: las mediciones de la sesión y **reportes al MPC** en 80 columnas o ADES PSV, de una o de varias noches,
+  propios o de otros observatorios; no hace falta abrir imágenes. Las designaciones se desempaquetan solas.
+- En las imágenes reducidas, la órbita **marca dónde debería estar el objeto** y el círculo de búsqueda.
+- Los observatorios ajenos salen de la lista de códigos del MPC (`ObsCodes.html`, que se baja una vez con un botón);
+  el propio, de las coordenadas de Preferencias. La Tierra viene de ERFA (`eraEpv00`) y los planetas de `eraPlan94`.
 
 ### Alinear, animar y medir
 - **Alinear la serie** (A) con la imagen del medio (por hora), por las estrellas de cada imagen (la misma rutina de
@@ -66,7 +96,7 @@ nocturna, aspecto clásico Unix y una tecla para cada cosa (F1 las lista).
 
 ```sh
 make            # necesita gtk+2 (2.24) y pkg-config
-make check      # pruebas del núcleo con imágenes sintéticas (no necesita pantalla)
+make check      # pruebas del núcleo, los reportes y las órbitas (no necesita pantalla)
 make demo       # una serie sintética de prueba en demo/, con un asteroide y su catálogo
 ./astrographia demo/*.fits
 make install    # en /usr/local; PREFIX=/usr para instalarlo en /usr
@@ -83,7 +113,15 @@ astrographia --detect imagen.fits                # lista de estrellas en la term
 astrographia --detect --csv estrellas.csv *.fits # tablas CSV (estrellas.csv.1, .2, … con varias imágenes)
 astrographia --solve --refs imagen.fits          # reducción de placa y residuos de las estrellas de referencia
 astrographia --import-cfg Astrometrica.cfg       # toma sitio, instrumento y parámetros de Astrometrica
+astrographia --solve --wcs --log red.log *.fits  # reduce, guarda el WCS en cada imagen y escribe el registro
+astrographia --orbit noche1.txt noche2.psv       # órbita y efemérides a partir de reportes al MPC
+astrographia --orbit reportes.txt --list         # los objetos que hay en los reportes
+astrographia imagenes*.fits reporte.txt          # abre la serie y deja el reporte listo para la órbita
 ```
+
+Opciones de `--orbit`: `--object D` (si no, el objeto con más posiciones), `--ephem "2026-12-02 03:00"` (comienzo de
+las efemérides; si no, la noche siguiente a la última posición), `--step H` (horas, 24), `--n N` (renglones, 7),
+`--code XXX` (lugar de las efemérides), `--obscodes` (volver a bajar la lista de observatorios) y `--out ARCHIVO`.
 
 Para probar la serie de demostración con su propio catálogo:
 `astrographia --solve demo/*.fits --catalog demo/catalogo.csv`, o en la ventana elegir «Tabla CSV propia» en
@@ -108,17 +146,18 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 |---|---|
 | 0.1 | Serie FITS, visor, niveles, blink, detección y medición de estrellas, cabecera, visión nocturna |
 | 0.2 | Gaia DR3 (VizieR, paquetes de Uranographia o CSV), reducción de placa de orden 1–3, alineado y animación, medición cuadro por cuadro, reporte MPC (80 columnas y ADES), configuración e importación de Astrometrica |
-| **0.3** | Histograma de Photometria, panel de serie angosto, alineado en la imagen del medio, botón de círculos, ventana de confirmación de cada marca con perfil radial y avisos |
-| 0.4 | Registro de transparencia (.log), magnitud límite, WCS escrito en la cabecera |
-| 0.5 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls) |
+| 0.3 | Histograma de Photometria, panel de serie angosto, alineado en la imagen del medio, botón de círculos, ventana de confirmación de cada marca con perfil radial y avisos |
+| **0.4** | Registro de la reducción (astrographia.log), WCS TAN-SIP en la cabecera y alineado por WCS; órbitas: Väisälä para una noche, Gauss y mínimos cuadrados con perturbaciones planetarias para varias, desde mediciones o reportes MPC/ADES; efemérides y posición prevista en la imagen |
+| 0.5 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
 | 0.6 | Objetos móviles: *track & stack* y búsqueda automática |
-| 0.7 | Órbitas: Gauss, Väisälä para arcos cortos, corrección diferencial |
+| 0.7 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
 
 ## Núcleo común
 
 La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS, tiempos, catálogos, emparejado
-por triángulos y alineado, reducción de placa) es C99 con libm, sin GTK, y se comparte con Photometria. Se prueba sola
-con `make check`.
+por triángulos y alineado, reducción de placa, órbitas) es C99 con libm, sin GTK, y se comparte con Photometria. Se
+prueba sola con `make check`. `core/erfa/` trae dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y
+los planetas), con su licencia BSD.
 
 ## Licencia
 

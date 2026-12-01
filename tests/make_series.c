@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
     }
     sflux[0] = 3e6;   /* one saturated star */
     /* the asteroid: about 1.8"/min towards the south-east, starting near the centre */
-    double ara = ra0 + 0.02, adec = dec0 + 0.03, dra = 1.5 / 3600 / cos(dec0 * M_PI / 180), ddec = -1.0 / 3600;
+    double ara = ra0 + 0.02, adec = dec0 + 0.03, dra = -0.5 / 3600 / cos(dec0 * M_PI / 180), ddec = -0.25 / 3600;
     /* the catalogue of this sky, so the demo can be reduced: RA, Dec (deg) and magnitude (zero point 25) */
     char cpath[512];
     snprintf(cpath, sizeof cpath, "%s/catalogo.csv", dir);

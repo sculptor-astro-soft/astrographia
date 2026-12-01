@@ -5,6 +5,8 @@
 #include "version.h"
 #include "config.h"
 #include "reduce.h"
+#include "platelog.h"
+#include "orbreport.h"
 
 #include <glib.h>
 
@@ -34,7 +36,17 @@ static void usage(FILE *o) {
         "  --uast DIR      catálogo: paquetes Gaia de Uranographia en DIR\n"
         "  --catalog F     catálogo: tabla CSV/TSV con AR y Dec en grados y magnitud\n"
         "  --center \"AR DEC\"  centro aproximado si la cabecera no lo trae (\"09 58 53 +28 21 35\")\n"
-        "  --refs          lista las estrellas de referencia con sus residuos\n\n"
+        "  --refs          lista las estrellas de referencia con sus residuos\n"
+        "  --log ARCHIVO   agrega la reducción al registro (como el .log de Astrometrica)\n"
+        "  --wcs           guarda la placa como WCS (TAN-SIP) en la cabecera de cada imagen\n\n"
+        "Opciones de --orbit:\n"
+        "  --object D      el objeto (\"596\", \"2010 AB12\", una designación temporal); si no, el de más posiciones\n"
+        "  --list          sólo lista los objetos de los reportes\n"
+        "  --ephem FECHA   comienzo de las efemérides (\"2026-12-02 03:00\"); si no, la noche siguiente\n"
+        "  --step H        paso en horas (24)       --n N   renglones (7)\n"
+        "  --code XXX      código del lugar para las efemérides (si no, el propio de la configuración)\n"
+        "  --obscodes      vuelve a bajar del MPC la lista de códigos de observatorio\n"
+        "  --out ARCHIVO   escribe el informe en un archivo\n\n"
         "  --version, --help\n", AG_VERSION);
 }
 
@@ -59,6 +71,94 @@ static void info(const Frame *f) {
     }
 }
 
+static int parse_when(const char *s, double *jd) {
+    int y, mo, d, h = 0, mi = 0;
+    double sec = 0;
+    if (!strcmp(s, "now") || !strcmp(s, "ahora")) {
+        GDateTime *n = g_date_time_new_now_utc();
+        *jd = jd_from_cal(g_date_time_get_year(n), g_date_time_get_month(n), g_date_time_get_day_of_month(n),
+                          g_date_time_get_hour(n), g_date_time_get_minute(n), g_date_time_get_seconds(n));
+        g_date_time_unref(n);
+        return 1;
+    }
+    int k = sscanf(s, "%d-%d-%d%*[ T]%d:%d:%lf", &y, &mo, &d, &h, &mi, &sec);
+    if (k < 3) return 0;
+    *jd = jd_from_cal(y, mo, d, h, mi, sec);
+    return 1;
+}
+
+static int cli_orbit(int argc, char **argv, const Config *cfg) {
+    const char *object = NULL, *when = NULL, *code = NULL, *out = NULL;
+    double step = 24;
+    int rows = 7, list = 0, refresh = 0, nfiles = 0;
+    char **files = calloc((size_t)argc, sizeof *files);
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        int more = i + 1 < argc;
+        if (!strcmp(a, "--orbit")) continue;
+        else if (!strcmp(a, "--object") && more) object = argv[++i];
+        else if (!strcmp(a, "--ephem") && more) when = argv[++i];
+        else if (!strcmp(a, "--step") && more) step = atof(argv[++i]);
+        else if (!strcmp(a, "--n") && more) rows = atoi(argv[++i]);
+        else if (!strcmp(a, "--code") && more) code = argv[++i];
+        else if (!strcmp(a, "--out") && more) out = argv[++i];
+        else if (!strcmp(a, "--list")) list = 1;
+        else if (!strcmp(a, "--obscodes")) refresh = 1;
+        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, "astrographia: opción desconocida %s\n\n", a); usage(stderr); free(files); return 2; }
+        else files[nfiles++] = argv[i];
+    }
+    if (!nfiles) { fprintf(stderr, "astrographia: --orbit necesita uno o más reportes\n"); free(files); return 2; }
+    Obs *o = NULL; int n = 0, cap = 0, skipped = 0;
+    for (int i = 0; i < nfiles; i++) {
+        char err[512] = "";
+        int r = obs_read_file(files[i], &o, &n, &cap, &skipped, err, sizeof err);
+        if (r <= 0) fprintf(stderr, "astrographia: %s\n", err);
+    }
+    free(files);
+    if (!n) { free(o); return 1; }
+    if (skipped) fprintf(stderr, "astrographia: %d renglones de satélite, radar o estación móvil no se usan\n", skipped);
+    const char **names; int no = obs_objects(o, n, &names);
+    if (list) {
+        for (int k = 0; k < no; k++) {
+            int c = 0; double a = 1e30, b = -1e30;
+            for (int i = 0; i < n; i++) if (!strcmp(o[i].desig, names[k])) { c++; a = fmin(a, o[i].jd_utc); b = fmax(b, o[i].jd_utc); }
+            char t1[40], t2[40]; fmt_iso(a, t1, sizeof t1, 0); fmt_iso(b, t2, sizeof t2, 0); t1[10] = t2[10] = 0;
+            printf("%-14s %4d posiciones  %s a %s\n", names[k], c, t1, t2);
+        }
+        free(names); free(o);
+        return 0;
+    }
+    free(names);
+    SiteList sites = { 0 };
+    char err[256] = "";
+    Site own; int own_ok = site_from_config(cfg, &own);
+    /* the list of observatories is needed only for codes other than the own one and the geocentre */
+    int need = refresh || (code && !(own_ok && !strncmp(code, own.code, 3)));
+    for (int i = 0; i < n && !need; i++)
+        if (strncmp(o[i].code, "500", 3) && !(own_ok && !strncmp(o[i].code, own.code, 3))) need = 1;
+    if (!need) ;
+    else if (obscodes_load(&sites, refresh, err, sizeof err) < 0) fprintf(stderr, "astrographia: %s; los códigos desconocidos se toman como geocéntricos\n", err);
+    else if (err[0]) fprintf(stderr, "astrographia: %s (se usa la lista guardada)\n", err);
+    OrbitJob j;
+    int rc = orbit_job_run(&j, o, n, object, &sites, &own, own_ok);
+    free(o);
+    if (code) {
+        const Site *s = sites_find(&sites, code);
+        if (s) j.eph_site = *s;
+        else if (own_ok && !strncmp(own.code, code, 3)) j.eph_site = own;
+        else fprintf(stderr, "astrographia: no conozco el código %s; efemérides para %s\n", code, j.eph_site.code);
+    }
+    double jd0 = orbit_job_default_start(&j);
+    if (when && !parse_when(when, &jd0)) fprintf(stderr, "astrographia: no entiendo la fecha \"%s\"\n", when);
+    FILE *f = out ? fopen(out, "w") : stdout;
+    if (!f) { fprintf(stderr, "astrographia: no se pudo escribir %s\n", out); orbit_job_free(&j); sites_free(&sites); return 1; }
+    orbit_job_report(f, &j, jd0, step / 24.0, rows);
+    if (out) { fclose(f); printf("%s: %s\n", out, j.msg); }
+    orbit_job_free(&j);
+    sites_free(&sites);
+    return rc ? 1 : 0;
+}
+
 int cli_main(int argc, char **argv) {
     int mode = 0;   /* 1 info, 2 detect */
     for (int i = 1; i < argc; i++) {
@@ -68,6 +168,7 @@ int cli_main(int argc, char **argv) {
         if (!strcmp(argv[i], "--detect")) mode = 2;
         if (!strcmp(argv[i], "--solve")) mode = 3;
         if (!strcmp(argv[i], "--import-cfg")) mode = 4;
+        if (!strcmp(argv[i], "--orbit")) mode = 5;
     }
     if (!mode) return -1;   /* not a command line call: open the window */
 
@@ -75,9 +176,11 @@ int cli_main(int argc, char **argv) {
     char cfgpath[1024];
     snprintf(cfgpath, sizeof cfgpath, "%s/astrographia/astrographia.ini", g_get_user_config_dir());
     config_load(&cfg, cfgpath);
+    if (mode == 5) return cli_orbit(argc, argv, &cfg);
     DetectParams dp;
     if (mode >= 3) config_detect_params(&cfg, &dp); else detect_defaults(&dp);
-    const char *csv = NULL, *center = NULL;
+    const char *csv = NULL, *center = NULL, *logpath = NULL;
+    int save_wcs = 0;
     int mid = mode >= 3 ? cfg.date_is_mid : 0, nfiles = 0, bad = 0, show_refs = 0;
     char **files = calloc((size_t)argc, sizeof *files);
     for (int i = 1; i < argc; i++) {
@@ -89,6 +192,8 @@ int cli_main(int argc, char **argv) {
         else if (!strcmp(a, "--catalog") && more) { cfg.cat_kind = CAT_CSV; snprintf(cfg.csv_path, sizeof cfg.csv_path, "%s", argv[++i]); }
         else if (!strcmp(a, "--center") && more) center = argv[++i];
         else if (!strcmp(a, "--refs")) show_refs = 1;
+        else if (!strcmp(a, "--log") && more) logpath = argv[++i];
+        else if (!strcmp(a, "--wcs")) save_wcs = 1;
         else if (!strcmp(a, "--sigma") && more) dp.kappa = atof(argv[++i]);
         else if (!strcmp(a, "--minpix") && more) dp.minpix = atoi(argv[++i]);
         else if (!strcmp(a, "--gain") && more) dp.gain = atof(argv[++i]);
@@ -141,6 +246,12 @@ int cli_main(int argc, char **argv) {
                 printf("%s  %s UTC\n  %s\n  centro %s %s   escala %.4f\"/px   ángulo %.2f°%s   catálogo %s\n",
                        f->name, t, msg, a, d, pl->scale, pl->rotation, pl->flipped ? "   espejada" : "", cc.cat.name);
                 if (pl->nzp) printf("  punto cero %.2f ± %.2f (%s, %d estrellas)\n", pl->zp, pl->zp_sig, cc.cat.mag_band, pl->nzp);
+                if (logpath && platelog_append(logpath, f, &cc.cat, &cfg)) { fprintf(stderr, "astrographia: no se pudo escribir %s\n", logpath); bad++; }
+                if (save_wcs) {
+                    char werr[300];
+                    if (frame_save_wcs(f, cc.cat.name, cc.cat.mag_band, werr, sizeof werr)) { fprintf(stderr, "astrographia: %s: %s\n", f->name, werr); bad++; }
+                    else printf("  WCS guardado en la cabecera\n");
+                }
                 if (show_refs) {
                     printf("     n        x        y    mag   dAR\"  dDec\"\n");
                     for (int k = 0; k < f->nrefs; k++) {

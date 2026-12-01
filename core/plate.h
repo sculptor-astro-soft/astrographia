@@ -40,6 +40,10 @@ int  plate_fit(Plate *pl, RefStar *r, int n, int order, double max_resid);
 void plate_pix2sky(const Plate *pl, double x, double y, double *ra, double *dec);
 int  plate_sky2pix(const Plate *pl, double ra, double dec, double *x, double *y);
 void plate_to_wcs(const Plate *pl, Wcs *w);       /* linear approximation at the centre */
+/* Exact conversion to a FITS WCS: TAN for order 1, TAN-SIP (with the inverse AP, BP) for orders 2 and 3. */
+int  plate_to_sip(const Plate *pl, int w, int h, Wcs *out);
+/* The other way: a plate (without reference stars) that reproduces a WCS read from a header. */
+int  plate_from_wcs(const Wcs *wc, int w, int h, Plate *pl);
 double plate_mag(const Plate *pl, double flux);   /* NAN without zero point */
 
 typedef struct {
