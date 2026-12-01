@@ -182,10 +182,13 @@ static const char *const DE_NAMES[] = { "DE_ICRS", "dec", "DEJ2000", "DE_deg", "
 static const char *const MAG_NAMES[] = { "Gmag", "phot_g_mean_mag", "mag", "Vmag", "Rmag", "f.mag", "rmag", "vmag", NULL };
 static const char *const PMRA_NAMES[] = { "pmRA", "pmra", NULL };
 static const char *const PMDE_NAMES[] = { "pmDE", "pmdec", NULL };
+static const char *const BP_NAMES[] = { "BPmag", "phot_bp_mean_mag", "bp", NULL };
+static const char *const RP_NAMES[] = { "RPmag", "phot_rp_mean_mag", "rp", NULL };
+static const char *const BPRP_NAMES[] = { "BP-RP", "bp_rp", "bprp", NULL };
 
 static int parse_rows(Catalog *c, char *text, double ra0, double dec0, double r, double mb, double mf, int vizier) {
     char *f[64];
-    int cra = -1, cde = -1, cmag = -1, cpa = -1, cpd = -1, have_cols = 0, skip = 0, got = 0;
+    int cra = -1, cde = -1, cmag = -1, cpa = -1, cpd = -1, cbp = -1, crp = -1, cbr = -1, have_cols = 0, skip = 0, got = 0;
     char *save = NULL;
     for (char *line = strtok_r(text, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         size_t l = strlen(line);
@@ -202,6 +205,7 @@ static int parse_rows(Catalog *c, char *text, double ra0, double dec0, double r,
                 /* a header line with column names */
                 cra = col_index(f, n, RA_NAMES); cde = col_index(f, n, DE_NAMES); cmag = col_index(f, n, MAG_NAMES);
                 cpa = col_index(f, n, PMRA_NAMES); cpd = col_index(f, n, PMDE_NAMES);
+                cbp = col_index(f, n, BP_NAMES); crp = col_index(f, n, RP_NAMES); cbr = col_index(f, n, BPRP_NAMES);
                 if (cmag >= 0) {
                     /* band from the column name: Gmag -> G, Vmag -> V, phot_g_mean_mag -> G, mag -> ? */
                     const char *m = f[cmag];
@@ -226,6 +230,12 @@ static int parse_rows(Catalog *c, char *text, double ra0, double dec0, double r,
         s.mag = (n > cmag && is_number(f[cmag], &v)) ? v : 99;
         if (cpa >= 0 && n > cpa && is_number(f[cpa], &v)) s.pmra = v;
         if (cpd >= 0 && n > cpd && is_number(f[cpd], &v)) s.pmdec = v;
+        double b, rr;
+        if (cbr >= 0 && n > cbr && is_number(f[cbr], &v)) { s.bprp = v; s.has_color = 1; }
+        else if (cbp >= 0 && crp >= 0 && n > cbp && n > crp && is_number(f[cbp], &b) && is_number(f[crp], &rr)) { s.bprp = b - rr; s.has_color = 1; }
+        /* colours mean something only next to a Gaia G */
+        if (s.has_color && strcmp(c->mag_band, "G")) s.has_color = 0;
+        if (s.has_color) c->has_color = 1;
         s.epoch = vizier ? 2016.0 : 2000.0;
         if (s.pmra != 0 || s.pmdec != 0) c->has_pm = 1;
         if (s.ra < 0 || s.ra >= 360 || s.dec < -90 || s.dec > 90) continue;
@@ -297,13 +307,13 @@ int cat_fetch_gaia(Catalog *c, const char *server, const char *cachedir, double 
                    double mb, double mf, int timeout_s, char *err, size_t errlen) {
     char cache[4096], tmp[4200], url[1024], tos[16];
     mkdirs(cachedir);
-    snprintf(cache, sizeof cache, "%s/gaiadr3_%.4f_%+.4f_r%.1f_m%.1f-%.1f.tsv", cachedir, ra, dec, radius * 60, mb, mf);
+    snprintf(cache, sizeof cache, "%s/gaiadr3c_%.4f_%+.4f_r%.1f_m%.1f-%.1f.tsv", cachedir, ra, dec, radius * 60, mb, mf);
     snprintf(c->name, sizeof c->name, "Gaia DR3");
     snprintf(c->mag_band, sizeof c->mag_band, "G");
     struct stat st;
     if (stat(cache, &st) || st.st_size < 200) {
         snprintf(url, sizeof url, "https://%s/viz-bin/asu-tsv?-source=I/355/gaiadr3&-c=%.6f%%20%s%.6f&-c.rm=%.2f"
-                 "&-out=RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag&-out.max=100000&-sort=Gmag&Gmag=%.2f..%.2f",
+                 "&-out=RA_ICRS,DE_ICRS,pmRA,pmDE,Gmag,BPmag,RPmag&-out.max=100000&-sort=Gmag&Gmag=%.2f..%.2f",
                  server, ra, dec < 0 ? "-" : "%2B", fabs(dec), radius * 60, mb, mf);
         snprintf(tmp, sizeof tmp, "%s.part", cache);
         snprintf(tos, sizeof tos, "%d", timeout_s);
