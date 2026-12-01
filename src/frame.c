@@ -21,8 +21,9 @@ static void measure(Frame *f) {
     if (!(f->sigma > 0)) f->sigma = 1;
 }
 
-void frame_retime(Frame *f, int start_is_mid) {
+void frame_retime(Frame *f, int start_is_mid, double offset_s) {
     f->have_time = exposure_times(&f->im.hdr, start_is_mid, &f->et);
+    if (f->have_time) { f->et.jd_start += offset_s / 86400.0; f->et.jd_mid += offset_s / 86400.0; }
 }
 
 Frame *frame_open(const char *path, int start_is_mid, char *err, size_t errlen, char *warn, size_t warnlen) {
@@ -34,7 +35,7 @@ Frame *frame_open(const char *path, int start_is_mid, char *err, size_t errlen, 
     f->name = dupstr(b ? b + 1 : path);
     f->w = f->im.w; f->h = f->im.h;
     measure(f);
-    frame_retime(f, start_is_mid);
+    frame_retime(f, start_is_mid, 0);
     if (!hdr_get_str(&f->im.hdr, "FILTER", f->filter, sizeof f->filter)) f->filter[0] = 0;
     if (!hdr_get_str(&f->im.hdr, "OBJECT", f->object, sizeof f->object)) f->object[0] = 0;
     wcs_from_header(&f->im.hdr, &f->wcs);
@@ -43,6 +44,7 @@ Frame *frame_open(const char *path, int start_is_mid, char *err, size_t errlen, 
 
 void frame_free(Frame *f) {
     if (!f) return;
+    free(f->refs);
     image_free(&f->im);
     free(f->stars);
     bgmesh_free(&f->mesh);
@@ -68,6 +70,7 @@ int frame_reload(Frame *f, char *err, size_t errlen) {
 int frame_detect(Frame *f, const DetectParams *base) {
     DetectParams p = *base;
     detect_params_from_header(&p, &f->im);
+    if (base->satlevel > 0) p.satlevel = base->satlevel;   /* the configured saturation wins over the data type */
     free(f->stars); f->stars = NULL; f->nstars = 0;
     bgmesh_free(&f->mesh);
     if (detect_stars(&f->im, &p, &f->mesh, &f->stars, &f->nstars)) return -1;
@@ -95,4 +98,48 @@ int frame_write_csv(const Frame *f, const char *path) {
         fprintf(o, "%.2f,%.3f,%.3f,%.3f,%.2f,%.2f,%.3f,%.1f,%.2f,%s\n", s->flux, s->fwhm, s->fwhm_x, s->fwhm_y, s->peak, s->bg, s->bgsig, s->snr, s->rap, fl);
     }
     return o == stdout ? fflush(o) : fclose(o);
+}
+
+int parse_sexa(const char *s, double *v) {
+    while (*s == ' ') s++;
+    int neg = *s == '-';
+    double p[3] = { 0, 0, 0 };
+    int n = 0;
+    const char *q = s;
+    if (*q == '+' || *q == '-') q++;
+    while (n < 3 && *q) {
+        char *e;
+        p[n] = strtod(q, &e);
+        if (e == q) break;
+        n++;
+        q = e;
+        while (*q == ' ' || *q == ':' || *q == 'h' || *q == 'd' || *q == 'm' || *q == '\'' || *q == 's') q++;
+    }
+    if (!n) return 0;
+    *v = p[0] + p[1] / 60 + p[2] / 3600;
+    if (neg) *v = -*v;
+    return 1;
+}
+
+int frame_guess_center(const Frame *f, double *ra, double *dec) {
+    if (f->solved) { plate_pix2sky(&f->plate, (f->w - 1) / 2.0, (f->h - 1) / 2.0, ra, dec); return 1; }
+    if (f->wcs.valid) { wcs_pix2sky(&f->wcs, (f->w - 1) / 2.0, (f->h - 1) / 2.0, ra, dec); return 1; }
+    char a[72], d[72];
+    const Header *h = &f->im.hdr;
+    if (hdr_get_str(h, "OBJCTRA", a, sizeof a) && hdr_get_str(h, "OBJCTDEC", d, sizeof d) &&
+        parse_sexa(a, ra) && parse_sexa(d, dec)) { *ra *= 15; return 1; }
+    /* RA/DEC: degrees if numeric, hours if sexagesimal text */
+    double r, de;
+    if (hdr_get_double(h, "RA", &r) && hdr_get_double(h, "DEC", &de)) { *ra = r; *dec = de; return 1; }
+    if (hdr_get_str(h, "RA", a, sizeof a) && hdr_get_str(h, "DEC", d, sizeof d) && parse_sexa(a, ra) && parse_sexa(d, dec)) {
+        *ra *= 15; return 1;
+    }
+    if (hdr_get_double(h, "CRVAL1", &r) && hdr_get_double(h, "CRVAL2", &de)) { *ra = r; *dec = de; return 1; }
+    return 0;
+}
+
+int frame_pix2sky(const Frame *f, double x, double y, double *ra, double *dec) {
+    if (f->solved) { plate_pix2sky(&f->plate, x, y, ra, dec); return 1; }
+    if (f->wcs.valid) { wcs_pix2sky(&f->wcs, x, y, ra, dec); return 1; }
+    return 0;
 }

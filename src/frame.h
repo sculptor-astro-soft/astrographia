@@ -7,6 +7,8 @@
 #include "../core/detect.h"
 #include "../core/wcs.h"
 #include "../core/timeconv.h"
+#include "../core/plate.h"
+#include "../core/match.h"
 
 typedef struct {
     char  *path, *name;
@@ -24,6 +26,15 @@ typedef struct {
     int    nstars;
     double fwhm;
     BgMesh mesh;
+    /* plate reduction */
+    int    solved;
+    Plate  plate;
+    RefStar *refs;
+    int    nrefs;
+    char   solve_msg[200];
+    /* alignment with the reference image of the series: reference = to_ref(this) */
+    int    aligned;
+    Affine to_ref, from_ref;
     unsigned long last_use;
 } Frame;
 
@@ -34,7 +45,14 @@ size_t frame_bytes(const Frame *f);
 int    frame_reload(Frame *f, char *err, size_t errlen);   /* reads the pixels again after eviction */
 void   frame_evict(Frame *f);
 int    frame_detect(Frame *f, const DetectParams *base);
-void   frame_retime(Frame *f, int start_is_mid);
+void   frame_retime(Frame *f, int start_is_mid, double offset_s);   /* offset: clock correction */
 int    frame_write_csv(const Frame *f, const char *path);  /* "-" = stdout */
+
+/* Approximate centre of the image: WCS, OBJCTRA/OBJCTDEC, RA/DEC or CRVAL. 1 if found. */
+int    frame_guess_center(const Frame *f, double *ra, double *dec);
+int    parse_sexa(const char *s, double *v);               /* "09 58 53", "+28:21:35", "149.72" */
+
+/* RA/Dec of an image point: the plate reduction if there is one, else the WCS of the header. */
+int    frame_pix2sky(const Frame *f, double x, double y, double *ra, double *dec);
 
 #endif

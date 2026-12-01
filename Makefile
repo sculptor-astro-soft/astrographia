@@ -8,12 +8,14 @@ GTKFLAGS = $(shell pkg-config --cflags gtk+-2.0) -DGLIB_DISABLE_DEPRECATION_WARN
 LIBS     = $(shell pkg-config --libs gtk+-2.0) -lm
 
 # core/: shared with Photometria; C99 + libm only, no GTK
-CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o
+CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o
 APP  = astrographia
 
 all: $(APP)
 
-$(APP): $(CORE) src/frame.o src/cli.o src/main.o
+APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/cli.o src/main.o
+
+$(APP): $(CORE) $(APPOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
 
 core/%.o: core/%.c core/*.h
@@ -22,8 +24,12 @@ core/%.o: core/%.c core/*.h
 src/frame.o: src/frame.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
 
-src/cli.o: src/cli.c src/*.h core/*.h
+src/report.o: src/report.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
+
+# these use GLib (key files, user folders) but not GTK
+src/cli.o src/config.o src/reduce.o: src/%.o: src/%.c src/*.h core/*.h
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
 src/main.o: src/main.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -DDATADIR='"$(DATADIR)"' -c -o $@ $<
@@ -32,8 +38,12 @@ src/main.o: src/main.c src/*.h core/*.h
 tests/core_test: tests/core_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
-check: tests/core_test
+tests/report_test: tests/report_test.c src/report.o src/config.o $(CORE)
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
+
+check: tests/core_test tests/report_test
 	./tests/core_test
+	./tests/report_test
 
 # a synthetic series to try the program: make demo && ./astrographia demo/*.fits
 tests/make_series: tests/make_series.c $(CORE)
@@ -56,6 +66,6 @@ uninstall:
 	rm -rf $(DESTDIR)$(DATADIR)
 
 clean:
-	rm -f core/*.o src/*.o $(APP) tests/core_test tests/make_series
+	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/make_series
 
 .PHONY: all check demo install uninstall clean
