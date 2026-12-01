@@ -377,6 +377,12 @@ int fits_read(const char *path, Image *im, char *err, size_t errlen, char *warn,
         else if (bitpix == 16) im->satlevel = bzero + bscale * 32767;
         else if (bitpix == 32) im->satlevel = bzero + bscale * 2147483647.0;
         if (hdu > 0) inherit_primary(&h, &prim);
+        /* bytes after the image that are not another HDU: the file was probably damaged in a transfer */
+        if (off < fsize) {
+            char nx[9] = "";
+            if (fseeko(f, off, SEEK_SET) == 0 && fread(nx, 1, 8, f) == 8 && strncmp(nx, "XTENSION", 8))
+                addwarn(warn, warnlen, "hay datos de más después de la imagen: el archivo puede estar dañado (¿se copió como texto?)");
+        } else if (off > fsize) addwarn(warn, warnlen, "falta el relleno final del archivo");
         im->hdr = h; hdr_init(&h);
         found = 1;
         break;

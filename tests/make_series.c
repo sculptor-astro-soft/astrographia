@@ -45,9 +45,18 @@ int main(int argc, char **argv) {
         sflux[i] = 800 * pow(10, 2.2 * pow(urand(), 2.2));   /* many faint, few bright */
     }
     sflux[0] = 3e6;   /* one saturated star */
-    /* the asteroid: 0.5"/min towards the south-east, starting near the centre */
-    double ara = ra0 + 0.02, adec = dec0 + 0.03, dra = 0.5 / 60 / 3600 / cos(dec0 * M_PI / 180), ddec = -0.35 / 60 / 3600;
-    double jd0 = jd_from_cal(2026, 12, 1, 2, 10, 0);
+    /* the asteroid: about 1.8"/min towards the south-east, starting near the centre */
+    double ara = ra0 + 0.02, adec = dec0 + 0.03, dra = 1.5 / 3600 / cos(dec0 * M_PI / 180), ddec = -1.0 / 3600;
+    /* the catalogue of this sky, so the demo can be reduced: RA, Dec (deg) and magnitude (zero point 25) */
+    char cpath[512];
+    snprintf(cpath, sizeof cpath, "%s/catalogo.csv", dir);
+    FILE *cf = fopen(cpath, "w");
+    if (cf) {
+        fprintf(cf, "ra,dec,mag\n");
+        for (int i = 1; i < NSTARS; i++) fprintf(cf, "%.7f,%.7f,%.2f\n", sra[i], sdec[i], 25 - 2.5 * log10(sflux[i]));
+        fclose(cf);
+        printf("%s\n", cpath);
+    }
     for (int f = 0; f < NFRAMES; f++) {
         Image im; image_init(&im); image_alloc(&im, W, H);
         double t_min = f * 6.0;                          /* one exposure every 6 minutes */
@@ -64,6 +73,10 @@ int main(int argc, char **argv) {
         }
         double ax, ay;
         wcs_sky2pix(&w, ara + dra * (t_min + 1), adec + ddec * (t_min + 1), &ax, &ay);
+        if (getenv("AG_DEMO_TRUTH")) {
+            char a[32], d[32]; fmt_ra(ara + dra * (t_min + 1), a, sizeof a, 2); fmt_dec(adec + ddec * (t_min + 1), d, sizeof d, 1);
+            fprintf(stderr, "asteroide imagen %d: x %.2f y %.2f  AR %s Dec %s\n", f + 1, ax + 1, ay + 1, a, d);
+        }
         add_star(&im, ax, ay, 9000, sig);
         for (int i = 0; i < W * H; i++) {
             double v = im.data[i] + grand() * sqrt(im.data[i] / 1.5 + 9 * 9);
@@ -87,6 +100,14 @@ int main(int argc, char **argv) {
         hdr_set_double(&im.hdr, "SITELAT", -34.80, NULL);
         hdr_set_double(&im.hdr, "SITELONG", -55.95, NULL);
         if (f % 2 == 0) wcs_to_header(&w, &im.hdr);       /* some frames already solved, some not */
+        {
+            /* approximate pointing, as the telescope control writes it: a couple of arcminutes off */
+            char a[32], d[32];
+            fmt_ra(ra0 + 0.03, a, sizeof a, 0); fmt_dec(dec0 - 0.02, d, sizeof d, 0);
+            a[8] = 0; d[9] = 0;
+            hdr_set_str(&im.hdr, "OBJCTRA", a, "nominal RA of the centre");
+            hdr_set_str(&im.hdr, "OBJCTDEC", d, "nominal Dec of the centre");
+        }
         hdr_add_history(&im.hdr, "Imagen sintética de Astrographia (tests/make_series.c)");
         char path[512], err[256];
         snprintf(path, sizeof path, "%s/campo-%03d.fits", dir, f + 1);
@@ -94,6 +115,5 @@ int main(int argc, char **argv) {
         printf("%s\n", path);
         image_free(&im);
     }
-    (void)jd0;
     return 0;
 }

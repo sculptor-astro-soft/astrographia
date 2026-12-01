@@ -1,0 +1,205 @@
+/* Astrographia — configuration. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+#include "config.h"
+
+#include <glib.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+void config_defaults(Config *c) {
+    memset(c, 0, sizeof *c);
+    snprintf(c->mpc_code, sizeof c->mpc_code, "500");
+    c->focal_mm = 0; c->pix_w_um = 0; c->pix_h_um = 0; c->saturation = 0;
+    c->pa = 0; c->var_pa = 180; c->var_focal = 5; c->pointing = 5;
+    c->cat_kind = CAT_VIZIER_GAIA;
+    snprintf(c->vizier, sizeof c->vizier, "vizier.cds.unistra.fr");
+    const char *xdg = g_get_user_data_dir();
+    snprintf(c->uast_dir, sizeof c->uast_dir, "%s/uranographia/packs", xdg);
+    c->mag_bright = 10; c->mag_faint = 18; c->timeout = 60;
+    detect_defaults(&c->dp);
+    c->aperture = 0;
+    c->order = 2; c->max_resid = 0.5; c->match_radius = 2.0;
+    c->date_is_mid = 0; c->time_offset = 0;
+    c->band[0] = 0;              /* empty: the band of the catalogue (G for Gaia DR3) */
+    c->mag_decimals = 1;
+}
+
+#define GS(grp, key, dst) do { char *s_ = g_key_file_get_string(k, grp, key, NULL); if (s_) { snprintf(dst, sizeof dst, "%s", s_); g_free(s_); } } while (0)
+#define GD(grp, key, dst) do { GError *e_ = NULL; double v_ = g_key_file_get_double(k, grp, key, &e_); if (!e_) dst = v_; else g_error_free(e_); } while (0)
+#define GI(grp, key, dst) do { GError *e_ = NULL; int v_ = g_key_file_get_integer(k, grp, key, &e_); if (!e_) dst = v_; else g_error_free(e_); } while (0)
+
+int config_load(Config *c, const char *path) {
+    GKeyFile *k = g_key_file_new();
+    if (!g_key_file_load_from_file(k, path, 0, NULL)) { g_key_file_free(k); return -1; }
+    GS("site", "mpc_code", c->mpc_code);
+    GD("site", "longitude", c->lon); GD("site", "latitude", c->lat); GD("site", "altitude", c->alt);
+    GS("site", "observer", c->observer); GS("site", "measurer", c->measurer);
+    GS("site", "contact1", c->contact1); GS("site", "contact2", c->contact2);
+    GS("site", "email", c->email); GS("site", "telescope", c->telescope);
+    GD("instrument", "focal_mm", c->focal_mm); GD("instrument", "pixel_w_um", c->pix_w_um); GD("instrument", "pixel_h_um", c->pix_h_um);
+    GD("instrument", "saturation", c->saturation); GI("instrument", "flip_h", c->flip_h); GI("instrument", "flip_v", c->flip_v);
+    GD("instrument", "pa", c->pa); GD("instrument", "var_pa", c->var_pa); GD("instrument", "var_focal", c->var_focal);
+    GD("instrument", "pointing", c->pointing);
+    GI("catalog", "kind", c->cat_kind); GS("catalog", "vizier", c->vizier); GS("catalog", "uast_dir", c->uast_dir);
+    GS("catalog", "csv", c->csv_path); GD("catalog", "mag_bright", c->mag_bright); GD("catalog", "mag_faint", c->mag_faint);
+    GI("catalog", "timeout", c->timeout);
+    GD("detect", "sigma", c->dp.kappa); GI("detect", "minpix", c->dp.minpix); GI("detect", "mesh", c->dp.mesh);
+    GI("detect", "edge", c->dp.edge); GI("detect", "max_stars", c->dp.maxstars); GI("detect", "method", c->dp.method);
+    GD("detect", "gain", c->dp.gain); GD("detect", "min_fwhm", c->dp.min_fwhm); GD("detect", "aperture", c->aperture);
+    GI("reduction", "order", c->order); GD("reduction", "max_resid", c->max_resid); GD("reduction", "match_radius", c->match_radius);
+    GI("time", "date_obs_is_mid", c->date_is_mid); GD("time", "offset", c->time_offset);
+    GS("report", "band", c->band); GI("report", "mag_decimals", c->mag_decimals);
+    g_key_file_free(k);
+    if (c->order < 1 || c->order > 3) c->order = 2;
+    if (c->cat_kind < 0 || c->cat_kind > 2) c->cat_kind = CAT_VIZIER_GAIA;
+    if (c->dp.kappa <= 0) c->dp.kappa = 5;
+    if (c->dp.minpix < 1) c->dp.minpix = 5;
+    if (c->dp.mesh < 8) c->dp.mesh = 64;
+    if (c->dp.method < 0 || c->dp.method > 1) c->dp.method = CENTROID_GAUSS;
+    if (c->dp.gain <= 0) c->dp.gain = 1;
+    if (c->timeout < 5) c->timeout = 60;
+    return 0;
+}
+
+int config_save(const Config *c, const char *path) {
+    GKeyFile *k = g_key_file_new();
+    /* keep the other groups of the file (the window settings) */
+    g_key_file_load_from_file(k, path, G_KEY_FILE_KEEP_COMMENTS, NULL);
+    g_key_file_set_string(k, "site", "mpc_code", c->mpc_code);
+    g_key_file_set_double(k, "site", "longitude", c->lon); g_key_file_set_double(k, "site", "latitude", c->lat);
+    g_key_file_set_double(k, "site", "altitude", c->alt);
+    g_key_file_set_string(k, "site", "observer", c->observer); g_key_file_set_string(k, "site", "measurer", c->measurer);
+    g_key_file_set_string(k, "site", "contact1", c->contact1); g_key_file_set_string(k, "site", "contact2", c->contact2);
+    g_key_file_set_string(k, "site", "email", c->email); g_key_file_set_string(k, "site", "telescope", c->telescope);
+    g_key_file_set_double(k, "instrument", "focal_mm", c->focal_mm);
+    g_key_file_set_double(k, "instrument", "pixel_w_um", c->pix_w_um); g_key_file_set_double(k, "instrument", "pixel_h_um", c->pix_h_um);
+    g_key_file_set_double(k, "instrument", "saturation", c->saturation);
+    g_key_file_set_integer(k, "instrument", "flip_h", c->flip_h); g_key_file_set_integer(k, "instrument", "flip_v", c->flip_v);
+    g_key_file_set_double(k, "instrument", "pa", c->pa); g_key_file_set_double(k, "instrument", "var_pa", c->var_pa);
+    g_key_file_set_double(k, "instrument", "var_focal", c->var_focal); g_key_file_set_double(k, "instrument", "pointing", c->pointing);
+    g_key_file_set_integer(k, "catalog", "kind", c->cat_kind); g_key_file_set_string(k, "catalog", "vizier", c->vizier);
+    g_key_file_set_string(k, "catalog", "uast_dir", c->uast_dir); g_key_file_set_string(k, "catalog", "csv", c->csv_path);
+    g_key_file_set_double(k, "catalog", "mag_bright", c->mag_bright); g_key_file_set_double(k, "catalog", "mag_faint", c->mag_faint);
+    g_key_file_set_integer(k, "catalog", "timeout", c->timeout);
+    g_key_file_set_double(k, "detect", "sigma", c->dp.kappa); g_key_file_set_integer(k, "detect", "minpix", c->dp.minpix);
+    g_key_file_set_integer(k, "detect", "mesh", c->dp.mesh); g_key_file_set_integer(k, "detect", "edge", c->dp.edge);
+    g_key_file_set_integer(k, "detect", "max_stars", c->dp.maxstars); g_key_file_set_integer(k, "detect", "method", c->dp.method);
+    g_key_file_set_double(k, "detect", "gain", c->dp.gain); g_key_file_set_double(k, "detect", "min_fwhm", c->dp.min_fwhm);
+    g_key_file_set_double(k, "detect", "aperture", c->aperture);
+    g_key_file_set_integer(k, "reduction", "order", c->order); g_key_file_set_double(k, "reduction", "max_resid", c->max_resid);
+    g_key_file_set_double(k, "reduction", "match_radius", c->match_radius);
+    g_key_file_set_integer(k, "time", "date_obs_is_mid", c->date_is_mid); g_key_file_set_double(k, "time", "offset", c->time_offset);
+    g_key_file_set_string(k, "report", "band", c->band); g_key_file_set_integer(k, "report", "mag_decimals", c->mag_decimals);
+    char *dir = g_path_get_dirname(path);
+    g_mkdir_with_parents(dir, 0755);
+    g_free(dir);
+    gsize len; char *data = g_key_file_to_data(k, &len, NULL);
+    int ok = g_file_set_contents(path, data, (gssize)len, NULL);
+    g_free(data); g_key_file_free(k);
+    return ok ? 0 : -1;
+}
+
+/* Astrometrica writes Windows INI files: values are taken raw (paths have backslashes) and trimmed. */
+static int raw(GKeyFile *k, const char *grp, const char *key, char *out, size_t len) {
+    char *v = g_key_file_get_value(k, grp, key, NULL);
+    if (!v) return 0;
+    g_strstrip(v);
+    snprintf(out, len, "%s", v);
+    g_free(v);
+    return 1;
+}
+
+static int rawd(GKeyFile *k, const char *grp, const char *key, double *out) {
+    char b[64];
+    if (!raw(k, grp, key, b, sizeof b) || !*b) return 0;
+    for (char *p = b; *p; p++) if (*p == ',') *p = '.';   /* Windows with a decimal comma */
+    char *e; double v = g_ascii_strtod(b, &e);
+    if (e == b) return 0;
+    *out = v;
+    return 1;
+}
+
+int config_import_astrometrica(Config *c, const char *path, char *notes, size_t len) {
+    gchar *text = NULL; gsize tl = 0;
+    if (!g_file_get_contents(path, &text, &tl, NULL)) return -1;
+    /* Windows files may be Latin-1: make it valid UTF-8 for GKeyFile */
+    if (!g_utf8_validate(text, (gssize)tl, NULL)) {
+        gchar *u = g_convert(text, (gssize)tl, "UTF-8", "ISO-8859-1", NULL, NULL, NULL);
+        g_free(text); text = u;
+        if (!text) return -1;
+        tl = strlen(text);
+    }
+    GKeyFile *k = g_key_file_new();
+    if (!g_key_file_load_from_data(k, text, tl, 0, NULL)) { g_free(text); g_key_file_free(k); return -1; }
+    g_free(text);
+    int n = 0; double v; char s[256];
+    GString *nt = g_string_new(NULL);
+#define TAKE(cond) do { if (cond) n++; } while (0)
+    TAKE(rawd(k, "Settings", "ApertureRadius", &c->aperture));
+    if (rawd(k, "Settings", "SigmaLimit", &v) && v > 0) { c->dp.kappa = v; n++; }
+    if (rawd(k, "Settings", "MinFWHM", &v)) { c->dp.min_fwhm = v; n++; }
+    if (rawd(k, "Settings", "MinMag", &v)) { c->mag_faint = v; n++; }       /* Astrometrica: MinMag is the faint end */
+    if (rawd(k, "Settings", "MaxMag", &v)) { c->mag_bright = v; n++; }
+    TAKE(rawd(k, "Settings", "PosResidual", &c->max_resid));
+    if (rawd(k, "Settings", "FitOrder", &v) && v >= 1 && v <= 3) { c->order = (int)v; n++; }
+    TAKE(rawd(k, "Settings", "MatchRadius", &c->match_radius));
+    if (rawd(k, "Settings", "PixelWide", &v) && v > 0) { c->pix_w_um = v * 1000; n++; }   /* mm -> um */
+    if (rawd(k, "Settings", "PixelHigh", &v) && v > 0) { c->pix_h_um = v * 1000; n++; }
+    TAKE(rawd(k, "Settings", "Saturation", &c->saturation));
+    TAKE(rawd(k, "Settings", "FocalLength", &c->focal_mm));
+    TAKE(rawd(k, "Settings", "VarFocalLen", &c->var_focal));
+    TAKE(rawd(k, "Settings", "PA", &c->pa));
+    TAKE(rawd(k, "Settings", "VarPA", &c->var_pa));
+    TAKE(rawd(k, "Settings", "Pointing", &c->pointing));
+    if (rawd(k, "Settings", "FlipHoriz", &v)) { c->flip_h = v != 0; n++; }
+    if (rawd(k, "Settings", "FlipVert", &v)) { c->flip_v = v != 0; n++; }
+    if (rawd(k, "Settings", "TimeMode", &v)) { c->date_is_mid = v == 1; n++; }
+    TAKE(rawd(k, "Settings", "TimeOffset", &c->time_offset));
+    if (raw(k, "Settings", "Color", s, sizeof s) && *s && strcmp(s, "G"))
+        g_string_append_printf(nt, "Astrometrica reportaba magnitudes %s; aquí se reporta la banda del catálogo (G de Gaia).\n", s);
+    if (rawd(k, "Settings", "ExtraDigitMag", &v)) { c->mag_decimals = v != 0 ? 2 : 1; n++; }
+    if (raw(k, "ObservingSite", "MPCCode", s, sizeof s) && *s) { snprintf(c->mpc_code, sizeof c->mpc_code, "%.3s", s); n++; }
+    /* Astrometrica counts longitude positive to the west */
+    if (rawd(k, "ObservingSite", "Longitude", &v)) { c->lon = -v; n++; }
+    TAKE(rawd(k, "ObservingSite", "Latitude", &c->lat));
+    TAKE(rawd(k, "ObservingSite", "Height", &c->alt));
+    TAKE(raw(k, "ObservingSite", "Contact1", c->contact1, sizeof c->contact1));
+    TAKE(raw(k, "ObservingSite", "Contact2", c->contact2, sizeof c->contact2));
+    TAKE(raw(k, "ObservingSite", "eMail", c->email, sizeof c->email));
+    TAKE(raw(k, "ObservingSite", "Observer", c->observer, sizeof c->observer));
+    TAKE(raw(k, "ObservingSite", "Measurer", c->measurer, sizeof c->measurer));
+    TAKE(raw(k, "ObservingSite", "Telescope", c->telescope, sizeof c->telescope));
+    if (raw(k, "Internet", "VizierServer", s, sizeof s) && *s) {
+        /* the old CfA mirror no longer answers: keep the CDS server */
+        if (!strstr(s, "cfa.harvard.edu")) { snprintf(c->vizier, sizeof c->vizier, "%s", s); n++; }
+        else g_string_append(nt, "El espejo de VizieR del CfA ya no funciona: se usa vizier.cds.unistra.fr.\n");
+    }
+    if (raw(k, "Settings", "Catalog", s, sizeof s))
+        g_string_append(nt, "El catálogo de Astrometrica (UCAC-4, USNO…) se reemplaza por Gaia DR3.\n");
+    g_string_append(nt, "El umbral de detección se aplica sobre la imagen suavizada: con 3σ pueden aparecer más detecciones débiles que en Astrometrica.\n");
+    g_key_file_free(k);
+    snprintf(notes, len, "%s", nt->str);
+    g_string_free(nt, TRUE);
+    return n;
+}
+
+double config_scale(const Config *c, const Header *h) {
+    double f = c->focal_mm, p = c->pix_w_um, v, bx = 1;
+    if (hdr_get_double(h, "FOCALLEN", &v) && v > 10) f = v;
+    if (hdr_get_double(h, "XPIXSZ", &v) && v > 0.5 && v < 100) {
+        p = v;   /* MaxIm: XPIXSZ already includes the binning */
+    } else if (hdr_get_double(h, "XBINNING", &v) && v >= 1) bx = v;
+    if (f <= 0 || p <= 0) return 0;
+    return 206.264806 * p * bx / f;
+}
+
+void config_solve_params(const Config *c, SolveParams *sp) {
+    solve_defaults(sp);
+    sp->order = c->order;
+    sp->max_resid = c->max_resid;
+    sp->match_radius = c->match_radius > 0 ? c->match_radius : 2;
+    sp->scale_tol = c->var_focal > 0 ? c->var_focal / 100 : 0.05;
+    sp->pointing = c->pointing > 0 ? c->pointing : 5;
+    sp->allow_flip = 1;
+}

@@ -6,6 +6,9 @@
 #include "../core/detect.h"
 #include "../core/wcs.h"
 #include "../core/timeconv.h"
+#include "../core/catalog.h"
+#include "../core/match.h"
+#include "../core/plate.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -241,6 +244,103 @@ int main(void) {
         CHECK(r != 0 || q.snr < 5, "en cielo vacío no inventa una estrella");
     }
     image_free(&a); image_free(&im);
+
+    printf("Emparejado por triángulos y reducción de placa\n");
+    {
+        /* a sky with 300 stars, seen through a rotated, mirrored and slightly distorted plate */
+        Catalog cat; cat_init(&cat);
+        double ra0 = 149.7, dec0 = 28.36, scale = 1.044;          /* arcsec/px, like the 0.35-m of Los Molinos */
+        int w = 1530, h = 1020;
+        for (int i = 0; i < 300; i++) {
+            CatStar c = { 0 };
+            double xi = (urand() - 0.5) * 2400 / 206264.8, eta = (urand() - 0.5) * 1700 / 206264.8;
+            tan_deproject(ra0, dec0, xi, eta, &c.ra, &c.dec);
+            c.mag = 10 + 7 * pow(urand(), 0.6); c.epoch = 2016;
+            cat_add(&cat, &c);
+        }
+        double rot = 357.75 * M_PI / 180, k = 0.002;             /* radial (cubic) distortion: 2.5 px at the corners */
+        Star *st = calloc(400, sizeof(Star)); int ns = 0;
+        double tx[300], ty[300];
+        for (int i = 0; i < cat.n; i++) {
+            double xi, eta;
+            tan_project(ra0 + 0.02, dec0 - 0.01, cat.s[i].ra, cat.s[i].dec, &xi, &eta);
+            double u = xi * 206264.8 / scale, v = eta * 206264.8 / scale;
+            double x = -(u * cos(rot) - v * sin(rot)), y = u * sin(rot) + v * cos(rot);     /* east to the left */
+            double r2 = (x * x + y * y) / (765.0 * 765.0);
+            x *= 1 + k * r2; y *= 1 + k * r2;
+            x += (w - 1) / 2.0; y += (h - 1) / 2.0;
+            tx[i] = x; ty[i] = y;
+            if (x < 5 || y < 5 || x > w - 6 || y > h - 6 || urand() < 0.25) continue;   /* a quarter is not detected */
+            Star *q = &st[ns++];
+            q->x = x + 0.08 * grand(); q->y = y + 0.08 * grand();
+            q->flux = pow(10, -0.4 * (cat.s[i].mag - 25)); q->fwhm = 3; q->snr = 50;
+        }
+        for (int i = 0; i < 40; i++) { Star *q = &st[ns++]; q->x = urand() * w; q->y = urand() * h; q->flux = 3000 * urand(); q->fwhm = 3; }
+        /* brightest first, as the detection gives them */
+        for (int i = 1; i < ns; i++) for (int j = i; j > 0 && st[j].flux > st[j - 1].flux; j--) { Star t = st[j]; st[j] = st[j - 1]; st[j - 1] = t; }
+        SolveParams sp; solve_defaults(&sp);
+        sp.ra = ra0 + 0.04; sp.dec = dec0 - 0.03;                 /* pointing off by ~2.5' */
+        sp.scale = scale * 1.03; sp.order = 3; sp.max_resid = 0.5;
+        Plate pl; RefStar *refs; int nr; char msg[256];
+        int r = plate_solve(st, ns, w, h, &cat, &sp, &pl, &refs, &nr, msg, sizeof msg);
+        CHECK(r == 0, "campo identificado (%s)", msg);
+        if (r == 0) {
+            CHECK(!pl.flipped && fabs(pl.scale - scale) < 0.01, "escala %.4f\"/px, este a la izquierda", pl.scale);
+            CHECK(hypot(pl.rms_ra, pl.rms_dec) < 0.15, "rms %.3f\" con orden 3 (ruido de 0,08 px = 0,08\")", hypot(pl.rms_ra, pl.rms_dec));
+            /* the plate must give back the true position of a star that was not used */
+            double maxe = 0;
+            for (int i = 0; i < cat.n; i++) {
+                if (tx[i] < 0 || ty[i] < 0 || tx[i] > w || ty[i] > h) continue;
+                double ra, dec; plate_pix2sky(&pl, tx[i], ty[i], &ra, &dec);
+                maxe = fmax(maxe, ang_sep_deg(ra, dec, cat.s[i].ra, cat.s[i].dec) * 3600);
+            }
+            CHECK(maxe < 0.12, "posición de todas las estrellas del campo: error máximo %.3f\"", maxe);
+            double x, y; plate_sky2pix(&pl, cat.s[5].ra, cat.s[5].dec, &x, &y);
+            double ra, dec; plate_pix2sky(&pl, x, y, &ra, &dec);
+            CHECK(ang_sep_deg(ra, dec, cat.s[5].ra, cat.s[5].dec) * 3600 < 1e-6, "cielo → píxel → cielo exacto");
+            Plate p1 = pl; RefStar *r1; int n1;
+            sp.order = 1;
+            plate_solve(st, ns, w, h, &cat, &sp, &p1, &r1, &n1, msg, sizeof msg);
+            CHECK(hypot(p1.rms_ra, p1.rms_dec) > 1.5 * hypot(pl.rms_ra, pl.rms_dec) && p1.nused < pl.nused, "el orden 3 absorbe la distorsión que el lineal no (%.3f\" contra %.3f\")",
+                  hypot(pl.rms_ra, pl.rms_dec), hypot(p1.rms_ra, p1.rms_dec));
+            free(r1); free(refs);
+        }
+        /* alignment of two images: same stars shifted and rotated a little */
+        double ax[60], ay[60], bx[60], by[60];
+        for (int i = 0; i < 60; i++) {
+            ax[i] = urand() * 1000; ay[i] = urand() * 800;
+            double c = cos(0.01), sn = sin(0.01);
+            bx[i] = ax[i] * c - ay[i] * sn + 12.3 + 0.05 * grand(); by[i] = ax[i] * sn + ay[i] * c - 7.8 + 0.05 * grand();
+        }
+        MatchParams mp; match_defaults(&mp); mp.scale_min = 0.97; mp.scale_max = 1.03; mp.allow_flip = 0;
+        Affine T; int pa[60], pb[60];
+        int m = match_points(ax, ay, 60, bx + 3, by + 3, 57, &mp, &T, pa, pb);   /* three missing in B */
+        double X, Y; affine_apply(&T, 500, 400, &X, &Y);
+        double Xt = 500 * cos(0.01) - 400 * sin(0.01) + 12.3, Yt = 500 * sin(0.01) + 400 * cos(0.01) - 7.8;
+        CHECK(m >= 55 && hypot(X - Xt, Y - Yt) < 0.05, "alineado de dos imágenes: %d pares, error %.3f px", m, hypot(X - Xt, Y - Yt));
+        free(st); cat_free(&cat);
+    }
+
+    printf("Tabla de VizieR\n");
+    {
+        const char *tsv =
+            "#\n#   VizieR Astronomical Server\n#RESOURCE=yCat_1355\n#Name: I/355\n\n"
+            "RA_ICRS\tDE_ICRS\tpmRA\tpmDE\tGmag\n"
+            "deg\tdeg\tmas/yr\tmas/yr\tmag\n"
+            "---------------\t---------------\t---------\t---------\t-------\n"
+            "149.71947658917\t+28.36127311445\t-12.317\t-3.044\t14.252335\n"
+            "149.73002110001\t+28.35000012345\t\t\t17.100000\n"
+            "149.74000000000\t+28.34000000000\t1000.0\t0.0\t9.5\n\n";
+        Catalog c; cat_init(&c);
+        int n = cat_parse_vizier_tsv(&c, tsv, 10, 18);
+        CHECK(n == 2 && fabs(c.s[0].ra - 149.71947658917) < 1e-9 && fabs(c.s[0].pmra + 12.317) < 1e-9 && c.s[1].pmra == 0,
+              "lee posiciones, movimientos propios vacíos y el rango de magnitudes (%d estrellas)", n);
+        double dec0 = c.s[0].dec;
+        cat_propagate(&c, 2451545.0);                 /* back to J2000: 16 years */
+        CHECK(fabs((c.s[0].dec - dec0) * 3.6e6 - 3.044 * 16) < 0.01, "movimiento propio aplicado (%.1f mas en Dec)", (c.s[0].dec - dec0) * 3.6e6);
+        CHECK(!strcmp(c.mag_band, "G"), "banda %s", c.mag_band);
+        cat_free(&c);
+    }
 
     printf("\n%s (%d fallas)\n", fails ? "HAY FALLAS" : "Todo bien", fails);
     return fails ? 1 : 0;

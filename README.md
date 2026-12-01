@@ -9,55 +9,51 @@ astrometría fotográfica que empezó en 1887.
 Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
 Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
 
-## Qué hace (versión 0.1)
+## Qué hace (versión 0.2)
 
-La versión 0.1 es la base: abre una serie de imágenes, las muestra y mide las estrellas con precisión astrométrica.
-La reducción de placa, los catálogos y el reporte al MPC vienen en las versiones siguientes (ver la hoja de ruta).
+Con la versión 0.2 ya se puede hacer astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3,
+alinear y animar la serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC.
 
-- **Serie de imágenes FITS** en el panel izquierdo, ordenadas por hora: nombre, hora UT a mitad de la exposición,
-  exposición, filtro, cantidad de estrellas y FWHM. Se abren con Ctrl+O, desde la línea de comandos o arrastrándolas a
-  la ventana.
-- **Lector FITS propio**: BITPIX 8, 16, 32, 64, −32 y −64, con BZERO/BSCALE (16 bits sin signo incluido) y BLANK; HDU
-  primaria o primera extensión IMAGE. Desconfía de todo: un archivo truncado o una cabecera rota se rechazan con un
-  mensaje, nunca cuelgan el programa.
-- **La imagen como hoja sobre la mesa**: zoom con la rueda (alrededor del cursor), arrastrar para moverla, imagen
-  completa (0) y 1:1 (1). La fila 1 va abajo, como en DS9; se puede invertir (Y) y espejar este-oeste (X).
-- **Niveles**: automático (fondo − 2σ a fondo + 12σ), débil, brillante, mín/máx o manual; transferencia lineal, raíz,
-  logarítmica o asinh. Los automáticos se calculan para cada imagen, así la serie se ve pareja al recorrerla.
-- **Blink**: espacio y retroceso pasan de imagen manteniendo la vista; B recorre la serie sola.
-- **Detección de estrellas** (D, o Ctrl+D para toda la serie):
-  - fondo por celdas con recorte sigma, interpolado;
-  - umbral sobre la imagen suavizada con una gaussiana parecida a una estrella (filtro adaptado), para no perder
-    estrellas débiles;
-  - **centroide** por momentos con ventana gaussiana y después **ajuste gaussiano elíptico** (Levenberg-Marquardt),
-    con su error formal en x e y; los píxeles saturados quedan fuera del ajuste, así las estrellas saturadas se miden
-    con las alas;
-  - **FWHM**, flujo en apertura (1,5 FWHM, con fracción exacta de píxel en el borde), fondo local en un anillo y
-    **SNR** con la ecuación CCD;
-  - marcas: **S** saturada, **B** cerca del borde, **E** alargada, **G** sin ajuste gaussiano;
-  - descarta píxeles calientes y rayos cósmicos.
-- **Lista de estrellas** a la derecha, ordenable por cualquier columna; un clic en la imagen elige la estrella más
-  cercana y la busca en la lista. Con WCS en la cabecera, también muestra AR y Dec.
-- **Cabecera** completa de cada imagen.
-- **Tres renglones de información** abajo:
-  1. x, y, valor del píxel y, si la imagen ya tiene solución, AR y Dec;
-  2. la estrella bajo el cursor, medida en el momento: centro, FWHM (en píxeles y segundos de arco), fondo, flujo,
-     pico y SNR;
-  3. la imagen: tamaño, exposición, filtro, hora a mitad de exposición, escala y estrellas detectadas.
-- **WCS** de la cabecera (TAN con CD, CDELT/CROTA2 o PC): coordenadas bajo el cursor y la rosa N-E en la imagen.
-- **Exportar** las estrellas a CSV (Ctrl+E) y la vista a PNG.
-- **Visión nocturna**: rojo sobre negro en toda la aplicación (V o F12). Aspecto del sistema o clásico Unix (Motif /
-  NeXT), igual que Uranographia.
-- **Una tecla para cada cosa** (F1 las lista). Las teclas de una letra nunca actúan mientras se escribe en un campo.
-- **Memoria limitada**: las imágenes que no se miran se descargan y se vuelven a leer del disco cuando hace falta
-  (1 GB por defecto, en Preferencias).
+### Reducción de placa
+- **Catálogo**: Gaia DR3 por VizieR (en línea, con una copia local de cada campo), los paquetes Gaia de Uranographia
+  (sin conexión) o una tabla CSV propia. Las posiciones se llevan a la fecha de la imagen con el movimiento propio.
+- **Identificación del campo** por triángulos semejantes entre las estrellas detectadas y las del catálogo. Necesita
+  el centro aproximado (OBJCTRA/OBJCTDEC de la cabecera, el WCS, o escrito a mano) y la escala (focal y tamaño del píxel,
+  de la cabecera o de Preferencias). Acepta cualquier rotación, imágenes espejadas y un error de apuntado de varios minutos.
+- **Ajuste de placa de orden 1, 2 o 3** (6, 12 o 20 constantes) con rechazo de las estrellas de referencia con residuo
+  mayor que el máximo indicado. El punto de tangencia se lleva al centro de la imagen.
+- Pestaña **Referencia** con las estrellas usadas y sus residuos en AR y Dec; en la imagen, el catálogo como cruces
+  azules y las estrellas rechazadas con una X roja (C para mostrarlo u ocultarlo).
+- **Punto cero fotométrico** contra el catálogo: magnitud de cualquier estrella bajo el cursor y del objeto medido.
+
+### Alinear, animar y medir
+- **Alinear la serie** (A) con la imagen que se está viendo, por las estrellas de cada imagen (la misma rutina de
+  emparejado sirve para Photometria). Con la serie alineada, espacio y retroceso pasan de cuadro manteniendo las
+  estrellas quietas, y B la anima: el objeto que se mueve salta a la vista.
+- **Medir** (M): un clic sobre el objeto en cada imagen mide su centroide (ajuste gaussiano), lo pasa por la placa
+  y anota AR, Dec, magnitud, SNR e incertidumbre. Con «Pasar a la siguiente» muestra solo el cuadro siguiente; un
+  clic de nuevo en la misma imagen reemplaza la medición. Mayúsculas + clic mide sin entrar al modo.
+- La traza del objeto queda marcada sobre la serie alineada.
+- **Reporte al MPC** (Ctrl+M) en 80 columnas (MPC1992) o ADES PSV, con COD, CON, OBS, MEA, TEL y NET tomados de
+  Preferencias. Las designaciones se empaquetan solas (596 → 00596, 2010 AB12 → K10A12B).
+
+### Configuración
+Preferencias tiene una pestaña por tema: **Sitio** (código MPC, coordenadas, observador, medidor, contacto, telescopio),
+**Instrumento** (focal, píxel, saturación, tolerancias), **Catálogo**, **Detección** (umbral, píxeles mínimos, FWHM
+mínima, apertura), **Reducción** (orden del ajuste, residuo máximo, radio de emparejado) y **Tiempo e informe**.
+El botón **Importar de Astrometrica…** lee un archivo `.cfg` de Astrometrica (también `astrographia --import-cfg`).
+
+### Lo de la versión 0.1
+Serie de imágenes FITS ordenada por hora, lector FITS propio y desconfiado, visor con niveles y blink, detección de
+estrellas con filtro adaptado y centroide por ajuste gaussiano, cabecera, tres renglones de información, visión
+nocturna, aspecto clásico Unix y una tecla para cada cosa (F1 las lista).
 
 ## Compilar e instalar
 
 ```sh
 make            # necesita gtk+2 (2.24) y pkg-config
 make check      # pruebas del núcleo con imágenes sintéticas (no necesita pantalla)
-make demo       # una serie sintética de prueba en demo/, con un asteroide
+make demo       # una serie sintética de prueba en demo/, con un asteroide y su catálogo
 ./astrographia demo/*.fits
 make install    # en /usr/local; PREFIX=/usr para instalarlo en /usr
 ```
@@ -71,7 +67,13 @@ astrographia imagen1.fits imagen2.fits ...      # abre la ventana con la serie
 astrographia --info imagen.fits                  # tamaño, estadística, hora, filtro y WCS
 astrographia --detect imagen.fits                # lista de estrellas en la terminal
 astrographia --detect --csv estrellas.csv *.fits # tablas CSV (estrellas.csv.1, .2, … con varias imágenes)
+astrographia --solve --refs imagen.fits          # reducción de placa y residuos de las estrellas de referencia
+astrographia --import-cfg Astrometrica.cfg       # toma sitio, instrumento y parámetros de Astrometrica
 ```
+
+Para probar la serie de demostración con su propio catálogo:
+`astrographia --solve demo/*.fits --catalog demo/catalogo.csv`, o en la ventana elegir «Tabla CSV propia» en
+Preferencias → Catálogo.
 
 Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (centroide sin ajuste gaussiano),
 `--gain G` (e⁻/ADU si la cabecera no trae EGAIN ni GAIN) y `--mid` (DATE-OBS marca la mitad de la exposición).
@@ -90,19 +92,18 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 
 | Versión | Contenido |
 |---|---|
-| **0.1** | Serie FITS, visor, niveles, blink, detección y medición de estrellas, cabecera, visión nocturna |
-| 0.2 | Estrellas de referencia de Gaia DR3 (VizieR, con caché), corregidas por movimiento propio |
-| 0.3 | Reducción de placa: emparejado por triángulos, ajuste lineal, cuadrático o cúbico, residuos, WCS en la cabecera |
-| 0.4 | Fotometría contra Gaia, magnitud límite y registro de transparencia |
-| 0.5 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls) |
-| 0.6 | Objetos móviles: blink alineado, *track & stack*, búsqueda automática |
-| 0.7 | Reporte al MPC en ADES (y 80 columnas) |
-| 0.8 | Órbitas: Gauss, Väisälä para arcos cortos, corrección diferencial |
+| 0.1 | Serie FITS, visor, niveles, blink, detección y medición de estrellas, cabecera, visión nocturna |
+| **0.2** | Gaia DR3 (VizieR, paquetes de Uranographia o CSV), reducción de placa de orden 1–3, alineado y animación, medición cuadro por cuadro, reporte MPC (80 columnas y ADES), configuración e importación de Astrometrica |
+| 0.3 | Registro de transparencia (.log), magnitud límite, WCS escrito en la cabecera |
+| 0.4 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls) |
+| 0.5 | Objetos móviles: *track & stack* y búsqueda automática |
+| 0.6 | Órbitas: Gauss, Väisälä para arcos cortos, corrección diferencial |
 
 ## Núcleo común
 
-La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS y tiempos) es C99 con libm, sin
-GTK, y se comparte con Photometria. Se prueba sola con `make check`.
+La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS, tiempos, catálogos, emparejado
+por triángulos y alineado, reducción de placa) es C99 con libm, sin GTK, y se comparte con Photometria. Se prueba sola
+con `make check`.
 
 ## Licencia
 

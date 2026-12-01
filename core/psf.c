@@ -217,7 +217,7 @@ int star_measure(const Image *im, const BgMesh *m, double x0, double y0, const D
     }
 
     /* 2. local sky */
-    double rap = clampd(1.5 * fwhm, 2, 40);
+    double rap = p->aperture > 0 ? p->aperture : clampd(1.5 * fwhm, 2, 40);
     double rin = fmax(rap + 3, 2.5 * fwhm), rout = rin + fmax(6, 2 * fwhm);
     double bg = mbg, bgsig = mbsig;
     int edge = 0;
@@ -250,7 +250,7 @@ int star_measure(const Image *im, const BgMesh *m, double x0, double y0, const D
     }
 
     /* 4. aperture photometry around the final centre */
-    rap = clampd(1.5 * fwhm, 2, 40);
+    rap = p->aperture > 0 ? p->aperture : clampd(1.5 * fwhm, 2, 40);
     double sum = 0, area = 0, peak = 0;
     int sat = 0;
     for (int y = (int)floor(cy - rap - 1); y <= (int)ceil(cy + rap + 1); y++)

@@ -20,6 +20,7 @@ void detect_defaults(DetectParams *p) {
     p->gain = 1.0;
     p->satlevel = 0;
     p->min_fwhm = 0.8;
+    p->aperture = 0;
 }
 
 void detect_params_from_header(DetectParams *p, const Image *im) {
@@ -219,6 +220,13 @@ int detect_stars(const Image *im, const DetectParams *p, BgMesh *mesh_out, Star 
         out[ns++] = s;
     }
     free(cand); cand = NULL;
+    /* cosmic rays and hot pixels: much sharper than the stars of the image */
+    double fw = stars_median_fwhm(out, ns);
+    if (fw > 2.0) {
+        int k2 = 0;
+        for (int i = 0; i < ns; i++) if (out[i].fwhm >= 0.45 * fw || (out[i].flags & STAR_SATURATED)) out[k2++] = out[i];
+        ns = k2;
+    }
     qsort(out, (size_t)ns, sizeof(Star), cmp_flux);
     /* two candidates that converged on the same star: keep the first (brightest) */
     int k = 0;

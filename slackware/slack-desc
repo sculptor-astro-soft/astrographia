@@ -6,10 +6,10 @@
             |-----handy-ruler------------------------------------------------------|
 astrographia: astrographia (astrometry of CCD images)
 astrographia:
-astrographia: Astrographia measures CCD images for astrometry: series of FITS
-astrographia: images, star detection with sub-pixel centroids, blink, night
-astrographia: vision. Plate reduction against Gaia, known and moving objects,
-astrographia: ADES reports to the MPC and orbit determination are on the way.
+astrographia: Astrographia measures CCD images for astrometry: plate reduction
+astrographia: of order 1 to 3 against Gaia DR3, alignment and animation of the
+astrographia: series, measurement of moving objects frame by frame and reports
+astrographia: to the MPC (80 columns and ADES). Night vision, classic look.
 astrographia: GTK2 + Cairo. Sculptor Astro Soft.
 astrographia:
 astrographia: https://github.com/sculptor-astro-soft/astrographia
