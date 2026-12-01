@@ -1,5 +1,6 @@
 /* Astrographia — photometric bands. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "photband.h"
+#include "gettext.h"
 
 #include <ctype.h>
 #include <stdio.h>
@@ -78,7 +79,7 @@ char filter_band(const char *filter, char clear_band, FilterKind *kind) {
 void filter_label(const char *filter, char *out, int len) {
     FilterKind k;
     char b = filter_band(filter, 'G', &k);
-    if (!filter || !*filter || k == FILT_CLEAR) { snprintf(out, (size_t)len, "%s", filter && *filter ? filter : "sin filtro"); return; }
+    if (!filter || !*filter || k == FILT_CLEAR) { snprintf(out, (size_t)len, "%s", filter && *filter ? filter : _("sin filtro")); return; }
     if (k == FILT_RGB) { snprintf(out, (size_t)len, "%s (≈ %c)", filter, b); return; }
     snprintf(out, (size_t)len, "%s", filter);
 }

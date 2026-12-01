@@ -1,6 +1,7 @@
 /* Astrographia — plate reduction. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "plate.h"
 #include "photband.h"
+#include "gettext.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -134,8 +135,8 @@ int plate_photometry(Plate *pl, RefStar *r, int n, char band, const Catalog *cat
     else if (cb == 'G' && cat->has_color && gaia_band_ok(band)) derive = 1;
     else {
         if (note) {
-            if (cb == 'G' && !cat->has_color) snprintf(note, notelen, "el catálogo no trae BP−RP: magnitudes en G, no en %c", band);
-            else snprintf(note, notelen, "con %s no se puede reducir en %c: magnitudes en %s", cat->name, band, cb ? cat->mag_band : "la banda del catálogo");
+            if (cb == 'G' && !cat->has_color) snprintf(note, notelen, _("el catálogo no trae BP−RP: magnitudes en G, no en %c"), band);
+            else snprintf(note, notelen, _("con %s no se puede reducir en %c: magnitudes en %s"), cat->name, band, cb ? cat->mag_band : _("la banda del catálogo"));
         }
         band = cb;
     }
@@ -290,8 +291,8 @@ int plate_solve(const Star *st, int nst, int w, int h, const Catalog *cat, const
                 Plate *pl, RefStar **refs, int *nrefs, char *msg, size_t msglen) {
     memset(pl, 0, sizeof *pl);
     *refs = NULL; *nrefs = 0;
-    if (sp->scale <= 0) { snprintf(msg, msglen, "falta la escala aproximada (focal y tamaño del píxel)"); return -1; }
-    if (nst < 4) { snprintf(msg, msglen, "hay pocas estrellas detectadas (%d)", nst); return -1; }
+    if (sp->scale <= 0) { snprintf(msg, msglen, _("falta la escala aproximada (focal y tamaño del píxel)")); return -1; }
+    if (nst < 4) { snprintf(msg, msglen, _("hay pocas estrellas detectadas (%d)"), nst); return -1; }
     double r = 0.5 * hypot(w, h) * sp->scale / 3600 + sp->pointing / 60;
     MagIdx *ord = malloc((size_t)(cat->n ? cat->n : 1) * sizeof(MagIdx));
     double *ax = malloc((size_t)(cat->n ? cat->n : 1) * 2 * sizeof(double));
@@ -299,10 +300,10 @@ int plate_solve(const Star *st, int nst, int w, int h, const Catalog *cat, const
     int *pa = malloc((size_t)(nst + cat->n + 1) * sizeof(int)), *pb = malloc((size_t)(nst + cat->n + 1) * sizeof(int));
     RefStar *rs = malloc((size_t)(cat->n ? cat->n : 1) * sizeof(RefStar));
     int ret = -1, nc = 0, nb = 0;
-    if (!ord || !ax || !bx || !pa || !pb || !rs) { snprintf(msg, msglen, "sin memoria"); goto out; }
+    if (!ord || !ax || !bx || !pa || !pb || !rs) { snprintf(msg, msglen, _("sin memoria")); goto out; }
     for (int i = 0; i < cat->n; i++)
         if (ang_sep_deg(cat->s[i].ra, cat->s[i].dec, sp->ra, sp->dec) <= r) { ord[nc].mag = cat->s[i].mag; ord[nc].i = i; nc++; }
-    if (nc < 4) { snprintf(msg, msglen, "el catálogo tiene %d estrellas en el campo", nc); goto out; }
+    if (nc < 4) { snprintf(msg, msglen, _("el catálogo tiene %d estrellas en el campo"), nc); goto out; }
     qsort(ord, (size_t)nc, sizeof(MagIdx), cmp_mag);
     /* catalogue in predicted pixels: tangent plane / scale */
     double *ay = ax + nc;
@@ -313,7 +314,7 @@ int plate_solve(const Star *st, int nst, int w, int h, const Catalog *cat, const
     }
     /* detections: brightest first, without those cut by the border */
     int *bi = malloc((size_t)nst * sizeof(int));
-    if (!bi) { snprintf(msg, msglen, "sin memoria"); goto out; }
+    if (!bi) { snprintf(msg, msglen, _("sin memoria")); goto out; }
     double *by = bx + nst;
     for (int i = 0; i < nst; i++) if (!(st[i].flags & STAR_EDGE)) { bx[nb] = st[i].x; by[nb] = st[i].y; bi[nb] = i; nb++; }
     MatchParams mp; match_defaults(&mp);
@@ -330,10 +331,10 @@ int plate_solve(const Star *st, int nst, int w, int h, const Catalog *cat, const
         nm = match_points(ax, ay, nc, bx, by, nb, &mp, &T, pa, pb);
     }
     free(bi);
-    if (nm < 4) { snprintf(msg, msglen, "no se pudo identificar el campo: revisar el centro, la escala y el catálogo"); goto out; }
+    if (nm < 4) { snprintf(msg, msglen, _("no se pudo identificar el campo: revisar el centro, la escala y el catálogo")); goto out; }
     /* first linear plate from the match: pixel -> predicted pixels -> tangent plane */
     Affine inv;
-    if (affine_invert(&T, &inv)) { snprintf(msg, msglen, "transformación degenerada"); goto out; }
+    if (affine_invert(&T, &inv)) { snprintf(msg, msglen, _("transformación degenerada")); goto out; }
     pl->ra0 = sp->ra; pl->dec0 = sp->dec;
     pl->xc = (w - 1) / 2.0; pl->yc = (h - 1) / 2.0; pl->norm = 0.5 * (w > h ? w : h);
     pl->order = 1; pl->nterms = 3;
@@ -347,12 +348,12 @@ int plate_solve(const Star *st, int nst, int w, int h, const Catalog *cat, const
     for (int pass = 0; pass < 3; pass++) {
         n = pair_catalogue(pl, st, nst, w, h, cat, ord, nc, rad[pass], rs);
         if (plate_fit(pl, rs, n, pass == 0 ? 1 : sp->order, pass == 0 ? 0 : sp->max_resid)) {
-            snprintf(msg, msglen, "la reducción no convergió (%d estrellas de referencia)", n);
+            snprintf(msg, msglen, _("la reducción no convergió (%d estrellas de referencia)"), n);
             goto out;
         }
     }
     *refs = rs; rs = NULL; *nrefs = n;
-    snprintf(msg, msglen, "orden %d, %d de %d estrellas de referencia, rms %.2f\" en AR y %.2f\" en Dec",
+    snprintf(msg, msglen, _("orden %d, %d de %d estrellas de referencia, rms %.2f\" en AR y %.2f\" en Dec"),
              pl->order, pl->nused, pl->nref, pl->rms_ra, pl->rms_dec);
     ret = 0;
 out:

@@ -1,9 +1,10 @@
 *.o
-/astrographia
-/tests/core_test
-/pkg/
 *.txz
-/tests/make_series
+/astrographia
 /demo/
-/tests/report_test
+/pkg/
+/tests/core_test
+/tests/make_series
 /tests/orbit_test
+/tests/report_test
+locale/

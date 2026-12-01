@@ -1,6 +1,7 @@
 /* Astrographia — FITS images. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #define _GNU_SOURCE
 #include "fits.h"
+#include "gettext.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -241,17 +242,17 @@ static int read_hdu_header(FILE *f, long long fsize, long long *off, Header *h, 
     char block[FITS_BLOCK];
     hdr_init(h);
     for (int nb = 0;; nb++) {
-        if (*off + FITS_BLOCK > fsize) ERR("la cabecera termina antes de END (archivo truncado)");
-        if (nb > 2000) ERR("cabecera demasiado larga");
-        if (fseeko(f, *off, SEEK_SET) || fread(block, 1, FITS_BLOCK, f) != FITS_BLOCK) ERR("no se pudo leer la cabecera");
+        if (*off + FITS_BLOCK > fsize) ERR(_("la cabecera termina antes de END (archivo truncado)"));
+        if (nb > 2000) ERR(_("cabecera demasiado larga"));
+        if (fseeko(f, *off, SEEK_SET) || fread(block, 1, FITS_BLOCK, f) != FITS_BLOCK) ERR(_("no se pudo leer la cabecera"));
         *off += FITS_BLOCK;
         for (int i = 0; i < FITS_BLOCK / FITS_CARD; i++) {
             char *c = block + i * FITS_CARD;
             for (int k = 0; k < FITS_CARD; k++)
-                if ((unsigned char)c[k] < 32 || (unsigned char)c[k] > 126) { c[k] = ' '; addwarn(warn, warnlen, "caracteres no válidos en la cabecera"); }
+                if ((unsigned char)c[k] < 32 || (unsigned char)c[k] > 126) { c[k] = ' '; addwarn(warn, warnlen, _("caracteres no válidos en la cabecera")); }
             char kw[9]; card_key(c, kw);
             if (!strcmp(kw, "END")) return 0;
-            if (hdr_append_raw(h, c)) ERR("sin memoria");
+            if (hdr_append_raw(h, c)) ERR(_("sin memoria"));
         }
     }
 fail:
@@ -291,9 +292,9 @@ int fits_read(const char *path, Image *im, char *err, size_t errlen, char *warn,
     FILE *f = fopen(path, "rb");
     if (!f) { if (err) snprintf(err, errlen, "%s: %s", path, strerror(errno)); return -1; }
     struct stat st;
-    if (fstat(fileno(f), &st)) ERR("no se pudo ver el tamaño del archivo");
+    if (fstat(fileno(f), &st)) ERR(_("no se pudo ver el tamaño del archivo"));
     long long fsize = (long long)st.st_size, off = 0;
-    if (fsize < FITS_BLOCK) ERR("no es un archivo FITS (demasiado chico)");
+    if (fsize < FITS_BLOCK) ERR(_("no es un archivo FITS (demasiado chico)"));
 
     int found = 0;
     for (int hdu = 0; hdu < MAX_HDUS && off < fsize; hdu++) {
@@ -301,25 +302,25 @@ int fits_read(const char *path, Image *im, char *err, size_t errlen, char *warn,
         char kw[9]; card_key(h.card[0], kw);
         char xt[32] = "";
         if (hdu == 0) {
-            if (h.n == 0 || strcmp(kw, "SIMPLE")) ERR("no es un archivo FITS (falta SIMPLE)");
+            if (h.n == 0 || strcmp(kw, "SIMPLE")) ERR(_("no es un archivo FITS (falta SIMPLE)"));
         } else {
             if (strcmp(kw, "XTENSION")) break;
             hdr_get_str(&h, "XTENSION", xt, sizeof xt);
         }
         long bitpix = 0, naxis = 0, pcount = 0, gcount = 1;
-        if (!hdr_get_int(&h, "BITPIX", &bitpix)) ERR("falta BITPIX");
-        if (!hdr_get_int(&h, "NAXIS", &naxis) || naxis < 0 || naxis > 999) ERR("NAXIS ausente o inválido");
+        if (!hdr_get_int(&h, "BITPIX", &bitpix)) ERR(_("falta BITPIX"));
+        if (!hdr_get_int(&h, "NAXIS", &naxis) || naxis < 0 || naxis > 999) ERR(_("NAXIS ausente o inválido"));
         hdr_get_int(&h, "PCOUNT", &pcount); hdr_get_int(&h, "GCOUNT", &gcount);
         if (bitpix != 8 && bitpix != 16 && bitpix != 32 && bitpix != 64 && bitpix != -32 && bitpix != -64)
-            ERR("BITPIX %ld no válido", bitpix);
+            ERR(_("BITPIX %ld no válido"), bitpix);
         long long npix = naxis > 0 ? 1 : 0;
         long ax[4] = { 0, 1, 1, 1 };
         for (int k = 1; k <= naxis; k++) {
             char key[16]; snprintf(key, sizeof key, "NAXIS%d", k);
             long v;
-            if (!hdr_get_int(&h, key, &v) || v < 0) ERR("%s ausente o inválido", key);
+            if (!hdr_get_int(&h, key, &v) || v < 0) ERR(_("%s ausente o inválido"), key);
             if (k <= 3) ax[k] = v;
-            if (v > 0 && npix > (1LL << 40) / v) ERR("dimensiones absurdas");
+            if (v > 0 && npix > (1LL << 40) / v) ERR(_("dimensiones absurdas"));
             npix *= v;
         }
         long long bytes = (long long)(labs(bitpix) / 8) * gcount * (pcount + npix);
@@ -332,28 +333,28 @@ int fits_read(const char *path, Image *im, char *err, size_t errlen, char *warn,
             hdr_free(&h);
             continue;
         }
-        if (ax[1] > 1000000 || ax[2] > 1000000 || (long long)ax[1] * ax[2] > MAX_PIXELS) ERR("imagen demasiado grande (%ld × %ld)", ax[1], ax[2]);
+        if (ax[1] > 1000000 || ax[2] > 1000000 || (long long)ax[1] * ax[2] > MAX_PIXELS) ERR(_("imagen demasiado grande (%ld × %ld)"), ax[1], ax[2]);
         int bpp = (int)(labs(bitpix) / 8);
         long long need = (long long)ax[1] * ax[2] * bpp;
-        if (data_off + need > fsize) ERR("el archivo está truncado: faltan datos de la imagen");
-        if (data_off + bytes > fsize) addwarn(warn, warnlen, "el archivo está truncado después del primer plano");
+        if (data_off + need > fsize) ERR(_("el archivo está truncado: faltan datos de la imagen"));
+        if (data_off + bytes > fsize) addwarn(warn, warnlen, _("el archivo está truncado después del primer plano"));
 
         double bzero = 0, bscale = 1, blank = 0, satv;
         hdr_get_double(&h, "BZERO", &bzero);
         if (!hdr_get_double(&h, "BSCALE", &bscale) || bscale == 0) bscale = 1;
         int has_blank = bitpix > 0 && hdr_get_double(&h, "BLANK", &blank);
-        if (naxis >= 3 && ax[3] > 1) addwarn(warn, warnlen, "la imagen tiene varios planos; se usa el primero");
+        if (naxis >= 3 && ax[3] > 1) addwarn(warn, warnlen, _("la imagen tiene varios planos; se usa el primero"));
 
-        if (image_alloc(im, (int)ax[1], (int)ax[2])) ERR("sin memoria para %ld × %ld píxeles", ax[1], ax[2]);
+        if (image_alloc(im, (int)ax[1], (int)ax[2])) ERR(_("sin memoria para %ld × %ld píxeles"), ax[1], ax[2]);
         im->bitpix = (int)bitpix;
         im->nplanes = naxis >= 3 ? (int)ax[3] : 1;
         size_t rowb = (size_t)im->w * bpp;
         row = malloc(rowb);
-        if (!row) ERR("sin memoria");
-        if (fseeko(f, data_off, SEEK_SET)) ERR("no se pudo leer los datos");
+        if (!row) ERR(_("sin memoria"));
+        if (fseeko(f, data_off, SEEK_SET)) ERR(_("no se pudo leer los datos"));
         int swap = host_little();
         for (int y = 0; y < im->h; y++) {
-            if (fread(row, 1, rowb, f) != rowb) ERR("error al leer la fila %d", y + 1);
+            if (fread(row, 1, rowb, f) != rowb) ERR(_("error al leer la fila %d"), y + 1);
             float *o = im->data + (size_t)y * im->w;
             for (int x = 0; x < im->w; x++) {
                 unsigned char *p = row + (size_t)x * bpp, b[8];
@@ -381,14 +382,14 @@ int fits_read(const char *path, Image *im, char *err, size_t errlen, char *warn,
         if (off < fsize) {
             char nx[9] = "";
             if (fseeko(f, off, SEEK_SET) == 0 && fread(nx, 1, 8, f) == 8 && strncmp(nx, "XTENSION", 8))
-                addwarn(warn, warnlen, "hay datos de más después de la imagen: el archivo puede estar dañado (¿se copió como texto?)");
-        } else if (off > fsize) addwarn(warn, warnlen, "falta el relleno final del archivo");
+                addwarn(warn, warnlen, _("hay datos de más después de la imagen: el archivo puede estar dañado (¿se copió como texto?)"));
+        } else if (off > fsize) addwarn(warn, warnlen, _("falta el relleno final del archivo"));
         im->hdr = h; hdr_init(&h);
         im->hdu = hdu;
         found = 1;
         break;
     }
-    if (!found) ERR("el archivo no tiene ninguna imagen");
+    if (!found) ERR(_("el archivo no tiene ninguna imagen"));
     free(row); hdr_free(&prim); fclose(f);
     return 0;
 fail:
@@ -411,7 +412,7 @@ int fits_write(const char *path, const Image *im, char *err, size_t errlen) {
     static const char *structural[] = { "SIMPLE", "BITPIX", "NAXIS", "NAXIS1", "NAXIS2", "NAXIS3", "EXTEND", "BZERO",
                                         "BSCALE", "BLANK", "XTENSION", "PCOUNT", "GCOUNT", "CHECKSUM", "DATASUM", NULL };
     char tmp[4096];
-    if (snprintf(tmp, sizeof tmp, "%s.tmpXXXXXX", path) >= (int)sizeof tmp) { if (err) snprintf(err, errlen, "ruta demasiado larga"); return -1; }
+    if (snprintf(tmp, sizeof tmp, "%s.tmpXXXXXX", path) >= (int)sizeof tmp) { if (err) snprintf(err, errlen, _("ruta demasiado larga")); return -1; }
     int fd = mkstemp(tmp);
     if (fd < 0) { if (err) snprintf(err, errlen, "%s", strerror(errno)); return -1; }
     mode_t um = umask(0); umask(um);
@@ -450,7 +451,7 @@ int fits_write(const char *path, const Image *im, char *err, size_t errlen) {
     if (fflush(f) || fsync(fileno(f))) bad = 1;
     if (fclose(f)) bad = 1;
     if (bad || rename(tmp, path)) {
-        if (err) snprintf(err, errlen, "no se pudo escribir %s: %s", path, strerror(errno));
+        if (err) snprintf(err, errlen, _("no se pudo escribir %s: %s"), path, strerror(errno));
         unlink(tmp);
         return -1;
     }
@@ -469,7 +470,7 @@ int fits_update_header(const char *path, int hdu, const char *const *drop, const
     FILE *f = fopen(path, "rb");
     if (!f) { if (err) snprintf(err, errlen, "%s: %s", path, strerror(errno)); return -1; }
     struct stat st;
-    if (fstat(fileno(f), &st)) { fclose(f); if (err) snprintf(err, errlen, "no se pudo leer %s", path); return -1; }
+    if (fstat(fileno(f), &st)) { fclose(f); if (err) snprintf(err, errlen, _("no se pudo leer %s"), path); return -1; }
     long long fsize = (long long)st.st_size, off = 0, hdr_off = 0, data_off = 0;
     Header h; hdr_init(&h);
     for (int k = 0; k <= hdu; k++) {
@@ -523,7 +524,7 @@ int fits_update_header(const char *path, int hdu, const char *const *drop, const
     hdr_free(&nh);
     if (o) { if (fflush(o) || fsync(fileno(o))) bad = 1; if (fclose(o)) bad = 1; } else close(fd);
     if (bad || rename(tmp, path)) {
-        if (err) snprintf(err, errlen, "no se pudo escribir %s: %s", path, strerror(errno));
+        if (err) snprintf(err, errlen, _("no se pudo escribir %s: %s"), path, strerror(errno));
         unlink(tmp);
         return -1;
     }

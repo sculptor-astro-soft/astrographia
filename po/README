@@ -1,0 +1,20 @@
+Translations of Astrographia
+============================
+
+The text in the sources is Spanish, marked with _( ) (N_( ) in static tables, C_( ) when a
+word needs a context, ngettext for plurals). Each po/<lang>.po translates it:
+
+  en  English      fr  Français      pt  Português
+
+Spanish needs no file. The language is the system's when it is one of these four, English
+otherwise; Preferences → Idioma overrides it for all the Sculptor Astro Soft apps.
+
+After changing text in the sources:
+
+  make update-po      # po/astrographia.pot from the sources, merged into each .po
+  # translate the new or "fuzzy" entries of each po/<lang>.po
+  make                # compiles them to locale/<lang>/LC_MESSAGES/astrographia.mo
+
+A new language: add it to LINGUAS in the Makefile, copy po/astrographia.pot to po/<lang>.po,
+fill in its header (Language, Plural-Forms) and translate it; add it to CODES and NAMES in
+src/i18n.c (the same file in every app).
