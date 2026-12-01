@@ -245,7 +245,12 @@ int cli_main(int argc, char **argv) {
                 fmt_iso(f->et.jd_mid, t, sizeof t, 1);
                 printf("%s  %s UTC\n  %s\n  centro %s %s   escala %.4f\"/px   ángulo %.2f°%s   catálogo %s\n",
                        f->name, t, msg, a, d, pl->scale, pl->rotation, pl->flipped ? "   espejada" : "", cc.cat.name);
-                if (pl->nzp) printf("  punto cero %.2f ± %.2f (%s, %d estrellas)\n", pl->zp, pl->zp_sig, cc.cat.mag_band, pl->nzp);
+                if (pl->nzp) {
+                    printf("  fotometría en %s%s%s%s: punto cero %.2f ± %.2f (%d estrellas%s)\n", pl->band[0] ? pl->band : cc.cat.mag_band,
+                           f->filter[0] ? " (filtro " : "", f->filter, f->filter[0] ? ")" : "", pl->zp, pl->zp_sig, pl->nzp,
+                           pl->nsolar ? " de color solar" : "");
+                    if (f->phot_note[0]) printf("  atención: %s\n", f->phot_note);
+                }
                 if (logpath && platelog_append(logpath, f, &cc.cat, &cfg)) { fprintf(stderr, "astrographia: no se pudo escribir %s\n", logpath); bad++; }
                 if (save_wcs) {
                     char werr[300];

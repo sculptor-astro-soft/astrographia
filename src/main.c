@@ -19,6 +19,7 @@
 #include "report.h"
 #include "platelog.h"
 #include "orbreport.h"
+#include "../core/photband.h"
 #include "../core/profile.h"
 #include "version.h"
 
@@ -97,6 +98,11 @@ static void detect_params(DetectParams *dp) { config_detect_params(&A.cfg, dp); 
 static void fill_refs(void);
 static void fill_meas(void);
 static void auto_align(void);
+/* the band of the magnitudes measured on an image: that of its zero point */
+static const char *frame_band(const Frame *f) {
+    if (f->plate.band[0]) return f->plate.band;
+    return strcmp(A.cc.cat.mag_band, "?") ? A.cc.cat.mag_band : "";
+}
 static void remove_meas_of(const Frame *f);
 static void measure_object(Frame *f, double x, double y);
 
@@ -749,13 +755,45 @@ static int cmp_frames(const void *a, const void *b) {
     return strcmp(x->name, y->name);
 }
 
+/* The filters of a series and the band each one is measured in. Returns how many bands there are; fills text
+ * with "Clear (12) → G, R (3) → R" and maj with the band of most images. */
+typedef struct { char label[40]; char band; int n; } FilterGroup;
+
+static int filter_groups(Frame **fr, int n, FilterGroup *g, int maxg, int *ng) {
+    *ng = 0;
+    for (int i = 0; i < n; i++) {
+        char lab[40];
+        filter_label(fr[i]->filter, lab, sizeof lab);
+        char b = config_photo_band(&A.cfg, fr[i]->filter);
+        int k;
+        for (k = 0; k < *ng; k++) if (!g_ascii_strcasecmp(g[k].label, lab) && g[k].band == b) break;
+        if (k == *ng) { if (*ng == maxg) continue; snprintf(g[k].label, sizeof g[k].label, "%s", lab); g[k].band = b; g[k].n = 0; (*ng)++; }
+        g[k].n++;
+    }
+    char seen[16] = ""; int nb = 0;
+    for (int k = 0; k < *ng; k++) if (!strchr(seen, g[k].band) && nb < 15) { seen[nb++] = g[k].band; seen[nb] = 0; }
+    return nb;
+}
+
+/* filters that give no broad-band photometry, for the message */
+static void filter_doubts(FilterGroup *g, int ng, GString *out) {
+    for (int k = 0; k < ng; k++) {
+        FilterKind kd; filter_band(g[k].label, 'G', &kd);
+        if (kd == FILT_NARROW) g_string_append_printf(out, "El filtro %s es de banda angosta: la magnitud se calcula como si fuera sin filtro (%c) y no vale como fotometría.\n", g[k].label, g[k].band);
+        else if (kd == FILT_UNKNOWN) g_string_append_printf(out, "No reconozco el filtro «%s»: se toma como sin filtro (%c).\n", g[k].label, g[k].band);
+        else if (kd == FILT_RGB) g_string_append_printf(out, "El filtro %s es de un juego RGB: se reduce en %c, aproximadamente.\n", g[k].label, g[k].band);
+    }
+}
+
 static void open_files(char **paths, int n) {
     GString *errs = g_string_new(NULL);
     Frame *keep = cur_frame();
-    int added = 0;
+    Frame **nw = g_new0(Frame *, n > 0 ? n : 1);
+    int nn = 0;
     for (int i = 0; i < n; i++) {
         int dup = 0;
         for (int k = 0; k < A.nfr; k++) if (!strcmp(A.fr[k]->path, paths[i])) dup = 1;
+        for (int k = 0; k < nn; k++) if (!strcmp(nw[k]->path, paths[i])) dup = 1;
         if (dup) continue;
         char err[512], warn[512];
         say("Leyendo %s…", paths[i]);
@@ -765,12 +803,69 @@ static void open_files(char **paths, int n) {
         frame_retime(f, A.cfg.date_is_mid, A.cfg.time_offset);
         frame_plate_from_header(f);       /* already solved (by us or another program): no catalogue needed */
         if (warn[0]) g_string_append_printf(errs, "%s: aviso: %s\n", paths[i], warn);
+        nw[nn++] = f;
+    }
+    /* the filters: one band for the whole series is what one wants; a mixed series is accepted on purpose */
+    char bandmsg[200] = "";
+    if (nn) {
+        int nall = A.nfr + nn;
+        Frame **all = g_new(Frame *, nall);
+        memcpy(all, A.fr, (size_t)A.nfr * sizeof(Frame *)); memcpy(all + A.nfr, nw, (size_t)nn * sizeof(Frame *));
+        FilterGroup g[16]; int ng;
+        int nb = filter_groups(all, nall, g, 16, &ng);
+        g_free(all);
+        int maj = 0;
+        for (int k = 1; k < ng; k++) if (g[k].n > g[maj].n) maj = k;
+        GString *doubt = g_string_new(NULL);
+        filter_doubts(g, ng, doubt);
+        if (nb > 1) {
+            GString *t = g_string_new(NULL);
+            for (int k = 0; k < ng; k++) g_string_append_printf(t, "%s   %s: %d %s → banda %c\n", k == maj ? "•" : " ", g[k].label, g[k].n, g[k].n == 1 ? "imagen" : "imágenes", g[k].band);
+            GtkWidget *d = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
+                                                  "La serie mezcla filtros");
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d),
+                "%s\nCada imagen se mide en la banda de su filtro y el reporte lleva la banda de cada medición. "
+                "Mezclar bandas en un mismo objeto no es lo ideal, pero a veces no queda otra antes que perder la observación.\n%s",
+                t->str, doubt->str);
+            char only[96]; g_snprintf(only, sizeof only, "Abrir solo las de %s", g[maj].label);
+            gtk_dialog_add_buttons(GTK_DIALOG(d), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, only, 1, "Abrir todas igual", 2, NULL);
+            gtk_dialog_set_default_response(GTK_DIALOG(d), 2);
+            int resp = gtk_dialog_run(GTK_DIALOG(d));
+            gtk_widget_destroy(d);
+            if (resp == 1 || resp == GTK_RESPONSE_CANCEL || resp == GTK_RESPONSE_DELETE_EVENT) {
+                int k2 = 0, dropped = 0;
+                for (int i = 0; i < nn; i++) {
+                    char lab[40]; filter_label(nw[i]->filter, lab, sizeof lab);
+                    int same = config_photo_band(&A.cfg, nw[i]->filter) == g[maj].band && !g_ascii_strcasecmp(lab, g[maj].label);
+                    if (resp == 1 && same) nw[k2++] = nw[i]; else { frame_free(nw[i]); dropped++; }
+                }
+                nn = k2;
+                if (resp == 1) g_snprintf(bandmsg, sizeof bandmsg, " · fotometría en banda %c (filtro %s); %d %s con otros filtros no se %s",
+                                          g[maj].band, g[maj].label, dropped, dropped == 1 ? "imagen" : "imágenes", dropped == 1 ? "abrió" : "abrieron");
+            } else g_snprintf(bandmsg, sizeof bandmsg, " · fotometría en bandas mezcladas");
+            g_string_free(t, TRUE);
+        } else if (ng) {
+            g_snprintf(bandmsg, sizeof bandmsg, " · fotometría en banda %c (filtro %s)", g[0].band, g[0].label);
+            if (doubt->len) {
+                GtkWidget *d = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_OK,
+                                                      "Fotometría en banda %c", g[0].band);
+                gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(d), "%s", doubt->str);
+                gtk_dialog_run(GTK_DIALOG(d));
+                gtk_widget_destroy(d);
+            }
+        }
+        g_string_free(doubt, TRUE);
+    }
+    int added = 0;
+    for (int i = 0; i < nn; i++) {
+        Frame *f = nw[i];
         A.fr = g_renew(Frame *, A.fr, A.nfr + 1);
         A.fr[A.nfr++] = f;
         f->last_use = ++A.tick;
         added++;
         frame_ready(f);       /* applies the memory budget */
     }
+    g_free(nw);
     if (added) {
         qsort(A.fr, (size_t)A.nfr, sizeof(Frame *), cmp_frames);
         fill_series();
@@ -778,7 +873,7 @@ static void open_files(char **paths, int n) {
         for (int k = 0; k < A.nfr; k++) if (A.fr[k] == keep) idx = k;
         A.cur = -1;
         show_frame(keep ? idx : 0);
-        say("%d imagen%s en la serie", A.nfr, A.nfr == 1 ? "" : "es");
+        say("%d %s en la serie%s", A.nfr, A.nfr == 1 ? "imagen" : "imágenes", bandmsg);
         auto_align();
     } else say(" ");
     if (errs->len) error_box(added ? "Algunas imágenes tienen problemas" : "No se pudo abrir", errs->str);
@@ -1564,7 +1659,7 @@ static int confirm_measure(Frame *f, const Star *s, double click_x, double click
     g_snprintf(v, sizeof v, "%s   %s   (± %.2f\" ± %.2f\")", a1, a2, hypot(f->plate.rms_ra, s->ex * c->scale), hypot(f->plate.rms_dec, s->ey * c->scale));
     info_row(t, r++, "AR, Dec", v);
     if (isfinite(c->mag)) g_snprintf(v, sizeof v, "%.2f ± %.2f %s   (punto cero %.2f ± %.2f, %d estrellas)", c->mag, 1.0857 / fmax(s->snr, 1),
-                                     strcmp(A.cc.cat.mag_band, "?") ? A.cc.cat.mag_band : "", f->plate.zp, f->plate.zp_sig, f->plate.nzp);
+                                     frame_band(f), f->plate.zp, f->plate.zp_sig, f->plate.nzp);
     else g_snprintf(v, sizeof v, "— (sin punto cero)");
     info_row(t, r++, "Magnitud", v);
     g_snprintf(v, sizeof v, "%.0f ADU en %.1f px de radio   ·   SNR %.1f   ·   pico %.0f ADU", s->flux, s->rap, s->snr, s->peak);
@@ -1593,6 +1688,12 @@ static int confirm_measure(Frame *f, const Star *s, double click_x, double click
         if (best < fmax(2.0, 0.5 * s->fwhm * c->scale))
             g_string_append_printf(warn, "⚠ Coincide con una estrella del catálogo (mag %.1f, a %.1f\").\n", bm, best);
     }
+    if (f->phot_note[0]) g_string_append_printf(warn, "⚠ Fotometría: %s.\n", f->phot_note);
+    for (int i = 0; i < A.nmeas; i++)
+        if (!strcmp(A.meas[i].desig, desig) && A.meas[i].band[0] && strcmp(A.meas[i].band, frame_band(f))) {
+            g_string_append_printf(warn, "⚠ Las mediciones anteriores de %s están en banda %s y esta en %s.\n", desig, A.meas[i].band, frame_band(f));
+            break;
+        }
     int checked = 0, found = 0;
     for (int i = 0; i < A.nfr; i++) {
         Frame *g = A.fr[i];
@@ -1702,7 +1803,7 @@ static void measure_object(Frame *f, double x, double y) {
     double sc = f->plate.scale;
     m->sig_ra = hypot(f->plate.rms_ra, s.ex * sc);
     m->sig_dec = hypot(f->plate.rms_dec, s.ey * sc);
-    g_strlcpy(m->band, A.cfg.band[0] ? A.cfg.band : strcmp(A.cc.cat.mag_band, "?") ? A.cc.cat.mag_band : "", sizeof m->band);
+    g_strlcpy(m->band, frame_band(f), sizeof m->band);
     g_strlcpy(m->catalog, A.cc.cat.name, sizeof m->catalog);
     char ra[32], dec[32];
     fmt_ra(m->ra, ra, sizeof ra, 2); fmt_dec(m->dec, dec, sizeof dec, 1);
@@ -2373,7 +2474,7 @@ typedef struct {
     GtkWidget *catkind, *vizier, *uastdir, *csv, *magb, *magf, *timeout;
     GtkWidget *kappa, *minpix, *minfwhm, *mesh, *edge, *maxs, *method, *gain, *aperture;
     GtkWidget *order, *maxres, *matchr, *writelog, *savewcs;
-    GtkWidget *datemode, *offset, *band, *magdec;
+    GtkWidget *datemode, *offset, *band, *clearband, *magdec;
     GtkWidget *blink, *mem;
 } Prefs;
 
@@ -2391,6 +2492,8 @@ static GtkWidget *page(GtkWidget *nb, const char *title, int rows) {
     gtk_notebook_append_page(GTK_NOTEBOOK(nb), t, gtk_label_new(title));
     return t;
 }
+
+static const char BAND_CODES[] = "-GVRIgri", CLEAR_CODES[] = "GRV";
 
 static GtkWidget *combo(const char *const *items, int active) {
     GtkWidget *c = gtk_combo_box_new_text();
@@ -2430,7 +2533,9 @@ static void prefs_fill(Prefs *P, const Config *c) {
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(P->savewcs), c->save_wcs);
     gtk_combo_box_set_active(GTK_COMBO_BOX(P->datemode), c->date_is_mid);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(P->offset), c->time_offset);
-    g_snprintf(b, sizeof b, "%s", c->band); gtk_entry_set_text(GTK_ENTRY(P->band), b);
+    (void)b;
+    { const char *p = strchr(BAND_CODES, c->band[0] ? c->band[0] : '-'); gtk_combo_box_set_active(GTK_COMBO_BOX(P->band), p ? (int)(p - BAND_CODES) : 0); }
+    { const char *p = strchr(CLEAR_CODES, c->clear_band[0]); gtk_combo_box_set_active(GTK_COMBO_BOX(P->clearband), p ? (int)(p - CLEAR_CODES) : 0); }
     gtk_combo_box_set_active(GTK_COMBO_BOX(P->magdec), c->mag_decimals == 2 ? 1 : 0);
 }
 
@@ -2458,7 +2563,10 @@ static void prefs_read(Prefs *P, Config *c) {
     c->save_wcs = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(P->savewcs));
     c->date_is_mid = gtk_combo_box_get_active(GTK_COMBO_BOX(P->datemode));
     c->time_offset = SV(P->offset);
-    ETXT(P->band, c->band);
+    { int i = gtk_combo_box_get_active(GTK_COMBO_BOX(P->band));
+      if (i <= 0) c->band[0] = 0; else g_snprintf(c->band, sizeof c->band, "%c", BAND_CODES[i]); }
+    { int i = gtk_combo_box_get_active(GTK_COMBO_BOX(P->clearband));
+      g_snprintf(c->clear_band, sizeof c->clear_band, "%c", CLEAR_CODES[i < 0 ? 0 : i]); }
     c->mag_decimals = gtk_combo_box_get_active(GTK_COMBO_BOX(P->magdec)) == 1 ? 2 : 1;
 #undef ETXT
 #undef SV
@@ -2571,20 +2679,24 @@ static void act_prefs(GtkAction *a, gpointer d) {
     table_row(t, 3, "Registro", P.writelog, "en la carpeta de las imágenes: placa y todas las estrellas");
     table_row(t, 4, "WCS", P.savewcs, "TAN-SIP en la cabecera; los datos no se tocan");
 
-    t = page(nb, "Tiempo e informe", 6);
+    t = page(nb, "Tiempo e informe", 7);
     static const char *const DATES[] = { "el comienzo de la exposición", "la mitad de la exposición", NULL };
     P.datemode = combo(DATES, 0);
     P.offset = spin(-3600, 3600, 0.1, 2, 0);
-    P.band = entry_with("", 2);
+    static const char *const BANDS[] = { "según el filtro de cada imagen", "G (Gaia)", "V", "R", "I", "g (SDSS)", "r (SDSS)", "i (SDSS)", NULL };
+    static const char *const CLEARS[] = { "G (Gaia)", "R", "V", NULL };
+    P.band = combo(BANDS, 0);
+    P.clearband = combo(CLEARS, 0);
     static const char *const DECS[] = { "una (14.2)", "dos (14.23)", NULL };
     P.magdec = combo(DECS, 0);
     P.blink = spin(50, 10000, 50, 0, A.blink_ms); P.mem = spin(64, 65536, 64, 0, A.mem_mb);
     table_row(t, 0, "DATE-OBS indica", P.datemode, NULL);
     table_row(t, 1, "Corrección del reloj", P.offset, "s, se suma a la hora de la cabecera");
-    table_row(t, 2, "Banda de la magnitud", P.band, "vacío = la del catálogo (G con Gaia DR3)");
-    table_row(t, 3, "Decimales de la magnitud", P.magdec, NULL);
-    table_row(t, 4, "Intervalo del blink", P.blink, "ms");
-    table_row(t, 5, "Memoria para imágenes", P.mem, "MB (las demás se releen del disco)");
+    table_row(t, 2, "Fotometría en la banda", P.band, "de Gaia G con BP−RP para V, R, I, g, r, i");
+    table_row(t, 3, "Sin filtro (clear)", P.clearband, "banda de las imágenes sin filtro o con luminancia");
+    table_row(t, 4, "Decimales de la magnitud", P.magdec, NULL);
+    table_row(t, 5, "Intervalo del blink", P.blink, "ms");
+    table_row(t, 6, "Memoria para imágenes", P.mem, "MB (las demás se releen del disco)");
 
     prefs_fill(&P, &A.cfg);
     GtkWidget *imp = gtk_button_new_with_mnemonic("_Importar de Astrometrica…");

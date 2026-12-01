@@ -9,6 +9,7 @@
 #include "../core/catalog.h"
 #include "../core/match.h"
 #include "../core/plate.h"
+#include "../core/photband.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -340,6 +341,60 @@ int main(void) {
         CHECK(fabs((c.s[0].dec - dec0) * 3.6e6 - 3.044 * 16) < 0.01, "movimiento propio aplicado (%.1f mas en Dec)", (c.s[0].dec - dec0) * 3.6e6);
         CHECK(!strcmp(c.mag_band, "G"), "banda %s", c.mag_band);
         cat_free(&c);
+    }
+
+    printf("Filtros y bandas\n");
+    {
+        struct { const char *f; char band; FilterKind k; } F[] = {
+            { "Clear", 'G', FILT_CLEAR }, { "", 'G', FILT_CLEAR }, { "L", 'G', FILT_CLEAR }, { "Luminance", 'G', FILT_CLEAR },
+            { "V", 'V', FILT_BROAD }, { "Johnson V", 'V', FILT_BROAD }, { "R", 'R', FILT_BROAD }, { "Rc", 'R', FILT_BROAD },
+            { "I", 'I', FILT_BROAD }, { "B", 'B', FILT_BROAD }, { "r'", 'r', FILT_BROAD }, { "g", 'g', FILT_BROAD },
+            { "Sloan i", 'i', FILT_BROAD }, { "Red", 'R', FILT_RGB }, { "Green", 'V', FILT_RGB }, { "G", 'V', FILT_RGB },
+            { "Ha", 'G', FILT_NARROW }, { "OIII", 'G', FILT_NARROW }, { "Filtro 7", 'G', FILT_UNKNOWN },
+        };
+        int bad = 0;
+        for (size_t i = 0; i < sizeof F / sizeof F[0]; i++) {
+            FilterKind k; char b = filter_band(F[i].f, 'G', &k);
+            if (b != F[i].band || k != F[i].k) { bad++; printf("        «%s» -> %c (%d)\n", F[i].f, b, k); }
+        }
+        CHECK(bad == 0, "%d nombres de filtro reconocidos", (int)(sizeof F / sizeof F[0]) - bad);
+        FilterKind k; CHECK(filter_band("clear", 'R', &k) == 'R', "sin filtro en la banda elegida (R)");
+        double m;
+        /* x = 0.82 (el Sol): G - V = -0.02704 + 0.01424 x - 0.2156 x^2 + 0.01426 x^3 */
+        double x = 0.82, gv = -0.02704 + 0.01424 * x - 0.2156 * x * x + 0.01426 * x * x * x;
+        CHECK(gaia_to_band('V', 12.0, x, &m) == 0 && fabs(m - (12.0 - gv)) < 1e-12 && fabs(m - 12.152) < 0.002, "G 12.000 → V %.3f para BP−RP 0.82", m);
+        CHECK(gaia_to_band('R', 12.0, x, &m) == 0 && fabs(m - 11.75) < 0.05, "G 12.000 → R %.3f", m);
+        CHECK(gaia_to_band('r', 12.0, x, &m) == 0 && gaia_to_band('i', 12.0, 3.5, &m) != 0, "SDSS r, e i fuera de rango");
+        CHECK(gaia_to_band('B', 12.0, x, &m) != 0 && !gaia_band_ok('B'), "B no sale de Gaia");
+
+        /* zero point in V from Gaia G and colours: stars of all colours, the solar ones chosen */
+        Catalog cat; cat_init(&cat); snprintf(cat.mag_band, sizeof cat.mag_band, "G"); cat.has_color = 1;
+        snprintf(cat.name, sizeof cat.name, "prueba");
+        RefStar rs[40]; Plate pl; memset(&pl, 0, sizeof pl);
+        double zpv = 23.5;
+        for (int i = 0; i < 40; i++) {
+            memset(&rs[i], 0, sizeof rs[i]);
+            rs[i].used = 1; rs[i].has_color = 1; rs[i].bprp = 0.2 + 2.0 * i / 39.0; rs[i].mag = 11 + (i % 7) * 0.5;
+            double V; gaia_to_band('V', rs[i].mag, rs[i].bprp, &V);
+            /* the camera is not exactly V: a colour term makes the red stars brighter than V says */
+            double inst = V - 0.15 * (rs[i].bprp - 0.82);
+            rs[i].flux = pow(10, (zpv - inst) / 2.5);
+        }
+        char note[160];
+        int ok = plate_photometry(&pl, rs, 40, 'V', &cat, note, sizeof note);
+        CHECK(ok == 0 && !strcmp(pl.band, "V") && pl.nsolar >= 5 && fabs(pl.zp - zpv) < 0.03, "punto cero en V %.3f (verdadero %.3f) con %d estrellas de color solar", pl.zp, zpv, pl.nsolar);
+        cat.has_color = 0;
+        plate_photometry(&pl, rs, 40, 'R', &cat, note, sizeof note);
+        CHECK(!strcmp(pl.band, "G") && note[0], "sin colores no hay R: queda en G (%s)", note);
+        cat_free(&cat);
+        FILE *t = fopen("/tmp/ag_cat_color.csv", "w");
+        fprintf(t, "ra,dec,Gmag,BPmag,RPmag\n10.0,20.0,12.0,12.4,11.5\n10.01,20.01,13.0,,\n");
+        fclose(t);
+        cat_init(&cat);
+        int nc = cat_load_table(&cat, "/tmp/ag_cat_color.csv", 10, 20, 1, 5, 20);
+        CHECK(nc == 2 && cat.has_color && cat.s[0].has_color && fabs(cat.s[0].bprp - 0.9) < 1e-9 && !cat.s[1].has_color,
+              "CSV con BPmag y RPmag: %d estrellas, color %.2f", nc, nc ? cat.s[0].bprp : 0);
+        cat_free(&cat);
     }
 
     printf("\n%s (%d fallas)\n", fails ? "HAY FALLAS" : "Todo bien", fails);

@@ -70,6 +70,8 @@ int reduce_frame(Frame *f, const Config *c, CatCache *cc, const double *hint, ch
             if (plate_solve(f->stars, f->nstars, f->w, f->h, &cc->cat, &sp, &pl, &refs, &nr, msg, len)) return -1;
         } else return -1;
     }
+    /* the zero point in the band of the filter of this image */
+    plate_photometry(&pl, refs, nr, config_photo_band(c, f->filter), &cc->cat, f->phot_note, sizeof f->phot_note);
     free(f->refs);
     f->plate = pl; f->refs = refs; f->nrefs = nr; f->solved = 1;
     snprintf(f->solve_msg, sizeof f->solve_msg, "%s", msg);

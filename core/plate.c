@@ -1,5 +1,6 @@
 /* Astrographia — plate reduction. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "plate.h"
+#include "photband.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -115,6 +116,54 @@ double plate_mag(const Plate *pl, double flux) {
 
 static int cmpd(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
 
+static double median_mad(double *z, int n, double *mad) {
+    qsort(z, (size_t)n, sizeof(double), cmpd);
+    double m = n % 2 ? z[n / 2] : 0.5 * (z[n / 2 - 1] + z[n / 2]);
+    for (int i = 0; i < n; i++) z[i] = fabs(z[i] - m);
+    qsort(z, (size_t)n, sizeof(double), cmpd);
+    *mad = 1.4826 * (n % 2 ? z[n / 2] : 0.5 * (z[n / 2 - 1] + z[n / 2]));
+    return m;
+}
+
+int plate_photometry(Plate *pl, RefStar *r, int n, char band, const Catalog *cat, char *note, size_t notelen) {
+    if (note && notelen) note[0] = 0;
+    if (n < 0) n = 0;
+    char cb = cat->mag_band[0] && cat->mag_band[1] == 0 && cat->mag_band[0] != '?' ? cat->mag_band[0] : 0;
+    int derive = 0;
+    if (!band || band == cb) band = cb;
+    else if (cb == 'G' && cat->has_color && gaia_band_ok(band)) derive = 1;
+    else {
+        if (note) {
+            if (cb == 'G' && !cat->has_color) snprintf(note, notelen, "el catálogo no trae BP−RP: magnitudes en G, no en %c", band);
+            else snprintf(note, notelen, "con %s no se puede reducir en %c: magnitudes en %s", cat->name, band, cb ? cat->mag_band : "la banda del catálogo");
+        }
+        band = cb;
+    }
+    for (int i = 0; i < n; i++) {
+        r[i].pmag = NAN;
+        if (r[i].mag >= 90) continue;
+        if (!derive) r[i].pmag = r[i].mag;
+        else if (r[i].has_color) { double m; if (gaia_to_band(band, r[i].mag, r[i].bprp, &m) == 0) r[i].pmag = m; }
+    }
+    double *z = malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+    if (!z) return -1;
+    int nz = 0, ns = 0;
+    for (int i = 0; i < n; i++)
+        if (r[i].used && !r[i].saturated && r[i].flux > 0 && isfinite(r[i].pmag) && r[i].has_color &&
+            r[i].bprp >= SOLAR_BPRP_MIN && r[i].bprp <= SOLAR_BPRP_MAX) z[ns++] = r[i].pmag + 2.5 * log10(r[i].flux);
+    if (ns >= 5) nz = ns;
+    else {
+        ns = 0;
+        for (int i = 0; i < n; i++)
+            if (r[i].used && !r[i].saturated && r[i].flux > 0 && isfinite(r[i].pmag)) z[nz++] = r[i].pmag + 2.5 * log10(r[i].flux);
+    }
+    pl->nzp = nz; pl->nsolar = ns; pl->zp = 0; pl->zp_sig = 0;
+    if (band) snprintf(pl->band, sizeof pl->band, "%c", band); else pl->band[0] = 0;
+    if (nz) pl->zp = median_mad(z, nz, &pl->zp_sig);
+    free(z);
+    return nz ? 0 : -1;
+}
+
 static void residuals(Plate *pl, RefStar *r, int n) {
     double s1 = 0, s2 = 0; int k = 0;
     for (int i = 0; i < n; i++) {
@@ -178,19 +227,13 @@ int plate_fit(Plate *pl, RefStar *r, int n, int order, double max_resid) {
     }
     free(xi);
     residuals(pl, r, n);
-    /* magnitude zero point: median of the unsaturated reference stars */
+    /* magnitude zero point in the band of the catalogue (plate_photometry can redo it in another band) */
     double *z = malloc((size_t)(n ? n : 1) * sizeof(double));
     int nz = 0;
     for (int i = 0; z && i < n; i++)
         if (r[i].used && !r[i].saturated && r[i].flux > 0 && r[i].mag < 90) z[nz++] = r[i].mag + 2.5 * log10(r[i].flux);
-    pl->nzp = nz;
-    if (nz) {
-        qsort(z, (size_t)nz, sizeof(double), cmpd);
-        pl->zp = nz % 2 ? z[nz / 2] : 0.5 * (z[nz / 2 - 1] + z[nz / 2]);
-        for (int i = 0; i < nz; i++) z[i] = fabs(z[i] - pl->zp);
-        qsort(z, (size_t)nz, sizeof(double), cmpd);
-        pl->zp_sig = 1.4826 * (nz % 2 ? z[nz / 2] : 0.5 * (z[nz / 2 - 1] + z[nz / 2]));
-    }
+    pl->nzp = nz; pl->nsolar = 0; pl->band[0] = 0;
+    if (nz) pl->zp = median_mad(z, nz, &pl->zp_sig);
     free(z);
     Wcs w; plate_to_wcs(pl, &w);
     pl->scale = wcs_scale(&w); pl->rotation = wcs_rotation(&w); pl->flipped = wcs_flipped(&w);
@@ -235,6 +278,7 @@ static int pair_catalogue(const Plate *pl, const Star *st, int nst, int w, int h
         r->star = best; r->cat = order[q].i;
         r->x = st[best].x; r->y = st[best].y; r->flux = st[best].flux;
         r->ra = c->ra; r->dec = c->dec; r->mag = c->mag;
+        r->bprp = c->bprp; r->has_color = c->has_color; r->pmag = c->mag < 90 ? c->mag : NAN;
         r->saturated = (st[best].flags & STAR_SATURATED) != 0;
         r->used = 1;
     }

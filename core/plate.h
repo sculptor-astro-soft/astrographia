@@ -23,6 +23,8 @@ typedef struct {
     double rms_ra, rms_dec;       /* arcsec, over the stars used */
     double zp, zp_sig;            /* catalogue magnitude = zp - 2.5 log10(flux); 0 if unknown */
     int    nzp;
+    char   band[4];               /* band of the zero point ("G", "R"...); "" = that of the catalogue */
+    int    nsolar;                /* how many of the nzp stars have about the colour of the Sun (0 = colour not used) */
     double scale, rotation;       /* arcsec/px and position angle of +y (deg), for display */
     int    flipped;
 } Plate;
@@ -31,6 +33,8 @@ typedef struct {
     int    star, cat;             /* indices in the detection list and in the catalogue */
     double x, y, flux;
     double ra, dec, mag;          /* catalogue, at the epoch of the image */
+    double bprp; int has_color;   /* Gaia colour, when the catalogue has it */
+    double pmag;                  /* magnitude in the band of the photometry (NAN: not usable for the zero point) */
     double dra, ddec;             /* fit - catalogue, arcsec (dra already times cos dec) */
     int    used, saturated;
 } RefStar;
@@ -45,6 +49,12 @@ int  plate_to_sip(const Plate *pl, int w, int h, Wcs *out);
 /* The other way: a plate (without reference stars) that reproduces a WCS read from a header. */
 int  plate_from_wcs(const Wcs *wc, int w, int h, Plate *pl);
 double plate_mag(const Plate *pl, double flux);   /* NAN without zero point */
+
+/* The zero point in `band` ('G', 'V', 'R'...): from the catalogue magnitudes if they are in that band, else from
+ * Gaia G and BP - RP (photband.h). With colours, only stars of about the solar colour are used when there are at
+ * least 5. If the band cannot be had from this catalogue, the catalogue's band is used and note says so.
+ * Returns 0 when there is a zero point. */
+int plate_photometry(Plate *pl, RefStar *r, int n, char band, const Catalog *cat, char *note, size_t notelen);
 
 typedef struct {
     double ra, dec;          /* approximate centre of the image, deg */

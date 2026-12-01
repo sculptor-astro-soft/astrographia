@@ -10,6 +10,8 @@ typedef struct {
     double pmra, pmdec;  /* mas/yr; pmra already includes cos(dec). 0 if unknown */
     double mag;
     double epoch;        /* Julian year of the positions (Gaia DR3: 2016.0) */
+    double bprp;         /* Gaia BP - RP, when has_color */
+    int    has_color;
 } CatStar;
 
 typedef struct {
@@ -18,6 +20,7 @@ typedef struct {
     char name[64];       /* "Gaia DR3", "Gaia DR3 (paquetes de Uranographia)", the CSV file name... */
     char mag_band[8];    /* "G", "V", ... */
     int has_pm;
+    int has_color;       /* the stars carry Gaia BP - RP: magnitudes in other bands can be derived from G */
 } Catalog;
 
 enum { CAT_VIZIER_GAIA = 0, CAT_UAST = 1, CAT_CSV = 2 };

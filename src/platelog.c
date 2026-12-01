@@ -1,5 +1,6 @@
 /* Astrographia — plate reduction log and WCS in the images. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "platelog.h"
+#include "../core/photband.h"
 #include "version.h"
 
 #include <math.h>
@@ -46,7 +47,14 @@ int platelog_append(const char *path, const Frame *f, const Catalog *cat, const 
     fprintf(o, "Ajuste          orden %d (%d constantes), residuo máximo %.2f\", %d de %d estrellas de referencia usadas\n",
             pl->order, 2 * pl->nterms, c->max_resid, pl->nused, pl->nref);
     fprintf(o, "rms             AR %.3f\"   Dec %.3f\"   total %.3f\"\n", pl->rms_ra, pl->rms_dec, hypot(pl->rms_ra, pl->rms_dec));
-    if (pl->nzp) fprintf(o, "Punto cero      %.3f ± %.3f (%d estrellas)   mag = PC − 2.5 log10(flujo)\n", pl->zp, pl->zp_sig, pl->nzp);
+    if (pl->nzp) {
+        fprintf(o, "Fotometría      banda %s%s%s%s, punto cero %.3f ± %.3f (%d estrellas", pl->band[0] ? pl->band : "?",
+                f->filter[0] ? " (filtro " : "", f->filter, f->filter[0] ? ")" : "", pl->zp, pl->zp_sig, pl->nzp);
+        if (pl->nsolar) fprintf(o, " de color solar, %.2f ≤ BP−RP ≤ %.2f", SOLAR_BPRP_MIN, SOLAR_BPRP_MAX);
+        fprintf(o, ")   mag = PC − 2.5 log10(flujo)\n");
+        if (pl->band[0] && cat && strcmp(pl->band, cat->mag_band)) fprintf(o, "                %s del catálogo convertida a %s con BP−RP (Gaia DR3, doc. 5.5.1)\n", cat->mag_band, pl->band);
+        if (f->phot_note[0]) fprintf(o, "                atención: %s\n", f->phot_note);
+    }
     fmt_ra(pl->ra0, a, sizeof a, 3); fmt_dec(pl->dec0, d, sizeof d, 2);
     fprintf(o, "\nConstantes de placa: proyección gnomónica alrededor de AR0 %s  Dec0 %s (%.7f°, %+.7f°)\n", a, d, pl->ra0, pl->dec0);
     fprintf(o, "  ξ, η en segundos de arco;  u = (x − %.2f) / %.1f,  v = (y − %.2f) / %.1f  (x, y en píxeles FITS − 1)\n",
@@ -55,7 +63,8 @@ int platelog_append(const char *path, const Frame *f, const Catalog *cat, const 
     for (int k = 0; k < pl->nterms; k++)
         fprintf(o, "  %-8s %20.10f %20.10f\n", TERM[k], pl->a[k] * 206264.80624709636, pl->b[k] * 206264.80624709636);
     fprintf(o, "\n  Marcas: R = de referencia, usada en el ajuste; X = de referencia, rechazada; S = saturada\n");
-    fprintf(o, "   n         x          y   AR (ajuste)    Dec (ajuste)    mag      SNR  FWHM  ref  AR catálogo    Dec catálogo   mag cat  dAR\"   dDec\"\n");
+    fprintf(o, "   n         x          y   AR (ajuste)    Dec (ajuste)    mag      SNR  FWHM  ref  AR catálogo    Dec catálogo   mag cat  dAR\"   dDec\"   BP−RP  mag %s  dmag\n",
+            pl->band[0] ? pl->band : "");
     /* which detection is which reference star */
     int *ref = malloc((size_t)(f->nstars ? f->nstars : 1) * sizeof(int));
     for (int i = 0; ref && i < f->nstars; i++) ref[i] = -1;
@@ -75,6 +84,8 @@ int platelog_append(const char *path, const Frame *f, const Catalog *cat, const 
             char ca[32], cd[32];
             fmt_ra(r->ra, ca, sizeof ca, 3); fmt_dec(r->dec, cd, sizeof cd, 2);
             fprintf(o, "  %s  %s  %6.2f  %+6.3f %+6.3f", ca, cd, r->mag, r->dra, r->ddec);
+            if (r->has_color) fprintf(o, "  %+5.2f", r->bprp); else fprintf(o, "     --");
+            if (isfinite(r->pmag) && isfinite(mag)) fprintf(o, "  %6.2f  %+5.2f", r->pmag, mag - r->pmag);
         }
         fputc('\n', o);
     }
@@ -83,7 +94,8 @@ int platelog_append(const char *path, const Frame *f, const Catalog *cat, const 
     return fclose(o) ? -1 : 0;
 }
 
-int frame_save_wcs(Frame *f, const char *catname, const char *band, char *err, size_t errlen) {
+int frame_save_wcs(Frame *f, const char *catname, const char *band_unused, char *err, size_t errlen) {
+    const char *band = f->plate.band[0] ? f->plate.band : band_unused;
     static const char *const drop[] = { "CTYPE1", "CTYPE2", "CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2", "CD1_*", "CD2_*",
         "CDELT1", "CDELT2", "CROTA1", "CROTA2", "PC1_*", "PC2_*", "PV1_*", "PV2_*", "A_*", "B_*", "AP_*", "BP_*",
         "RADESYS", "RADECSYS", "EQUINOX", "LONPOLE", "LATPOLE", "WCSAXES", "CUNIT1", "CUNIT2", "PLTSOLVD", "ASTG*", NULL };
@@ -146,6 +158,8 @@ int frame_plate_from_header(Frame *f) {
     if (hdr_get_double(&f->im.hdr, "ASTGZP", &v)) {
         pl.zp = v; pl.nzp = pl.nused > 0 ? pl.nused : 1;
         if (hdr_get_double(&f->im.hdr, "ASTGZPS", &v)) pl.zp_sig = v;
+        char b[16];
+        if (hdr_get_str(&f->im.hdr, "ASTGBAND", b, sizeof b)) snprintf(pl.band, sizeof pl.band, "%.3s", b);
     }
     f->plate = pl;
     f->solved = 1;
