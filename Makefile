@@ -4,6 +4,13 @@ DATADIR ?= $(PREFIX)/share/astrographia
 CC      ?= cc
 CFLAGS  ?= -O2 -g
 WARN     = -std=gnu99 -Wall -Wextra -Wno-format-truncation
+# Without the GTK 2 development files pkg-config returns nothing and the compiler stops at "glib.h: No such file".
+# Better to say what is missing (only "make clean" works without it).
+ifeq ($(filter clean,$(MAKECMDGOALS)),)
+ifneq ($(shell pkg-config --exists gtk+-2.0 2>/dev/null && echo si),si)
+$(error Faltan pkg-config o los archivos de desarrollo de GTK 2 (gtk+-2.0). Debian/Ubuntu: sudo apt install build-essential pkg-config libgtk2.0-dev ; Fedora: sudo dnf install gcc make pkgconf-pkg-config gtk2-devel ; Slackware 15: vienen con gtk+2)
+endif
+endif
 GTKFLAGS = $(shell pkg-config --cflags gtk+-2.0) -DGLIB_DISABLE_DEPRECATION_WARNINGS
 LIBS     = $(shell pkg-config --libs gtk+-2.0) -lm
 
