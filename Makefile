@@ -42,8 +42,8 @@ src/report.o: src/report.c src/*.h core/*.h
 src/cli.o src/config.o src/reduce.o src/obsparse.o src/orbreport.o: src/%.o: src/%.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
-src/splash.o: src/splash.c src/splash.h
-	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
+src/splash.o: src/splash.c src/splash.h src/splash_img.h
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -DDATADIR='"$(DATADIR)"' -c -o $@ $<
 
 src/main.o: src/main.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -DDATADIR='"$(DATADIR)"' -c -o $@ $<
@@ -76,6 +76,8 @@ install: $(APP)
 	install -m 755 $(APP) $(DESTDIR)$(PREFIX)/bin/
 	install -m 644 data/themes/* $(DESTDIR)$(DATADIR)/themes/
 	install -m 644 data/icons/* $(DESTDIR)$(DATADIR)/icons/
+	install -d $(DESTDIR)$(DATADIR)/fonts
+	install -m 644 data/fonts/* $(DESTDIR)$(DATADIR)/fonts/
 	sed "s|@DATADIR@|$(DATADIR)|" astrographia.desktop > $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
 	chmod 644 $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
 
