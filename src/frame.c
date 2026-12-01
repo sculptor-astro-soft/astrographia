@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 static char *dupstr(const char *s) { size_t l = strlen(s) + 1; char *d = malloc(l); if (d) memcpy(d, s, l); return d; }
 
@@ -39,7 +40,63 @@ Frame *frame_open(const char *path, int start_is_mid, char *err, size_t errlen, 
     if (!hdr_get_str(&f->im.hdr, "FILTER", f->filter, sizeof f->filter)) f->filter[0] = 0;
     if (!hdr_get_str(&f->im.hdr, "OBJECT", f->object, sizeof f->object)) f->object[0] = 0;
     wcs_from_header(&f->im.hdr, &f->wcs);
+    f->cal = frame_calibration(&f->im.hdr);
     return f;
+}
+
+static int ci_has(const char *s, const char *w) {
+    size_t n = strlen(w);
+    for (; *s; s++) if (!strncasecmp(s, w, n)) return 1;
+    return 0;
+}
+
+int frame_calibration(const Header *h) {
+    int cal = 0;
+    char v[80];
+    if (hdr_get_str(h, "CALSTAT", v, sizeof v)) {            /* MaxIm DL: letters B, D, F */
+        cal |= CAL_KNOWN;
+        if (strchr(v, 'B')) cal |= CAL_BIAS;
+        if (strchr(v, 'D')) cal |= CAL_DARK;
+        if (strchr(v, 'F')) cal |= CAL_FLAT;
+    }
+    static const struct { const char *key; int bit; } K[] = {
+        { "ZEROCOR", CAL_BIAS }, { "BIASCOR", CAL_BIAS }, { "BIASCORR", CAL_BIAS }, { "BIASSUB", CAL_BIAS }, { "BIAS_SUB", CAL_BIAS },
+        { "DARKCOR", CAL_DARK }, { "DARKCORR", CAL_DARK }, { "DARKSUB", CAL_DARK }, { "DARK_SUB", CAL_DARK },
+        { "FLATCOR", CAL_FLAT }, { "FLATCORR", CAL_FLAT }, { "FLATFLD", CAL_FLAT }, { "FLAT_COR", CAL_FLAT },
+        { NULL, 0 } };
+    for (int i = 0; K[i].key; i++) {
+        int k = hdr_find(h, K[i].key);
+        if (k < 0) continue;
+        cal |= CAL_KNOWN;
+        /* a logical F says it was not done; anything else (T, a file name, a date) that it was */
+        if (hdr_get_str(h, K[i].key, v, sizeof v)) { if (strcmp(v, "F") && strcasecmp(v, "no") && strcasecmp(v, "false")) cal |= K[i].bit; }
+        else if (!strstr(h->card[k] + 10, " F") || strstr(h->card[k] + 10, "T")) cal |= K[i].bit;
+    }
+    /* free text: PixInsight (ImageCalibration), Siril, Photometria, AstroImageJ... */
+    for (int i = 0; i < h->n; i++) {
+        const char *c = h->card[i];
+        if (strncmp(c, "HISTORY", 7) && strncmp(c, "COMMENT", 7)) continue;
+        const char *t = c + 8;
+        int about = ci_has(t, "calibrat") || ci_has(t, "subtract") || ci_has(t, "master") || ci_has(t, "divid") || ci_has(t, "correct");
+        if (!about) continue;
+        if (ci_has(t, "bias") || ci_has(t, "offset") || ci_has(t, "zero")) cal |= CAL_BIAS | CAL_KNOWN;
+        if (ci_has(t, "dark")) cal |= CAL_DARK | CAL_KNOWN;
+        if (ci_has(t, "flat")) cal |= CAL_FLAT | CAL_KNOWN;
+    }
+    return cal;
+}
+
+int frame_uncalibrated(int cal) { return !(cal & (CAL_DARK | CAL_BIAS)) || !(cal & CAL_FLAT); }
+
+void frame_cal_text(int cal, char *out, size_t len) {
+    if (!(cal & (CAL_BIAS | CAL_DARK | CAL_FLAT))) { snprintf(out, len, "sin calibrar"); return; }
+    char d[48] = "";
+    if (cal & CAL_BIAS) strcat(d, "bias");
+    if (cal & CAL_DARK) strcat(d, d[0] ? ", dark" : "dark");
+    if (cal & CAL_FLAT) strcat(d, d[0] ? ", flat" : "flat");
+    if (!frame_uncalibrated(cal)) snprintf(out, len, "calibrada (%s)", d);
+    else if (!(cal & CAL_FLAT)) snprintf(out, len, "sin flat (%s)", d);
+    else snprintf(out, len, "sin dark ni bias (%s)", d);
 }
 
 void frame_free(Frame *f) {

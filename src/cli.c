@@ -58,6 +58,7 @@ static void info(const Frame *f) {
     if (f->im.satlevel > 0) printf("  saturación  %.0f\n", f->im.satlevel);
     if (f->object[0]) printf("  objeto      %s\n", f->object);
     if (f->filter[0]) printf("  filtro      %s\n", f->filter);
+    { char ct[64]; frame_cal_text(f->cal, ct, sizeof ct); printf("  calibración %s%s\n", ct, f->cal & CAL_KNOWN ? "" : " (la cabecera no lo dice)"); }
     if (f->have_time) {
         fmt_iso(f->et.jd_mid, t, sizeof t, 2);
         printf("  exposición  %.3f s\n  mitad (UTC) %s   JD %.6f\n", f->et.exptime, t, f->et.jd_mid);
