@@ -1,0 +1,16 @@
+# HOW TO EDIT THIS FILE:
+# The "handy ruler" below makes it easier to edit a package description.
+# Line up the first '|' above the ':' following the base package name, and
+# the '|' on the right side marks the last column you can put a character in.
+
+            |-----handy-ruler------------------------------------------------------|
+astrographia: astrographia (astrometry of CCD images)
+astrographia:
+astrographia: Astrographia measures CCD images for astrometry: series of FITS
+astrographia: images, star detection with sub-pixel centroids, blink, night
+astrographia: vision. Plate reduction against Gaia, known and moving objects,
+astrographia: ADES reports to the MPC and orbit determination are on the way.
+astrographia: GTK2 + Cairo. Sculptor Astro Soft.
+astrographia:
+astrographia: https://github.com/sculptor-astro-soft/astrographia
+astrographia:

@@ -1,0 +1,7 @@
+*.o
+/astrographia
+/tests/core_test
+/pkg/
+*.txz
+/tests/make_series
+/demo/
