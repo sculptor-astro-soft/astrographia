@@ -8,7 +8,7 @@ GTKFLAGS = $(shell pkg-config --cflags gtk+-2.0) -DGLIB_DISABLE_DEPRECATION_WARN
 LIBS     = $(shell pkg-config --libs gtk+-2.0) -lm
 
 # core/: shared with Photometria; C99 + libm only, no GTK
-CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o
+CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o
 APP  = astrographia
 
 all: $(APP)

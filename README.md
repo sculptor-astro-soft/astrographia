@@ -9,7 +9,7 @@ astrometría fotográfica que empezó en 1887.
 Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
 Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
 
-## Qué hace (versión 0.2)
+## Qué hace (versión 0.3)
 
 Con la versión 0.2 ya se puede hacer astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3,
 alinear y animar la serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC.
@@ -27,15 +27,29 @@ alinear y animar la serie, medir el objeto cuadro por cuadro y armar el reporte 
 - **Punto cero fotométrico** contra el catálogo: magnitud de cualquier estrella bajo el cursor y del objeto medido.
 
 ### Alinear, animar y medir
-- **Alinear la serie** (A) con la imagen que se está viendo, por las estrellas de cada imagen (la misma rutina de
+- **Alinear la serie** (A) con la imagen del medio (por hora), por las estrellas de cada imagen (la misma rutina de
   emparejado sirve para Photometria). Con la serie alineada, espacio y retroceso pasan de cuadro manteniendo las
-  estrellas quietas, y B la anima: el objeto que se mueve salta a la vista.
-- **Medir** (M): un clic sobre el objeto en cada imagen mide su centroide (ajuste gaussiano), lo pasa por la placa
-  y anota AR, Dec, magnitud, SNR e incertidumbre. Con «Pasar a la siguiente» muestra solo el cuadro siguiente; un
-  clic de nuevo en la misma imagen reemplaza la medición. Mayúsculas + clic mide sin entrar al modo.
+  estrellas quietas, y B la anima: el objeto que se mueve salta a la vista. S (o el botón Estrellas) oculta los
+  círculos de las estrellas detectadas y C las cruces del catálogo, para ver limpio el movimiento.
+- **Medir** (M): un clic sobre el objeto en cada imagen abre una ventana para confirmar la marca antes de guardarla:
+  - el objeto de cerca con la apertura y el anillo de cielo, y su **perfil radial** con el ajuste de Moffat;
+  - centroide con su error, AR y Dec, magnitud, flujo, SNR, pico, fondo, FWHM y forma;
+  - avisos si parece el objeto equivocado: coincide con una **estrella del catálogo**, está **en el mismo lugar en las
+    otras imágenes** (no se mueve) o queda **lejos de donde lo ponen las otras mediciones** del mismo objeto (con su
+    movimiento en "/min y su dirección);
+  - un nombre provisorio (por defecto `objeto#1`; «Otro objeto» da el siguiente).
+
+  Con «Pasar a la siguiente» muestra solo el cuadro siguiente; un clic de nuevo en la misma imagen reemplaza la
+  medición. Mayúsculas + clic mide sin entrar al modo. El clic no tiene que ser exacto: busca el objeto más cercano.
 - La traza del objeto queda marcada sobre la serie alineada.
 - **Reporte al MPC** (Ctrl+M) en 80 columnas (MPC1992) o ADES PSV, con COD, CON, OBS, MEA, TEL y NET tomados de
   Preferencias. Las designaciones se empaquetan solas (596 → 00596, 2010 AB12 → K10A12B).
+
+### Vista
+- Panel izquierdo angosto: imagen, hora UT a mitad de exposición y exposición.
+- **Histograma de Photometria** a la derecha: manijas de negro y blanco, rueda para hacer zoom en el histograma, botón
+  del medio para correrlo, doble clic para todo el rango, gamma, eje logarítmico y niveles **relativos** al fondo de
+  cada imagen para animar la serie pareja.
 
 ### Configuración
 Preferencias tiene una pestaña por tema: **Sitio** (código MPC, coordenadas, observador, medidor, contacto, telescopio),
@@ -93,11 +107,12 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 | Versión | Contenido |
 |---|---|
 | 0.1 | Serie FITS, visor, niveles, blink, detección y medición de estrellas, cabecera, visión nocturna |
-| **0.2** | Gaia DR3 (VizieR, paquetes de Uranographia o CSV), reducción de placa de orden 1–3, alineado y animación, medición cuadro por cuadro, reporte MPC (80 columnas y ADES), configuración e importación de Astrometrica |
-| 0.3 | Registro de transparencia (.log), magnitud límite, WCS escrito en la cabecera |
-| 0.4 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls) |
-| 0.5 | Objetos móviles: *track & stack* y búsqueda automática |
-| 0.6 | Órbitas: Gauss, Väisälä para arcos cortos, corrección diferencial |
+| 0.2 | Gaia DR3 (VizieR, paquetes de Uranographia o CSV), reducción de placa de orden 1–3, alineado y animación, medición cuadro por cuadro, reporte MPC (80 columnas y ADES), configuración e importación de Astrometrica |
+| **0.3** | Histograma de Photometria, panel de serie angosto, alineado en la imagen del medio, botón de círculos, ventana de confirmación de cada marca con perfil radial y avisos |
+| 0.4 | Registro de transparencia (.log), magnitud límite, WCS escrito en la cabecera |
+| 0.5 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls) |
+| 0.6 | Objetos móviles: *track & stack* y búsqueda automática |
+| 0.7 | Órbitas: Gauss, Väisälä para arcos cortos, corrección diferencial |
 
 ## Núcleo común
 
