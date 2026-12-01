@@ -14,7 +14,7 @@ int main(void) {
     printf("Designaciones empaquetadas\n");
     struct { const char *in, *out; } T[] = {
         { "596", "00596       " }, { "100596", "A0596       " }, { "620000", "~0000       " },
-        { "2010 AB12", "     K10A12B" }, { "1995 XA", "     J95X00A" }, { "2008 TC325", "     K08TW5C" }, { "ASTRO1", "     ASTRO1 " },
+        { "2010 AB12", "     K10A12B" }, { "1995 XA", "     J95X00A" }, { "2008 TC325", "     K08TW5C" }, { "ASTRO1", "     ASTRO1 " }, { "objeto#1", "     objeto1" },
     };
     for (size_t i = 0; i < sizeof T / sizeof T[0]; i++) {
         char p[13]; mpc_pack(T[i].in, p);

@@ -52,8 +52,8 @@ void mpc_pack(const char *desig, char out[13]) {
         memcpy(out + 5, p, 7);
         return;
     }
-    /* anything else (a temporary name of the observer) */
-    for (size_t i = 0; i < 7 && i < l; i++) out[5 + i] = d[i];
+    /* anything else (a temporary name of the observer): letters and digits only, 7 at most ("objeto#1" -> "objeto1") */
+    for (size_t i = 0, k = 0; i < l && k < 7; i++) if (isalnum((unsigned char)d[i])) out[5 + k++] = d[i];
 }
 
 static void mpc_date(double jd, char *out, size_t len) {
@@ -119,7 +119,12 @@ void report_ades(FILE *o, const Config *c, const Meas *m, int n, const char *ast
         int y; char a, b;
         if (alldig) snprintf(perm, sizeof perm, "%s", d);
         else if (sscanf(d, "%4d %c%c", &y, &a, &b) == 3 && y >= 1800 && isupper((unsigned char)a)) snprintf(prov, sizeof prov, "%s", d);
-        else snprintf(trk, sizeof trk, "%.8s", d);
+        else {
+            /* trkSub: letters and digits, 8 at most */
+            int k = 0;
+            for (char *p = d; *p && k < 8; p++) if (isalnum((unsigned char)*p)) trk[k++] = *p;
+            trk[k] = 0;
+        }
         int yy, mo, dd, hh, mi; double ss;
         double jd = floor(m[i].jd * 86400 * 100 + 0.5) / 100 / 86400;   /* 0.01 s */
         cal_from_jd(jd, &yy, &mo, &dd, &hh, &mi, &ss);
