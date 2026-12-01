@@ -19,6 +19,7 @@ typedef struct {
     ExpTime et;
     int    have_time;
     char   filter[32], object[72];
+    int    cal;                   /* calibration the header reports: CAL_BIAS | CAL_DARK | CAL_FLAT; CAL_KNOWN if it says anything */
     Wcs    wcs;
     /* detection */
     int    detected;
@@ -43,6 +44,15 @@ typedef struct {
 /* Opens a file and measures its statistics. NULL on failure, with the reason in err. */
 Frame *frame_open(const char *path, int start_is_mid, char *err, size_t errlen, char *warn, size_t warnlen);
 void   frame_free(Frame *f);
+
+enum { CAL_BIAS = 1, CAL_DARK = 2, CAL_FLAT = 4, CAL_KNOWN = 8 };
+/* What the header says about calibration: CALSTAT (MaxIm), ZEROCOR/DARKCOR/FLATCOR (IRAF), HISTORY of PixInsight,
+ * Siril and others. */
+int    frame_calibration(const Header *h);
+/* "calibrada (bias, dark, flat)", "sin flat", "sin calibrar"... */
+void   frame_cal_text(int cal, char *out, size_t len);
+/* Whether it lacks dark (or bias) or flat. */
+int    frame_uncalibrated(int cal);
 size_t frame_bytes(const Frame *f);
 int    frame_reload(Frame *f, char *err, size_t errlen);   /* reads the pixels again after eviction */
 void   frame_evict(Frame *f);

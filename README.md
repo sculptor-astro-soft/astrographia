@@ -9,7 +9,7 @@ astrometría fotográfica que empezó en 1887.
 Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
 Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
 
-## Qué hace (versión 0.5)
+## Qué hace (versión 0.6)
 
 Se puede hacer la astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3, alinear y animar la
 serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC. Desde la 0.4 también calcula la órbita: una
@@ -73,6 +73,11 @@ varias noches, a partir de las mediciones o de reportes al MPC sin abrir ninguna
   el propio, de las coordenadas de Preferencias. La Tierra viene de ERFA (`eraEpv00`) y los planetas de `eraPlan94`.
 
 ### Alinear, animar y medir
+- **Blink** con velocidad 1×, 2×, 5× o 10× (selector junto al botón, o Imagen → Velocidad del blink); 1× es el
+  intervalo de Preferencias y el cambio vale al instante, aun con el blink andando.
+- Al abrir la serie avisa, arriba de la imagen, si **no están calibradas** según la cabecera (CALSTAT de MaxIm,
+  ZEROCOR/DARKCOR/FLATCOR de IRAF, el historial de PixInsight o Siril) o si les falta el flat o el dark; la línea de
+  información de cada imagen lo repite y `--info` también.
 - **Alinear la serie** (A) con la imagen del medio (por hora), por las estrellas de cada imagen (la misma rutina de
   emparejado sirve para Photometria). Con la serie alineada, espacio y retroceso pasan de cuadro manteniendo las
   estrellas quietas, y B la anima: el objeto que se mueve salta a la vista. S (o el botón Estrellas) oculta los
@@ -164,10 +169,11 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 | 0.2 | Gaia DR3 (VizieR, paquetes de Uranographia o CSV), reducción de placa de orden 1–3, alineado y animación, medición cuadro por cuadro, reporte MPC (80 columnas y ADES), configuración e importación de Astrometrica |
 | 0.3 | Histograma de Photometria, panel de serie angosto, alineado en la imagen del medio, botón de círculos, ventana de confirmación de cada marca con perfil radial y avisos |
 | 0.4 | Registro de la reducción (astrographia.log), WCS TAN-SIP en la cabecera y alineado por WCS; órbitas: Väisälä para una noche, Gauss y mínimos cuadrados con perturbaciones planetarias para varias, desde mediciones o reportes MPC/ADES; efemérides y posición prevista en la imagen |
-| **0.5** | Fotometría en la banda del filtro (G, V, R, I, g, r, i desde Gaia G y BP−RP), estrellas de color solar para el punto cero, aviso de filtros mezclados |
-| 0.6 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
-| 0.7 | Objetos móviles: *track & stack* y búsqueda automática |
-| 0.8 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
+| 0.5 | Fotometría en la banda del filtro (G, V, R, I, g, r, i desde Gaia G y BP−RP), estrellas de color solar para el punto cero, aviso de filtros mezclados |
+| **0.6** | Velocidad del blink, aviso de imágenes sin calibrar, panel derecho más angosto |
+| 0.7 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
+| 0.8 | Objetos móviles: *track & stack* y búsqueda automática |
+| 0.9 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
 
 ## Núcleo común
 
