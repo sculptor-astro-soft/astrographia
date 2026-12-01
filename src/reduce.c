@@ -106,3 +106,24 @@ out:
     free(a); free(b); free(pa); free(pb);
     return ret;
 }
+
+int align_frame_by_plate(Frame *f, const Frame *ref) {
+    if (!f->solved || !ref->solved) return -1;
+    if (f == ref) { affine_identity(&f->to_ref); affine_identity(&f->from_ref); f->aligned = 1; return 0; }
+    enum { G = 7 };
+    double x[G * G], y[G * G], X[G * G], Y[G * G];
+    int n = 0;
+    for (int j = 0; j < G; j++)
+        for (int i = 0; i < G; i++) {
+            double rx = (ref->w - 1) * i / (G - 1.0), ry = (ref->h - 1) * j / (G - 1.0), ra, dec, fx, fy;
+            plate_pix2sky(&ref->plate, rx, ry, &ra, &dec);
+            if (!plate_sky2pix(&f->plate, ra, dec, &fx, &fy)) continue;
+            x[n] = rx; y[n] = ry; X[n] = fx; Y[n] = fy; n++;
+        }
+    Affine from;
+    if (n < 3 || affine_fit(x, y, X, Y, n, &from)) return -1;
+    f->from_ref = from;
+    if (affine_invert(&from, &f->to_ref)) return -1;
+    f->aligned = 1;
+    return 0;
+}

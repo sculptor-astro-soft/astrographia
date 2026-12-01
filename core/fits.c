@@ -384,6 +384,7 @@ int fits_read(const char *path, Image *im, char *err, size_t errlen, char *warn,
                 addwarn(warn, warnlen, "hay datos de más después de la imagen: el archivo puede estar dañado (¿se copió como texto?)");
         } else if (off > fsize) addwarn(warn, warnlen, "falta el relleno final del archivo");
         im->hdr = h; hdr_init(&h);
+        im->hdu = hdu;
         found = 1;
         break;
     }
@@ -448,6 +449,79 @@ int fits_write(const char *path, const Image *im, char *err, size_t errlen) {
     }
     if (fflush(f) || fsync(fileno(f))) bad = 1;
     if (fclose(f)) bad = 1;
+    if (bad || rename(tmp, path)) {
+        if (err) snprintf(err, errlen, "no se pudo escribir %s: %s", path, strerror(errno));
+        unlink(tmp);
+        return -1;
+    }
+    return 0;
+}
+
+/* ------------------------------------------------------------------ header update in place */
+
+static int key_matches(const char *kw, const char *pat) {
+    size_t l = strlen(pat);
+    if (l && pat[l - 1] == '*') return strncmp(kw, pat, l - 1) == 0;
+    return strcmp(kw, pat) == 0;
+}
+
+int fits_update_header(const char *path, int hdu, const char *const *drop, const Header *add, char *err, size_t errlen) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { if (err) snprintf(err, errlen, "%s: %s", path, strerror(errno)); return -1; }
+    struct stat st;
+    if (fstat(fileno(f), &st)) { fclose(f); if (err) snprintf(err, errlen, "no se pudo leer %s", path); return -1; }
+    long long fsize = (long long)st.st_size, off = 0, hdr_off = 0, data_off = 0;
+    Header h; hdr_init(&h);
+    for (int k = 0; k <= hdu; k++) {
+        hdr_off = off;
+        if (read_hdu_header(f, fsize, &off, &h, err, errlen, NULL, 0)) { fclose(f); return -1; }
+        data_off = off;
+        if (k == hdu) break;
+        long bitpix = 8, naxis = 0, pcount = 0, gcount = 1;
+        hdr_get_int(&h, "BITPIX", &bitpix); hdr_get_int(&h, "NAXIS", &naxis);
+        hdr_get_int(&h, "PCOUNT", &pcount); hdr_get_int(&h, "GCOUNT", &gcount);
+        long long npix = naxis > 0 ? 1 : 0;
+        for (int a = 1; a <= naxis; a++) { char key[16]; long v = 0; snprintf(key, sizeof key, "NAXIS%d", a); hdr_get_int(&h, key, &v); npix *= v; }
+        long long bytes = (long long)(labs(bitpix) / 8) * gcount * (pcount + npix);
+        off += (bytes + FITS_BLOCK - 1) / FITS_BLOCK * FITS_BLOCK;
+        hdr_free(&h);
+    }
+    /* new header: the old cards minus the dropped ones, plus the new ones */
+    Header nh; hdr_init(&nh);
+    for (int i = 0; i < h.n; i++) {
+        char kw[9]; card_key(h.card[i], kw);
+        int skip = 0;
+        for (int d = 0; drop && drop[d] && !skip; d++) if (key_matches(kw, drop[d])) skip = 1;
+        if (!skip) hdr_append_raw(&nh, h.card[i]);
+    }
+    for (int i = 0; add && i < add->n; i++) hdr_append_raw(&nh, add->card[i]);
+    hdr_free(&h);
+
+    char tmp[4096];
+    if (snprintf(tmp, sizeof tmp, "%s.tmpXXXXXX", path) >= (int)sizeof tmp) { fclose(f); hdr_free(&nh); return -1; }
+    int fd = mkstemp(tmp);
+    if (fd < 0) { fclose(f); hdr_free(&nh); if (err) snprintf(err, errlen, "%s", strerror(errno)); return -1; }
+    fchmod(fd, st.st_mode & 07777);
+    FILE *o = fdopen(fd, "wb");
+    int bad = !o;
+    char buf[65536];
+    /* everything before this header */
+    if (!bad && fseeko(f, 0, SEEK_SET)) bad = 1;
+    for (long long left = hdr_off; left > 0 && !bad;) {
+        size_t n = (size_t)(left < (long long)sizeof buf ? left : (long long)sizeof buf);
+        if (fread(buf, 1, n, f) != n || fwrite(buf, 1, n, o) != n) bad = 1;
+        left -= (long long)n;
+    }
+    long cards = 0;
+    for (int i = 0; i < nh.n && !bad; i++) bad |= put_card(o, nh.card[i], &cards);
+    if (!bad) bad |= put_card(o, "END", &cards);
+    while (!bad && cards % (FITS_BLOCK / FITS_CARD)) bad |= put_card(o, "", &cards);
+    /* the data and whatever follows, unchanged */
+    if (!bad && fseeko(f, data_off, SEEK_SET)) bad = 1;
+    for (size_t n; !bad && (n = fread(buf, 1, sizeof buf, f)) > 0;) if (fwrite(buf, 1, n, o) != n) bad = 1;
+    fclose(f);
+    hdr_free(&nh);
+    if (o) { if (fflush(o) || fsync(fileno(o))) bad = 1; if (fclose(o)) bad = 1; } else close(fd);
     if (bad || rename(tmp, path)) {
         if (err) snprintf(err, errlen, "no se pudo escribir %s: %s", path, strerror(errno));
         unlink(tmp);

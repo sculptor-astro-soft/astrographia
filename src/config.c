@@ -20,6 +20,7 @@ void config_defaults(Config *c) {
     detect_defaults(&c->dp);
     c->aperture = 0;
     c->order = 2; c->max_resid = 0.5; c->match_radius = 2.0;
+    c->write_log = 1; c->save_wcs = 1;
     c->date_is_mid = 0; c->time_offset = 0;
     c->band[0] = 0;              /* empty: the band of the catalogue (G for Gaia DR3) */
     c->mag_decimals = 1;
@@ -48,6 +49,7 @@ int config_load(Config *c, const char *path) {
     GI("detect", "edge", c->dp.edge); GI("detect", "max_stars", c->dp.maxstars); GI("detect", "method", c->dp.method);
     GD("detect", "gain", c->dp.gain); GD("detect", "min_fwhm", c->dp.min_fwhm); GD("detect", "aperture", c->aperture);
     GI("reduction", "order", c->order); GD("reduction", "max_resid", c->max_resid); GD("reduction", "match_radius", c->match_radius);
+    GI("reduction", "write_log", c->write_log); GI("reduction", "save_wcs", c->save_wcs);
     GI("time", "date_obs_is_mid", c->date_is_mid); GD("time", "offset", c->time_offset);
     GS("report", "band", c->band); GI("report", "mag_decimals", c->mag_decimals);
     g_key_file_free(k);
@@ -89,6 +91,8 @@ int config_save(const Config *c, const char *path) {
     g_key_file_set_double(k, "detect", "aperture", c->aperture);
     g_key_file_set_integer(k, "reduction", "order", c->order); g_key_file_set_double(k, "reduction", "max_resid", c->max_resid);
     g_key_file_set_double(k, "reduction", "match_radius", c->match_radius);
+    g_key_file_set_integer(k, "reduction", "write_log", c->write_log);
+    g_key_file_set_integer(k, "reduction", "save_wcs", c->save_wcs);
     g_key_file_set_integer(k, "time", "date_obs_is_mid", c->date_is_mid); g_key_file_set_double(k, "time", "offset", c->time_offset);
     g_key_file_set_string(k, "report", "band", c->band); g_key_file_set_integer(k, "report", "mag_decimals", c->mag_decimals);
     char *dir = g_path_get_dirname(path);
@@ -144,6 +148,7 @@ int config_import_astrometrica(Config *c, const char *path, char *notes, size_t 
     TAKE(rawd(k, "Settings", "PosResidual", &c->max_resid));
     if (rawd(k, "Settings", "FitOrder", &v) && v >= 1 && v <= 3) { c->order = (int)v; n++; }
     TAKE(rawd(k, "Settings", "MatchRadius", &c->match_radius));
+    if (rawd(k, "Settings", "SaveWCS", &v)) { c->save_wcs = v != 0; n++; }
     if (rawd(k, "Settings", "PixelWide", &v) && v > 0) { c->pix_w_um = v * 1000; n++; }   /* mm -> um */
     if (rawd(k, "Settings", "PixelHigh", &v) && v > 0) { c->pix_h_um = v * 1000; n++; }
     TAKE(rawd(k, "Settings", "Saturation", &c->saturation));

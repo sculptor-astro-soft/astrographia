@@ -315,3 +315,123 @@ out:
     free(ord); free(ax); free(bx); free(pa); free(pb); free(rs);
     return ret;
 }
+
+/* ------------------------------------------------------------------ plate <-> WCS with SIP distortion */
+
+/* least squares with up to 16 unknowns; A is n x n, overwritten */
+static int solve_big(int n, double A[16][16], double *b, double *x) {
+    for (int c = 0; c < n; c++) {
+        int piv = c;
+        for (int r = c + 1; r < n; r++) if (fabs(A[r][c]) > fabs(A[piv][c])) piv = r;
+        if (fabs(A[piv][c]) < 1e-300) return -1;
+        if (piv != c) {
+            for (int k = 0; k < n; k++) { double t = A[c][k]; A[c][k] = A[piv][k]; A[piv][k] = t; }
+            double t = b[c]; b[c] = b[piv]; b[piv] = t;
+        }
+        for (int r = c + 1; r < n; r++) {
+            double f = A[r][c] / A[c][c];
+            for (int k = c; k < n; k++) A[r][k] -= f * A[c][k];
+            b[r] -= f * b[c];
+        }
+    }
+    for (int r = n - 1; r >= 0; r--) {
+        double s = b[r];
+        for (int k = r + 1; k < n; k++) s -= A[r][k] * x[k];
+        x[r] = s / A[r][r];
+    }
+    return 0;
+}
+
+/* fits z = sum c_pq u^p v^q over the terms minp <= p + q <= order; terms listed in tp[], tq[] */
+static int poly_fit(const double *u, const double *v, const double *z, int n, int minp, int order,
+                    int *tp, int *tq, double *coef) {
+    int nt = 0;
+    for (int d = minp; d <= order; d++) for (int p = d; p >= 0; p--) { tp[nt] = p; tq[nt] = d - p; nt++; }
+    double A[16][16] = { { 0 } }, b[16] = { 0 };
+    for (int i = 0; i < n; i++) {
+        double f[16];
+        for (int k = 0; k < nt; k++) f[k] = pow(u[i], tp[k]) * pow(v[i], tq[k]);
+        for (int j = 0; j < nt; j++) { b[j] += f[j] * z[i]; for (int k = 0; k < nt; k++) A[j][k] += f[j] * f[k]; }
+    }
+    if (solve_big(nt, A, b, coef)) return -1;
+    return nt;
+}
+
+int plate_to_sip(const Plate *pl, int w, int h, Wcs *out) {
+    memset(out, 0, sizeof *out);
+    double x0, y0;
+    if (!plate_sky2pix(pl, pl->ra0, pl->dec0, &x0, &y0)) return -1;
+    enum { G = 21 };
+    double u[G * G], v[G * G], xi[G * G], eta[G * G];
+    double s = 0.5 * (w > h ? w : h);
+    int n = 0;
+    for (int j = 0; j < G; j++)
+        for (int i = 0; i < G; i++) {
+            double x = (w - 1) * i / (G - 1.0), y = (h - 1) * j / (G - 1.0), a, b;
+            model(pl, x, y, &a, &b);
+            u[n] = (x - x0) / s; v[n] = (y - y0) / s; xi[n] = a * R2D; eta[n] = b * R2D; n++;
+        }
+    int order = pl->order < 1 ? 1 : pl->order;
+    int tp[16], tq[16];
+    double cx[16], cy[16];
+    int nt = poly_fit(u, v, xi, n, 0, order, tp, tq, cx);
+    if (nt < 0 || poly_fit(u, v, eta, n, 0, order, tp, tq, cy) < 0) return -1;
+    double cd[2][2] = { { 0 } };
+    for (int k = 0; k < nt; k++) {
+        double sc = pow(s, tp[k] + tq[k]);
+        cx[k] /= sc; cy[k] /= sc;          /* back to raw pixels */
+        if (tp[k] == 1 && tq[k] == 0) { cd[0][0] = cx[k]; cd[1][0] = cy[k]; }
+        if (tp[k] == 0 && tq[k] == 1) { cd[0][1] = cx[k]; cd[1][1] = cy[k]; }
+    }
+    wcs_set(out, pl->ra0, pl->dec0, x0 + 1, y0 + 1, cd);
+    if (order < 2) return 0;
+    out->sip_order = order;
+    for (int k = 0; k < nt; k++) {
+        if (tp[k] + tq[k] < 2) continue;
+        out->A[tp[k]][tq[k]] = out->icd[0][0] * cx[k] + out->icd[0][1] * cy[k];
+        out->B[tp[k]][tq[k]] = out->icd[1][0] * cx[k] + out->icd[1][1] * cy[k];
+    }
+    /* inverse polynomial, one order more, for programs that want AP and BP */
+    int io = order + 1 > 4 ? 4 : order + 1;
+    double U[G * G], V[G * G], du[G * G], dv[G * G];
+    for (int k = 0; k < n; k++) {
+        double uu = u[k] * s, vv = v[k] * s, fu = uu, fv = vv, up = 1;
+        for (int p = 0; p <= order; p++) {
+            double vq = 1;
+            for (int q = 0; p + q <= order; q++) { fu += out->A[p][q] * up * vq; fv += out->B[p][q] * up * vq; vq *= vv; }
+            up *= uu;
+        }
+        U[k] = fu / s; V[k] = fv / s; du[k] = (uu - fu); dv[k] = (vv - fv);
+    }
+    double ca[16], cb[16];
+    int ni = poly_fit(U, V, du, n, 1, io, tp, tq, ca);
+    if (ni < 0 || poly_fit(U, V, dv, n, 1, io, tp, tq, cb) < 0) return 0;
+    out->sip_inv_order = io;
+    for (int k = 0; k < ni; k++) {
+        double sc = pow(s, tp[k] + tq[k]);
+        out->AP[tp[k]][tq[k]] = ca[k] / sc; out->BP[tp[k]][tq[k]] = cb[k] / sc;
+    }
+    return 0;
+}
+
+int plate_from_wcs(const Wcs *wc, int w, int h, Plate *pl) {
+    enum { G = 15 };
+    RefStar r[G * G];
+    int n = 0;
+    for (int j = 0; j < G; j++)
+        for (int i = 0; i < G; i++) {
+            RefStar *q = &r[n++];
+            memset(q, 0, sizeof *q);
+            q->x = (w - 1) * i / (G - 1.0); q->y = (h - 1) * j / (G - 1.0);
+            wcs_pix2sky(wc, q->x, q->y, &q->ra, &q->dec);
+            q->mag = 99; q->used = 1;
+        }
+    memset(pl, 0, sizeof *pl);
+    pl->ra0 = wc->crval[0]; pl->dec0 = wc->crval[1];
+    pl->xc = (w - 1) / 2.0; pl->yc = (h - 1) / 2.0; pl->norm = 0.5 * (w > h ? w : h);
+    int order = wc->sip_order >= 2 ? wc->sip_order : 1;
+    if (plate_fit(pl, r, n, order, 0)) return -1;
+    pl->nref = pl->nused = 0;
+    pl->nzp = 0;
+    return 0;
+}

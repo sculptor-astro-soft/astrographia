@@ -44,7 +44,27 @@ int wcs_from_header(const Header *h, Wcs *w) {
     char c1[72] = "", c2[72] = "";
     if (!hdr_get_str(h, "CTYPE1", c1, sizeof c1) || !hdr_get_str(h, "CTYPE2", c2, sizeof c2)) return 0;
     if (strncmp(c1, "RA---TAN", 8) || strncmp(c2, "DEC--TAN", 8)) return 0;
-    if (strstr(c1, "SIP") || strstr(c1, "TPV") || hdr_find(h, "A_ORDER") >= 0 || hdr_find(h, "PV1_1") >= 0) w->distorted = 1;
+    if (strstr(c1, "TPV") || hdr_find(h, "PV1_1") >= 0) w->distorted = 1;
+    if (strstr(c1, "SIP")) {
+        long ao = 0, bo = 0, apo = 0, bpo = 0;
+        hdr_get_int(h, "A_ORDER", &ao); hdr_get_int(h, "B_ORDER", &bo);
+        hdr_get_int(h, "AP_ORDER", &apo); hdr_get_int(h, "BP_ORDER", &bpo);
+        if (ao > 3 || bo > 3) w->distorted = 1;      /* higher orders than ours: read up to 3 */
+        w->sip_order = (int)(ao < bo ? bo : ao);
+        if (w->sip_order > 3) w->sip_order = 3;
+        w->sip_inv_order = (int)(apo < bpo ? bpo : apo);
+        if (w->sip_inv_order > 4) w->sip_inv_order = 4;
+        char key[32];
+        for (int p = 0; p <= 4; p++)
+            for (int q = 0; p + q <= 4; q++) {
+                if (p + q <= 3) {
+                    snprintf(key, sizeof key, "A_%d_%d", p, q); hdr_get_double(h, key, &w->A[p][q]);
+                    snprintf(key, sizeof key, "B_%d_%d", p, q); hdr_get_double(h, key, &w->B[p][q]);
+                }
+                snprintf(key, sizeof key, "AP_%d_%d", p, q); hdr_get_double(h, key, &w->AP[p][q]);
+                snprintf(key, sizeof key, "BP_%d_%d", p, q); hdr_get_double(h, key, &w->BP[p][q]);
+            }
+    }
     if (!hdr_get_double(h, "CRVAL1", &w->crval[0]) || !hdr_get_double(h, "CRVAL2", &w->crval[1])) return 0;
     if (!hdr_get_double(h, "CRPIX1", &w->crpix[0]) || !hdr_get_double(h, "CRPIX2", &w->crpix[1])) return 0;
     double cd11, cd12 = 0, cd21 = 0, cd22;
@@ -69,8 +89,9 @@ int wcs_from_header(const Header *h, Wcs *w) {
 }
 
 void wcs_to_header(const Wcs *w, Header *h) {
-    hdr_set_str(h, "CTYPE1", "RA---TAN", "gnomonic projection");
-    hdr_set_str(h, "CTYPE2", "DEC--TAN", "gnomonic projection");
+    int sip = w->sip_order >= 2;
+    hdr_set_str(h, "CTYPE1", sip ? "RA---TAN-SIP" : "RA---TAN", sip ? "gnomonic projection with SIP distortion" : "gnomonic projection");
+    hdr_set_str(h, "CTYPE2", sip ? "DEC--TAN-SIP" : "DEC--TAN", sip ? "gnomonic projection with SIP distortion" : "gnomonic projection");
     hdr_set_double(h, "CRVAL1", w->crval[0], "[deg] RA of reference point");
     hdr_set_double(h, "CRVAL2", w->crval[1], "[deg] Dec of reference point");
     hdr_set_double(h, "CRPIX1", w->crpix[0], "reference pixel");
@@ -81,10 +102,53 @@ void wcs_to_header(const Wcs *w, Header *h) {
     hdr_set_double(h, "CD2_2", w->cd[1][1], NULL);
     hdr_set_str(h, "RADESYS", "ICRS", NULL);
     hdr_set_double(h, "EQUINOX", 2000.0, NULL);
+    if (!sip) return;
+    char key[32];
+    hdr_set_int(h, "A_ORDER", w->sip_order, "SIP distortion, forward");
+    for (int p = 0; p <= w->sip_order; p++) for (int q = 0; p + q <= w->sip_order; q++)
+        if (p + q >= 2) { snprintf(key, sizeof key, "A_%d_%d", p, q); hdr_set_double(h, key, w->A[p][q], NULL); }
+    hdr_set_int(h, "B_ORDER", w->sip_order, NULL);
+    for (int p = 0; p <= w->sip_order; p++) for (int q = 0; p + q <= w->sip_order; q++)
+        if (p + q >= 2) { snprintf(key, sizeof key, "B_%d_%d", p, q); hdr_set_double(h, key, w->B[p][q], NULL); }
+    if (w->sip_inv_order >= 1) {
+        hdr_set_int(h, "AP_ORDER", w->sip_inv_order, "SIP distortion, inverse");
+        for (int p = 0; p <= w->sip_inv_order; p++) for (int q = 0; p + q <= w->sip_inv_order; q++)
+            if (p + q >= 1) { snprintf(key, sizeof key, "AP_%d_%d", p, q); hdr_set_double(h, key, w->AP[p][q], NULL); }
+        hdr_set_int(h, "BP_ORDER", w->sip_inv_order, NULL);
+        for (int p = 0; p <= w->sip_inv_order; p++) for (int q = 0; p + q <= w->sip_inv_order; q++)
+            if (p + q >= 1) { snprintf(key, sizeof key, "BP_%d_%d", p, q); hdr_set_double(h, key, w->BP[p][q], NULL); }
+    }
+}
+
+static double sip_poly(const double c[][4], int order, double u, double v) {
+    double s = 0, up = 1;
+    for (int p = 0; p <= order; p++) {
+        double vq = 1;
+        for (int q = 0; p + q <= order; q++) { s += c[p][q] * up * vq; vq *= v; }
+        up *= u;
+    }
+    return s;
+}
+
+static double sip_poly5(const double c[][5], int order, double u, double v) {
+    double s = 0, up = 1;
+    for (int p = 0; p <= order; p++) {
+        double vq = 1;
+        for (int q = 0; p + q <= order; q++) { s += c[p][q] * up * vq; vq *= v; }
+        up *= u;
+    }
+    return s;
+}
+
+/* intermediate pixel offsets after the SIP distortion */
+static void sip_forward(const Wcs *w, double u, double v, double *U, double *V) {
+    if (w->sip_order >= 2) { *U = u + sip_poly(w->A, w->sip_order, u, v); *V = v + sip_poly(w->B, w->sip_order, u, v); }
+    else { *U = u; *V = v; }
 }
 
 void wcs_pix2sky(const Wcs *w, double x, double y, double *ra, double *dec) {
-    double dx = x + 1 - w->crpix[0], dy = y + 1 - w->crpix[1];
+    double dx, dy;
+    sip_forward(w, x + 1 - w->crpix[0], y + 1 - w->crpix[1], &dx, &dy);
     double xi = (w->cd[0][0] * dx + w->cd[0][1] * dy) * D2R;
     double eta = (w->cd[1][0] * dx + w->cd[1][1] * dy) * D2R;
     tan_deproject(w->crval[0], w->crval[1], xi, eta, ra, dec);
@@ -96,8 +160,26 @@ int wcs_sky2pix(const Wcs *w, double ra, double dec, double *x, double *y) {
     double xi, eta;
     tan_project(w->crval[0], w->crval[1], ra, dec, &xi, &eta);
     xi *= R2D; eta *= R2D;
-    *x = w->icd[0][0] * xi + w->icd[0][1] * eta + w->crpix[0] - 1;
-    *y = w->icd[1][0] * xi + w->icd[1][1] * eta + w->crpix[1] - 1;
+    double U = w->icd[0][0] * xi + w->icd[0][1] * eta, V = w->icd[1][0] * xi + w->icd[1][1] * eta;
+    double u = U, v = V;
+    if (w->sip_order >= 2) {
+        if (w->sip_inv_order >= 1) { u = U + sip_poly5(w->AP, w->sip_inv_order, U, V); v = V + sip_poly5(w->BP, w->sip_inv_order, U, V); }
+        /* Newton on the forward polynomial, so the result is exact even without (or with a rough) inverse */
+        for (int it = 0; it < 20; it++) {
+            double fu, fv, h = 1e-3, a, b, c, d;
+            sip_forward(w, u, v, &fu, &fv);
+            double eu = U - fu, ev = V - fv;
+            if (fabs(eu) + fabs(ev) < 1e-10) break;
+            double fu1, fv1, fu2, fv2;
+            sip_forward(w, u + h, v, &fu1, &fv1); sip_forward(w, u, v + h, &fu2, &fv2);
+            a = (fu1 - fu) / h; b = (fu2 - fu) / h; c = (fv1 - fv) / h; d = (fv2 - fv) / h;
+            double det = a * d - b * c;
+            if (fabs(det) < 1e-12) break;
+            u += (eu * d - ev * b) / det; v += (ev * a - eu * c) / det;
+        }
+    }
+    *x = u + w->crpix[0] - 1;
+    *y = v + w->crpix[1] - 1;
     return 1;
 }
 

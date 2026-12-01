@@ -12,12 +12,16 @@ typedef struct {
     double crpix[2];     /* reference pixel, FITS 1-based */
     double cd[2][2];     /* deg/pixel */
     double icd[2][2];
-    int distorted;       /* SIP or TPV terms are present and are ignored for now */
+    int distorted;       /* TPV terms are present and are ignored */
+    /* SIP distortion (Shupe et al. 2005): u' = u + sum A_pq u^p v^q, with u = x - CRPIX1 (FITS pixels) */
+    int sip_order, sip_inv_order;
+    double A[4][4], B[4][4];       /* forward, p + q <= 3 */
+    double AP[5][5], BP[5][5];     /* inverse, p + q <= 4 */
 } Wcs;
 
 int  wcs_from_header(const Header *h, Wcs *w);           /* 1 if a usable TAN solution was found */
 void wcs_set(Wcs *w, double ra0, double dec0, double crpix1, double crpix2, const double cd[2][2]);
-void wcs_to_header(const Wcs *w, Header *h);
+void wcs_to_header(const Wcs *w, Header *h);       /* TAN, or TAN-SIP when sip_order >= 2 */
 void wcs_pix2sky(const Wcs *w, double x, double y, double *ra, double *dec);
 int  wcs_sky2pix(const Wcs *w, double ra, double dec, double *x, double *y);   /* 0 if behind the tangent plane */
 double wcs_scale(const Wcs *w);                          /* arcsec/pixel */

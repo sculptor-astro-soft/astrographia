@@ -26,6 +26,7 @@ typedef struct {
     /* reduction */
     int    order;
     double max_resid, match_radius;
+    int    write_log, save_wcs;   /* astrographia.log next to the images; WCS into the header of each image */
     /* time */
     int    date_is_mid;
     double time_offset;            /* s, added to the times in the header */

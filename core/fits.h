@@ -24,6 +24,7 @@ typedef struct {
     int bitpix;           /* BITPIX of the file it came from */
     double satlevel;      /* saturation in data units (from header or the data type), 0 = unknown */
     int nplanes;          /* NAXIS3 of the source; only the first plane is kept */
+    int hdu;              /* which HDU of the file it came from (0 = primary) */
 } Image;
 
 /* Header */
@@ -53,6 +54,11 @@ int    fits_read(const char *path, Image *im, char *err, size_t errlen, char *wa
 
 /* Header only, for quick listings. */
 int    fits_read_header(const char *path, Header *h, char *err, size_t errlen);
+
+/* Replaces, in the given HDU of an existing file, every card whose keyword is in drop[] (NULL-terminated; a
+ * trailing '*' matches any ending, as "A_*") and then appends the cards of add. The data are copied byte for
+ * byte, so BITPIX, BZERO and the pixels stay exactly as they were. Through a temporary file and rename(). */
+int    fits_update_header(const char *path, int hdu, const char *const *drop, const Header *add, char *err, size_t errlen);
 
 /* Writes BITPIX -32 through a temporary file and rename(). 0 on success. */
 int    fits_write(const char *path, const Image *im, char *err, size_t errlen);

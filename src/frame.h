@@ -28,6 +28,7 @@ typedef struct {
     BgMesh mesh;
     /* plate reduction */
     int    solved;
+    int    plate_from_header;   /* the plate was rebuilt from the WCS of the header, not reduced here */
     Plate  plate;
     RefStar *refs;
     int    nrefs;
