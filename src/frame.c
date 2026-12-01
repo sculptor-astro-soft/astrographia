@@ -2,6 +2,7 @@
 #define _GNU_SOURCE
 #include "frame.h"
 #include "../core/stats.h"
+#include "../core/gettext.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -29,7 +30,7 @@ void frame_retime(Frame *f, int start_is_mid, double offset_s) {
 
 Frame *frame_open(const char *path, int start_is_mid, char *err, size_t errlen, char *warn, size_t warnlen) {
     Frame *f = calloc(1, sizeof *f);
-    if (!f) { snprintf(err, errlen, "sin memoria"); return NULL; }
+    if (!f) { snprintf(err, errlen, _("sin memoria")); return NULL; }
     if (fits_read(path, &f->im, err, errlen, warn, warnlen)) { free(f); return NULL; }
     f->path = dupstr(path);
     const char *b = strrchr(path, '/');
@@ -89,14 +90,14 @@ int frame_calibration(const Header *h) {
 int frame_uncalibrated(int cal) { return !(cal & (CAL_DARK | CAL_BIAS)) || !(cal & CAL_FLAT); }
 
 void frame_cal_text(int cal, char *out, size_t len) {
-    if (!(cal & (CAL_BIAS | CAL_DARK | CAL_FLAT))) { snprintf(out, len, "sin calibrar"); return; }
+    if (!(cal & (CAL_BIAS | CAL_DARK | CAL_FLAT))) { snprintf(out, len, _("sin calibrar")); return; }
     char d[48] = "";
     if (cal & CAL_BIAS) strcat(d, "bias");
     if (cal & CAL_DARK) strcat(d, d[0] ? ", dark" : "dark");
     if (cal & CAL_FLAT) strcat(d, d[0] ? ", flat" : "flat");
-    if (!frame_uncalibrated(cal)) snprintf(out, len, "calibrada (%s)", d);
-    else if (!(cal & CAL_FLAT)) snprintf(out, len, "sin flat (%s)", d);
-    else snprintf(out, len, "sin dark ni bias (%s)", d);
+    if (!frame_uncalibrated(cal)) snprintf(out, len, _("calibrada (%s)"), d);
+    else if (!(cal & CAL_FLAT)) snprintf(out, len, _("sin flat (%s)"), d);
+    else snprintf(out, len, _("sin dark ni bias (%s)"), d);
 }
 
 void frame_free(Frame *f) {
@@ -118,7 +119,7 @@ int frame_reload(Frame *f, char *err, size_t errlen) {
     Image im;
     char warn[256];
     if (fits_read(f->path, &im, err, errlen, warn, sizeof warn)) return -1;
-    if (im.w != f->w || im.h != f->h) { image_free(&im); snprintf(err, errlen, "%s cambió en el disco", f->name); return -1; }
+    if (im.w != f->w || im.h != f->h) { image_free(&im); snprintf(err, errlen, _("%s cambió en el disco"), f->name); return -1; }
     f->im.data = im.data; im.data = NULL;   /* keep our header (it may have been edited) */
     image_free(&im);
     return 0;

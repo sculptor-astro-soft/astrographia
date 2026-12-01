@@ -8,6 +8,7 @@
 #include "orbit.h"
 #include "erfa/erfa_epv00.h"
 #include "timeconv.h"
+#include "gettext.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -623,7 +624,7 @@ int orbit_vaisala(Obs *o, int n, int aph, double ecc, Orbit *out, Orbit *alt, in
         dst->nobs = n; dst->nused = nu; dst->arc = tmax - tmin;
         dst->method = ORB_VAISALA;
         dst->H = NAN;
-        snprintf(dst->note, sizeof dst->note, "Väisälä: en %s con e = %.2f, a %.3f au de la Tierra y %.3f au del Sol",
+        snprintf(dst->note, sizeof dst->note, _("Väisälä: en %s con e = %.2f, a %.3f au de la Tierra y %.3f au del Sol"),
                  aph ? "afelio" : "perihelio", ecc, roots[i].rho, roots[i].r);
     }
     orbit_residuals(out, o, n);
@@ -837,10 +838,10 @@ static int fit_core(Obs *o, int n, const State *start, Orbit *out, char *msg, in
     st_to_x(start, x);
     int nu = 0;
     for (int i = 0; i < n; i++) if (o[i].use) nu++;
-    if (nu < 3) { snprintf(msg, (size_t)msglen, "hacen falta al menos 3 observaciones"); return -1; }
+    if (nu < 3) { snprintf(msg, (size_t)msglen, _("hacen falta al menos 3 observaciones")); return -1; }
     double N[6][6];
     for (int round = 0; round < 30; round++) {
-        if (lm(o, n, x, t, pert, N)) { snprintf(msg, (size_t)msglen, "el ajuste no convergió"); return -1; }
+        if (lm(o, n, x, t, pert, N)) { snprintf(msg, (size_t)msglen, _("el ajuste no convergió")); return -1; }
         /* reject the worst observation beyond 3 sigma, one at a time (a second pass can bring it back) */
         Orbit tmp; memset(&tmp, 0, sizeof tmp); x_to_st(x, t, pert, &tmp.st);
         orbit_residuals(&tmp, o, n);
@@ -878,8 +879,8 @@ static int fit_core(Obs *o, int n, const State *start, Orbit *out, char *msg, in
     }
     out->have_cov = okc;
     Elements el; elements_from_state(&out->st, &el);
-    if (!isfinite(out->rms) || !isfinite(el.e) || el.e > 3) { snprintf(msg, (size_t)msglen, "el ajuste dio una órbita absurda"); return -1; }
-    snprintf(msg, (size_t)msglen, "mínimos cuadrados%s: %d de %d observaciones, rms %.2f\"", pert ? " con perturbaciones" : "", nu, n, out->rms);
+    if (!isfinite(out->rms) || !isfinite(el.e) || el.e > 3) { snprintf(msg, (size_t)msglen, _("el ajuste dio una órbita absurda")); return -1; }
+    snprintf(msg, (size_t)msglen, _("mínimos cuadrados%s: %d de %d observaciones, rms %.2f\""), pert ? _(" con perturbaciones") : "", nu, n, out->rms);
     return 0;
 }
 
@@ -916,7 +917,7 @@ int orbit_auto(Obs *o, int n, Orbit *out, char *msg, int msglen) {
     int nu = 0;
     double tmin = 1e30, tmax = -1e30;
     for (int i = 0; i < n; i++) if (o[i].use) { nu++; tmin = fmin(tmin, o[i].jd_tdb); tmax = fmax(tmax, o[i].jd_tdb); }
-    if (nu < 2) { snprintf(msg, (size_t)msglen, "hacen falta al menos dos posiciones"); return -1; }
+    if (nu < 2) { snprintf(msg, (size_t)msglen, _("hacen falta al menos dos posiciones")); return -1; }
     double arc = tmax - tmin;
     Orbit best; memset(&best, 0, sizeof best); best.rms = INFINITY;
     int have = 0;
@@ -928,11 +929,11 @@ int orbit_auto(Obs *o, int n, Orbit *out, char *msg, int msglen) {
         for (size_t k = 0; k < sizeof E / sizeof E[0]; k++) {
             if (orbit_vaisala(o, n, 0, E[k], &best, NULL, 0, NULL)) continue;
             *out = best;
-            snprintf(msg, (size_t)msglen, "arco de %.2f días: órbita provisoria de Väisälä (%s)", arc,
-                     E[k] == 0 ? "circular" : "la órbita circular no alcanza para ese movimiento");
+            snprintf(msg, (size_t)msglen, _("arco de %.2f días: órbita provisoria de Väisälä (%s)"), arc,
+                     E[k] == 0 ? "circular" : _("la órbita circular no alcanza para ese movimiento"));
             return 0;
         }
-        snprintf(msg, (size_t)msglen, "ninguna órbita elíptica de Väisälä explica ese movimiento (¿demasiado rápido, o mediciones de objetos distintos?)");
+        snprintf(msg, (size_t)msglen, _("ninguna órbita elíptica de Väisälä explica ese movimiento (¿demasiado rápido, o mediciones de objetos distintos?)"));
         return -1;
     }
     /* several nights: Gauss with spread triples, and Väisälä starts, each corrected by least squares */
@@ -967,13 +968,13 @@ int orbit_auto(Obs *o, int n, Orbit *out, char *msg, int msglen) {
         /* prefer more observations kept, then the lower rms */
         if (!have || f.nused > best.nused || (f.nused == best.nused && f.rms < best.rms - 1e-6)) {
             best = f; have = 1;
-            snprintf(best.note, sizeof best.note, "%s + mínimos cuadrados", tr < 4 ? "Gauss" : "Väisälä");
+            snprintf(best.note, sizeof best.note, _("%s + mínimos cuadrados"), tr < 4 ? "Gauss" : "Väisälä");
         }
     }
     if (!have) {
         for (int i = 0; i < n; i++) o[i].use = use0[i];
         free(use0);
-        snprintf(msg, (size_t)msglen, "ningún arranque convergió (¿observaciones de objetos distintos?)");
+        snprintf(msg, (size_t)msglen, _("ningún arranque convergió (¿observaciones de objetos distintos?)"));
         return -1;
     }
     /* leave the flags of the chosen solution */
@@ -981,9 +982,9 @@ int orbit_auto(Obs *o, int n, Orbit *out, char *msg, int msglen) {
     Orbit again;
     if (orbit_fit(o, n, &best.st, &again, m, sizeof m) == 0) { again.method = best.method; memcpy(again.note, best.note, sizeof again.note); best = again; }
     free(use0);
-    if (best.st.pert) { size_t l = strlen(best.note); snprintf(best.note + l, sizeof best.note - l, ", con perturbaciones planetarias"); }
+    if (best.st.pert) { size_t l = strlen(best.note); snprintf(best.note + l, sizeof best.note - l, _(", con perturbaciones planetarias")); }
     *out = best;
-    snprintf(msg, (size_t)msglen, "arco de %.1f días, %s: %d de %d observaciones, rms %.2f\"", arc, best.note, best.nused, best.nobs, best.rms);
+    snprintf(msg, (size_t)msglen, _("arco de %.1f días, %s: %d de %d observaciones, rms %.2f\""), arc, best.note, best.nused, best.nobs, best.rms);
     return 0;
 }
 

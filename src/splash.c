@@ -6,6 +6,7 @@
  * passes its own medallion (a PNG compiled in, from art/splash of Uranographia) and its own texts.
  */
 #include "splash.h"
+#include "i18n.h"
 #include <math.h>
 #include <fontconfig/fontconfig.h>
 #include <pango/pangocairo.h>
@@ -130,11 +131,11 @@ static gboolean expose(GtkWidget *w, GdkEventExpose *ev, gpointer d) {
     gold(cr);
     e = g_markup_printf_escaped("<i>%s</i>", tx.tagline); text(cr, SPLASH_TAG_FONT, e, x, 76, 0); g_free(e);
     cairo_set_source_rgb(cr, 0.78, 0.80, 0.84);
-    e = g_markup_escape_text(tx.about, -1); text(cr, SPLASH_BODY_FONT, e, x, 104, tw); g_free(e);
+    e = g_markup_escape_text(_(tx.about), -1); text(cr, SPLASH_BODY_FONT, e, x, 104, tw); g_free(e);
     gold(cr);
     text(cr, SPLASH_BRAND_FONT, "Sculptor Astro Soft", x, 164, 0);
     cairo_set_source_rgb(cr, 0.55, 0.58, 0.64);
-    e = g_markup_printf_escaped("versión %s · software libre, GPL v3", tx.version); text(cr, SPLASH_SMALL_FONT, e, x, 184, 0); g_free(e);
+    e = g_markup_printf_escaped(_("versión %s · software libre, GPL v3"), tx.version); text(cr, SPLASH_SMALL_FONT, e, x, 184, 0); g_free(e);
     /* loading */
     cairo_set_source_rgb(cr, 0.55, 0.58, 0.64);
     e = g_markup_escape_text(msg, -1); text(cr, SPLASH_SMALL_FONT, e, 28, H - 34, 0); g_free(e);
@@ -174,7 +175,7 @@ void splash_show(const unsigned char *png, size_t len, const SplashText *t) {
     area = gtk_drawing_area_new();
     g_signal_connect(area, "expose-event", G_CALLBACK(expose), NULL);
     gtk_container_add(GTK_CONTAINER(win), area);
-    snprintf(msg, sizeof msg, "Iniciando…");
+    snprintf(msg, sizeof msg, _("Iniciando…"));
     gtk_widget_show_all(win);
     shown_at = g_get_monotonic_time();
     /* let the window manager map it and the first frame be drawn */
@@ -191,7 +192,7 @@ void splash_step(double f, const char *m) {
 
 void splash_close(void) {
     if (!win) return;
-    splash_step(1.0, "Listo.");
+    splash_step(1.0, _("Listo."));
     /* stays long enough to be read, even when the loading is quick */
     while ((g_get_monotonic_time() - shown_at) < 1600000) { pump(); g_usleep(20000); }
     gtk_widget_destroy(win);

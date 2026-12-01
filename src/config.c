@@ -1,6 +1,7 @@
 /* Astrographia — configuration. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "config.h"
 #include "../core/photband.h"
+#include "i18n.h"
 
 #include <glib.h>
 #include <math.h>
@@ -168,7 +169,7 @@ int config_import_astrometrica(Config *c, const char *path, char *notes, size_t 
     /* the band Astrometrica gave to the magnitudes of unfiltered images */
     if (raw(k, "Settings", "Color", s, sizeof s) && *s) {
         if (strchr("GRV", s[0]) && !s[1]) { snprintf(c->clear_band, sizeof c->clear_band, "%c", s[0]); n++; }
-        else g_string_append_printf(nt, "Astrometrica reducía en la banda %s; aquí las imágenes sin filtro van en %s.\n", s, c->clear_band);
+        else g_string_append_printf(nt, _("Astrometrica reducía en la banda %s; aquí las imágenes sin filtro van en %s.\n"), s, c->clear_band);
     }
     if (rawd(k, "Settings", "ExtraDigitMag", &v)) { c->mag_decimals = v != 0 ? 2 : 1; n++; }
     if (raw(k, "ObservingSite", "MPCCode", s, sizeof s) && *s) { snprintf(c->mpc_code, sizeof c->mpc_code, "%.3s", s); n++; }
@@ -185,11 +186,11 @@ int config_import_astrometrica(Config *c, const char *path, char *notes, size_t 
     if (raw(k, "Internet", "VizierServer", s, sizeof s) && *s) {
         /* the old CfA mirror no longer answers: keep the CDS server */
         if (!strstr(s, "cfa.harvard.edu")) { snprintf(c->vizier, sizeof c->vizier, "%s", s); n++; }
-        else g_string_append(nt, "El espejo de VizieR del CfA ya no funciona: se usa vizier.cds.unistra.fr.\n");
+        else g_string_append(nt, _("El espejo de VizieR del CfA ya no funciona: se usa vizier.cds.unistra.fr.\n"));
     }
     if (raw(k, "Settings", "Catalog", s, sizeof s))
-        g_string_append(nt, "El catálogo de Astrometrica (UCAC-4, USNO…) se reemplaza por Gaia DR3.\n");
-    g_string_append(nt, "El umbral de detección se aplica sobre la imagen suavizada: con 3σ pueden aparecer más detecciones débiles que en Astrometrica.\n");
+        g_string_append(nt, _("El catálogo de Astrometrica (UCAC-4, USNO…) se reemplaza por Gaia DR3.\n"));
+    g_string_append(nt, _("El umbral de detección se aplica sobre la imagen suavizada: con 3σ pueden aparecer más detecciones débiles que en Astrometrica.\n"));
     g_key_file_free(k);
     snprintf(notes, len, "%s", nt->str);
     g_string_free(nt, TRUE);
