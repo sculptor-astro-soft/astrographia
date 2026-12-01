@@ -22,6 +22,8 @@
 #include "../core/photband.h"
 #include "../core/profile.h"
 #include "version.h"
+#include "splash.h"
+#include "splash_img.h"
 
 #ifndef DATADIR
 #define DATADIR "/usr/local/share/astrographia"
@@ -3747,10 +3749,17 @@ int main(int argc, char **argv) {
 
     gtk_init(&argc, &argv);
     g_set_application_name("Astrographia");
+    static const SplashText st = { "Astrographia", "Star positions, measured and reported",
+        "Astrometría de imágenes CCD, reportes al Minor Planet Center y órbitas preliminares de asteroides y cometas.",
+        AG_VERSION };
+    splash_show(splash_png, sizeof splash_png, &st);
+    splash_step(0.3, "Preparando el tema y los íconos…");
     A.rc_default = g_strdupv(gtk_rc_get_default_files());
     make_icons();
     apply_theme();
+    splash_step(0.6, "Armando la ventana…");
     build_window();
+    splash_close();
     char *icon = g_build_filename(A.datadir, "icons", "astrographia.png", NULL);
     gtk_window_set_default_icon_from_file(icon, NULL);
     g_free(icon);
