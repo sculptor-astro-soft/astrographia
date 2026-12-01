@@ -6,7 +6,11 @@
  * passes its own medallion (a PNG compiled in, from art/splash of Uranographia) and its own texts.
  */
 #include "splash.h"
+#include "i18n.h"
 #include <math.h>
+#include <fontconfig/fontconfig.h>
+#include <pango/pangocairo.h>
+#include <pango/pangofc-fontmap.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -16,6 +20,56 @@ static SplashText tx;
 static double frac;
 static char msg[128];
 static gint64 shown_at;
+
+/* The type of the window: Marcellus SC and EB Garamond (bundled, see load_fonts), each with a fallback. */
+#ifndef SPLASH_TITLE_FONT
+#define SPLASH_TITLE_FONT "Marcellus SC, Serif 27"
+#endif
+#ifndef SPLASH_TAG_FONT
+#define SPLASH_TAG_FONT "EB Garamond, Serif Italic 13"
+#endif
+#ifndef SPLASH_BODY_FONT
+#define SPLASH_BODY_FONT "Sans 9.5"
+#endif
+#ifndef SPLASH_BRAND_FONT
+#define SPLASH_BRAND_FONT "Marcellus SC, Serif 11.5"
+#endif
+#ifndef SPLASH_SMALL_FONT
+#define SPLASH_SMALL_FONT "Sans 8.5"
+#endif
+#ifndef SPLASH_TITLE_CAPS
+#define SPLASH_TITLE_CAPS 3   /* 0 as written, 1 spaced capitals, 2 small capitals (smcp), 3 a small-capitals font */
+#endif
+
+/* The splash lettering (Marcellus SC, EB Garamond italic; SIL OFL) travels with each app in
+ * data/fonts and is registered with fontconfig for this process only, so it looks the same
+ * wherever the app runs, whether or not the fonts are installed. */
+#ifndef DATADIR
+#define DATADIR "."
+#endif
+static void load_fonts(void) {
+    static const char *files[] = { "MarcellusSC-Regular.ttf", "EBGaramond-Italic.ttf" };
+    char *exe = g_file_read_link("/proc/self/exe", NULL);
+    char *exedir = exe ? g_path_get_dirname(exe) : g_strdup(".");
+    char *dirs[3] = { g_build_filename(DATADIR, "fonts", NULL),
+                      g_build_filename(exedir, "data", "fonts", NULL),
+                      g_build_filename("data", "fonts", NULL) };
+    gboolean any = FALSE;
+    for (size_t f = 0; f < G_N_ELEMENTS(files); f++)
+        for (int d = 0; d < 3; d++) {
+            char *path = g_build_filename(dirs[d], files[f], NULL);
+            gboolean ok = g_file_test(path, G_FILE_TEST_IS_REGULAR) &&
+                          FcConfigAppFontAddFile(FcConfigGetCurrent(), (const FcChar8 *)path);
+            g_free(path);
+            if (ok) { any = TRUE; break; }
+        }
+    if (any) {
+        PangoFontMap *fm = pango_cairo_font_map_get_default();
+        if (PANGO_IS_FC_FONT_MAP(fm)) pango_fc_font_map_config_changed(PANGO_FC_FONT_MAP(fm));
+    }
+    for (int d = 0; d < 3; d++) g_free(dirs[d]);
+    g_free(exedir); g_free(exe);
+}
 
 static void gold(cairo_t *cr) { cairo_set_source_rgb(cr, 0.85, 0.69, 0.33); }
 
@@ -62,18 +116,29 @@ static gboolean expose(GtkWidget *w, GdkEventExpose *ev, gpointer d) {
     double x = 222, tw = W - x - 26;
     char *e;
     cairo_set_source_rgb(cr, 0.95, 0.95, 0.95);
-    e = g_markup_escape_text(tx.title, -1); text(cr, "Serif Bold 27", e, x, 30, 0); g_free(e);
+    if (SPLASH_TITLE_CAPS == 1) {          /* spaced capitals */
+        char *up = g_utf8_strup(tx.title, -1);
+        e = g_markup_printf_escaped("<span letter_spacing=\"2600\">%s</span>", up);
+        text(cr, SPLASH_TITLE_FONT, e, x, 34, 0); g_free(up);
+    } else if (SPLASH_TITLE_CAPS == 2) {   /* true small capitals of the font (OpenType smcp) */
+        e = g_markup_printf_escaped("<span font_features=\"smcp\" letter_spacing=\"1800\">%s</span>", tx.title);
+        text(cr, SPLASH_TITLE_FONT, e, x, 30, 0);
+    } else if (SPLASH_TITLE_CAPS == 3) {   /* a font that is small capitals by itself (Cinzel, … SC) */
+        e = g_markup_printf_escaped("<span letter_spacing=\"1800\">%s</span>", tx.title);
+        text(cr, SPLASH_TITLE_FONT, e, x, 30, 0);
+    } else { e = g_markup_escape_text(tx.title, -1); text(cr, SPLASH_TITLE_FONT, e, x, 30, 0); }
+    g_free(e);
     gold(cr);
-    e = g_markup_printf_escaped("<i>%s</i>", tx.tagline); text(cr, "Sans 10.5", e, x, 76, 0); g_free(e);
+    e = g_markup_printf_escaped("<i>%s</i>", tx.tagline); text(cr, SPLASH_TAG_FONT, e, x, 76, 0); g_free(e);
     cairo_set_source_rgb(cr, 0.78, 0.80, 0.84);
-    e = g_markup_escape_text(tx.about, -1); text(cr, "Sans 9.5", e, x, 104, tw); g_free(e);
+    e = g_markup_escape_text(_(tx.about), -1); text(cr, SPLASH_BODY_FONT, e, x, 104, tw); g_free(e);
     gold(cr);
-    text(cr, "Sans Bold 10.5", "Sculptor Astro Soft", x, 164, 0);
+    text(cr, SPLASH_BRAND_FONT, "Sculptor Astro Soft", x, 164, 0);
     cairo_set_source_rgb(cr, 0.55, 0.58, 0.64);
-    e = g_markup_printf_escaped("versión %s · software libre, GPL v3", tx.version); text(cr, "Sans 8.5", e, x, 184, 0); g_free(e);
+    e = g_markup_printf_escaped(_("versión %s · software libre, GPL v3"), tx.version); text(cr, SPLASH_SMALL_FONT, e, x, 184, 0); g_free(e);
     /* loading */
     cairo_set_source_rgb(cr, 0.55, 0.58, 0.64);
-    e = g_markup_escape_text(msg, -1); text(cr, "Sans 8", e, 28, H - 34, 0); g_free(e);
+    e = g_markup_escape_text(msg, -1); text(cr, SPLASH_SMALL_FONT, e, 28, H - 34, 0); g_free(e);
     cairo_set_source_rgba(cr, 1, 1, 1, 0.12);
     cairo_rectangle(cr, 28, H - 14, W - 56, 3); cairo_fill(cr);
     gold(cr);
@@ -89,6 +154,7 @@ static void pump(void) {
 }
 
 void splash_show(const unsigned char *png, size_t len, const SplashText *t) {
+    load_fonts();
     tx = *t;
     if (png && len) {
         GdkPixbufLoader *l = gdk_pixbuf_loader_new();
@@ -109,7 +175,7 @@ void splash_show(const unsigned char *png, size_t len, const SplashText *t) {
     area = gtk_drawing_area_new();
     g_signal_connect(area, "expose-event", G_CALLBACK(expose), NULL);
     gtk_container_add(GTK_CONTAINER(win), area);
-    snprintf(msg, sizeof msg, "Iniciando…");
+    snprintf(msg, sizeof msg, _("Iniciando…"));
     gtk_widget_show_all(win);
     shown_at = g_get_monotonic_time();
     /* let the window manager map it and the first frame be drawn */
@@ -126,7 +192,7 @@ void splash_step(double f, const char *m) {
 
 void splash_close(void) {
     if (!win) return;
-    splash_step(1.0, "Listo.");
+    splash_step(1.0, _("Listo."));
     /* stays long enough to be read, even when the loading is quick */
     while ((g_get_monotonic_time() - shown_at) < 1600000) { pump(); g_usleep(20000); }
     gtk_widget_destroy(win);

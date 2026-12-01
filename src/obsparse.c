@@ -1,6 +1,7 @@
 /* Astrographia — reading astrometric reports. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "obsparse.h"
 #include "../core/timeconv.h"
+#include "i18n.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -225,7 +226,7 @@ static int read_ades(FILE *fp, Obs **o, int *n, int *cap, int *skipped) {
 
 int obs_read_file(const char *path, Obs **o, int *n, int *cap, int *skipped, char *err, size_t errlen) {
     FILE *fp = fopen(path, "r");
-    if (!fp) { snprintf(err, errlen, "no se pudo abrir %s: %s", path, strerror(errno)); return -1; }
+    if (!fp) { snprintf(err, errlen, _("no se pudo abrir %s: %s"), path, strerror(errno)); return -1; }
     /* what kind of file? */
     char line[2048];
     int ades = 0, lines = 0;
@@ -234,7 +235,7 @@ int obs_read_file(const char *path, Obs **o, int *n, int *cap, int *skipped, cha
         if (strstr(line, "# version=") || (strstr(line, "obsTime") && strchr(line, '|'))) { ades = 1; break; }
         if (strstr(line, "<ades") || strstr(line, "<optical>")) {
             fclose(fp);
-            snprintf(err, errlen, "%s: ADES en XML no está soportado; usá el formato PSV o 80 columnas", path);
+            snprintf(err, errlen, _("%s: ADES en XML no está soportado; usá el formato PSV o 80 columnas"), path);
             return -1;
         }
     }
@@ -255,8 +256,8 @@ int obs_read_file(const char *path, Obs **o, int *n, int *cap, int *skipped, cha
     }
     fclose(fp);
     if (skipped) *skipped += sk;
-    if (r < 0) { snprintf(err, errlen, "sin memoria"); return -1; }
-    if (*n == before) { snprintf(err, errlen, "%s: no se encontraron observaciones (¿es un reporte MPC de 80 columnas o ADES PSV?)", path); return 0; }
+    if (r < 0) { snprintf(err, errlen, _("sin memoria")); return -1; }
+    if (*n == before) { snprintf(err, errlen, _("%s: no se encontraron observaciones (¿es un reporte MPC de 80 columnas o ADES PSV?)"), path); return 0; }
     return *n - before;
 }
 
@@ -326,17 +327,17 @@ int obscodes_load(SiteList *l, int download, char *err, size_t errlen) {
         if (r == 0 && !stat(tmp, &st) && st.st_size > 10000) rename(tmp, path);
         else {
             unlink(tmp);
-            snprintf(err, errlen, r == 127 ? "no se encontró curl ni wget para bajar la lista de observatorios"
-                                            : "no se pudo bajar la lista de observatorios del MPC (¿sin conexión?)");
+            snprintf(err, errlen, r == 127 ? _("no se encontró curl ni wget para bajar la lista de observatorios")
+                                            : _("no se pudo bajar la lista de observatorios del MPC (¿sin conexión?)"));
         }
     }
     int k = sites_load(l, path);
-    if (k <= 0 && !err[0]) snprintf(err, errlen, "no hay lista de observatorios en %s", path);
+    if (k <= 0 && !err[0]) snprintf(err, errlen, _("no hay lista de observatorios en %s"), path);
     return k > 0 ? k : -1;
 }
 
 int site_from_config(const Config *c, Site *s) {
     site_from_geodetic(s, c->mpc_code, c->lon, c->lat, c->alt);
-    snprintf(s->name, sizeof s->name, "observatorio propio");
+    snprintf(s->name, sizeof s->name, _("observatorio propio"));
     return c->lon != 0 || c->lat != 0;
 }

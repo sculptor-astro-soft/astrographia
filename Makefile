@@ -1,20 +1,25 @@
 # Astrographia — GTK2 + Cairo. Builds on Slackware 15.0 (gtk+2 2.24) and any Linux with GTK 2.24.
 PREFIX  ?= /usr/local
 DATADIR ?= $(PREFIX)/share/astrographia
+LOCALEDIR ?= $(PREFIX)/share/locale
 CC      ?= cc
 CFLAGS  ?= -O2 -g
-WARN     = -std=gnu99 -Wall -Wextra -Wno-format-truncation
+WARN     = -std=gnu99 -Wall -Wextra -Wno-format-truncation -DGETTEXT_PACKAGE='"astrographia"' -DLOCALEDIR='"$(LOCALEDIR)"' -DDATADIR='"$(DATADIR)"'
 GTKFLAGS = $(shell pkg-config --cflags gtk+-2.0) -DGLIB_DISABLE_DEPRECATION_WARNINGS
 LIBS     = $(shell pkg-config --libs gtk+-2.0) -lm
+
+# Languages: the text in the sources is Spanish; po/<lang>.po translates it (see po/README)
+LINGUAS = en fr pt
+MO      = $(LINGUAS:%=locale/%/LC_MESSAGES/astrographia.mo)
 
 # core/: shared with Photometria; C99 + libm only, no GTK
 CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o core/photband.o \
        core/orbit.o core/erfa/epv00.o core/erfa/plan94.o
 APP  = astrographia
 
-all: $(APP)
+all: $(APP) $(MO)
 
-APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/main.o
+APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/i18n.o src/main.o
 
 $(APP): $(CORE) $(APPOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
@@ -42,11 +47,22 @@ src/report.o: src/report.c src/*.h core/*.h
 src/cli.o src/config.o src/reduce.o src/obsparse.o src/orbreport.o: src/%.o: src/%.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
-src/splash.o: src/splash.c src/splash.h
+src/splash.o src/i18n.o: src/%.o: src/%.c src/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
 src/main.o: src/main.c src/*.h core/*.h
-	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -DDATADIR='"$(DATADIR)"' -c -o $@ $<
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
+
+locale/%/LC_MESSAGES/astrographia.mo: po/%.po
+	@mkdir -p $(dir $@)
+	msgfmt -c -o $@ $<
+
+# po/astrographia.pot from the sources, and the translations brought up to date with it
+pot:
+	xgettext --from-code=UTF-8 -k_ -kN_ -kC_:1c,2 --add-comments=TRANSLATORS: --package-name=Astrographia \
+	  --msgid-bugs-address=https://github.com/sculptor-astro-soft/astrographia/issues -o po/astrographia.pot core/*.c src/*.c
+update-po: pot
+	for l in $(LINGUAS); do msgmerge -q --backup=none -U po/$$l.po po/astrographia.pot; msgattrib --no-obsolete -o po/$$l.po po/$$l.po; done
 
 # the tests use only the core: no GTK and no display needed
 tests/core_test: tests/core_test.c $(CORE)
@@ -70,20 +86,26 @@ tests/make_series: tests/make_series.c $(CORE)
 demo: tests/make_series
 	./tests/make_series demo
 
-install: $(APP)
+install: $(APP) $(MO)
 	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(DATADIR)/themes $(DESTDIR)$(DATADIR)/icons \
 	  $(DESTDIR)$(PREFIX)/share/applications
 	install -m 755 $(APP) $(DESTDIR)$(PREFIX)/bin/
 	install -m 644 data/themes/* $(DESTDIR)$(DATADIR)/themes/
 	install -m 644 data/icons/* $(DESTDIR)$(DATADIR)/icons/
+	for l in $(LINGUAS); do install -d $(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES; \
+	  install -m 644 locale/$$l/LC_MESSAGES/astrographia.mo $(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/; done
+	install -d $(DESTDIR)$(DATADIR)/fonts
+	install -m 644 data/fonts/* $(DESTDIR)$(DATADIR)/fonts/
 	sed "s|@DATADIR@|$(DATADIR)|" astrographia.desktop > $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
 	chmod 644 $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(APP) $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
+	for l in $(LINGUAS); do rm -f $(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/astrographia.mo; done
 	rm -rf $(DESTDIR)$(DATADIR)
 
 clean:
+	rm -rf locale
 	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/make_series
 
-.PHONY: all check demo install uninstall clean
+.PHONY: all check demo install uninstall clean pot update-po

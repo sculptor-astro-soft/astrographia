@@ -7,6 +7,7 @@
 #include "reduce.h"
 #include "platelog.h"
 #include "orbreport.h"
+#include "i18n.h"
 
 #include <glib.h>
 
@@ -17,7 +18,7 @@
 
 static void usage(FILE *o) {
     fprintf(o,
-        "Astrographia %s — astrometría de imágenes CCD. Sculptor Astro Soft, GPL v3.\n\n"
+        _("Astrographia %s — astrometría de imágenes CCD. Sculptor Astro Soft, GPL v3.\n\n"
         "Uso:\n"
         "  astrographia [IMAGEN.fits ...]          abre la ventana con esas imágenes\n"
         "  astrographia --info IMAGEN.fits ...     datos de cada imagen (sin ventana)\n"
@@ -47,28 +48,28 @@ static void usage(FILE *o) {
         "  --code XXX      código del lugar para las efemérides (si no, el propio de la configuración)\n"
         "  --obscodes      vuelve a bajar del MPC la lista de códigos de observatorio\n"
         "  --out ARCHIVO   escribe el informe en un archivo\n\n"
-        "  --version, --help\n", AG_VERSION);
+        "  --version, --help\n"), AG_VERSION);
 }
 
 static void info(const Frame *f) {
     char t[40];
     printf("%s\n", f->path);
-    printf("  tamaño      %d × %d  (BITPIX %d%s)\n", f->w, f->h, f->im.bitpix, f->im.nplanes > 1 ? ", varios planos: se usa el primero" : "");
-    printf("  valores     mín %.1f  máx %.1f  fondo %.2f ± %.2f\n", f->min, f->max, f->bg, f->sigma);
-    if (f->im.satlevel > 0) printf("  saturación  %.0f\n", f->im.satlevel);
-    if (f->object[0]) printf("  objeto      %s\n", f->object);
-    if (f->filter[0]) printf("  filtro      %s\n", f->filter);
-    { char ct[64]; frame_cal_text(f->cal, ct, sizeof ct); printf("  calibración %s%s\n", ct, f->cal & CAL_KNOWN ? "" : " (la cabecera no lo dice)"); }
+    printf(_("  tamaño      %d × %d  (BITPIX %d%s)\n"), f->w, f->h, f->im.bitpix, f->im.nplanes > 1 ? _(", varios planos: se usa el primero") : "");
+    printf(_("  valores     mín %.1f  máx %.1f  fondo %.2f ± %.2f\n"), f->min, f->max, f->bg, f->sigma);
+    if (f->im.satlevel > 0) printf(_("  saturación  %.0f\n"), f->im.satlevel);
+    if (f->object[0]) printf(_("  objeto      %s\n"), f->object);
+    if (f->filter[0]) printf(_("  filtro      %s\n"), f->filter);
+    { char ct[64]; frame_cal_text(f->cal, ct, sizeof ct); printf(_("  calibración %s%s\n"), ct, f->cal & CAL_KNOWN ? "" : _(" (la cabecera no lo dice)")); }
     if (f->have_time) {
         fmt_iso(f->et.jd_mid, t, sizeof t, 2);
-        printf("  exposición  %.3f s\n  mitad (UTC) %s   JD %.6f\n", f->et.exptime, t, f->et.jd_mid);
-    } else printf("  fecha       (no está en la cabecera)\n");
+        printf(_("  exposición  %.3f s\n  mitad (UTC) %s   JD %.6f\n"), f->et.exptime, t, f->et.jd_mid);
+    } else printf(_("  fecha       (no está en la cabecera)\n"));
     if (f->wcs.valid) {
         double ra, dec; char a[32], d[32];
         wcs_pix2sky(&f->wcs, (f->w - 1) / 2.0, (f->h - 1) / 2.0, &ra, &dec);
         fmt_ra(ra, a, sizeof a, 2); fmt_dec(dec, d, sizeof d, 1);
-        printf("  centro      %s %s   escala %.3f\"/px   ángulo %.2f°%s%s\n", a, d, wcs_scale(&f->wcs), wcs_rotation(&f->wcs),
-               wcs_flipped(&f->wcs) ? "   espejada" : "", f->wcs.distorted ? "   (distorsión SIP/TPV ignorada)" : "");
+        printf(_("  centro      %s %s   escala %.3f\"/px   ángulo %.2f°%s%s\n"), a, d, wcs_scale(&f->wcs), wcs_rotation(&f->wcs),
+               wcs_flipped(&f->wcs) ? _("   espejada") : "", f->wcs.distorted ? _("   (distorsión SIP/TPV ignorada)") : "");
     }
 }
 
@@ -105,10 +106,10 @@ static int cli_orbit(int argc, char **argv, const Config *cfg) {
         else if (!strcmp(a, "--out") && more) out = argv[++i];
         else if (!strcmp(a, "--list")) list = 1;
         else if (!strcmp(a, "--obscodes")) refresh = 1;
-        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, "astrographia: opción desconocida %s\n\n", a); usage(stderr); free(files); return 2; }
+        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); free(files); return 2; }
         else files[nfiles++] = argv[i];
     }
-    if (!nfiles) { fprintf(stderr, "astrographia: --orbit necesita uno o más reportes\n"); free(files); return 2; }
+    if (!nfiles) { fprintf(stderr, _("astrographia: --orbit necesita uno o más reportes\n")); free(files); return 2; }
     Obs *o = NULL; int n = 0, cap = 0, skipped = 0;
     for (int i = 0; i < nfiles; i++) {
         char err[512] = "";
@@ -117,7 +118,7 @@ static int cli_orbit(int argc, char **argv, const Config *cfg) {
     }
     free(files);
     if (!n) { free(o); return 1; }
-    if (skipped) fprintf(stderr, "astrographia: %d renglones de satélite, radar o estación móvil no se usan\n", skipped);
+    if (skipped) fprintf(stderr, _("astrographia: %d renglones de satélite, radar o estación móvil no se usan\n"), skipped);
     const char **names; int no = obs_objects(o, n, &names);
     if (list) {
         for (int k = 0; k < no; k++) {
@@ -138,8 +139,8 @@ static int cli_orbit(int argc, char **argv, const Config *cfg) {
     for (int i = 0; i < n && !need; i++)
         if (strncmp(o[i].code, "500", 3) && !(own_ok && !strncmp(o[i].code, own.code, 3))) need = 1;
     if (!need) ;
-    else if (obscodes_load(&sites, refresh, err, sizeof err) < 0) fprintf(stderr, "astrographia: %s; los códigos desconocidos se toman como geocéntricos\n", err);
-    else if (err[0]) fprintf(stderr, "astrographia: %s (se usa la lista guardada)\n", err);
+    else if (obscodes_load(&sites, refresh, err, sizeof err) < 0) fprintf(stderr, _("astrographia: %s; los códigos desconocidos se toman como geocéntricos\n"), err);
+    else if (err[0]) fprintf(stderr, _("astrographia: %s (se usa la lista guardada)\n"), err);
     OrbitJob j;
     int rc = orbit_job_run(&j, o, n, object, &sites, &own, own_ok);
     free(o);
@@ -147,12 +148,12 @@ static int cli_orbit(int argc, char **argv, const Config *cfg) {
         const Site *s = sites_find(&sites, code);
         if (s) j.eph_site = *s;
         else if (own_ok && !strncmp(own.code, code, 3)) j.eph_site = own;
-        else fprintf(stderr, "astrographia: no conozco el código %s; efemérides para %s\n", code, j.eph_site.code);
+        else fprintf(stderr, _("astrographia: no conozco el código %s; efemérides para %s\n"), code, j.eph_site.code);
     }
     double jd0 = orbit_job_default_start(&j);
-    if (when && !parse_when(when, &jd0)) fprintf(stderr, "astrographia: no entiendo la fecha \"%s\"\n", when);
+    if (when && !parse_when(when, &jd0)) fprintf(stderr, _("astrographia: no entiendo la fecha \"%s\"\n"), when);
     FILE *f = out ? fopen(out, "w") : stdout;
-    if (!f) { fprintf(stderr, "astrographia: no se pudo escribir %s\n", out); orbit_job_free(&j); sites_free(&sites); return 1; }
+    if (!f) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), out); orbit_job_free(&j); sites_free(&sites); return 1; }
     orbit_job_report(f, &j, jd0, step / 24.0, rows);
     if (out) { fclose(f); printf("%s: %s\n", out, j.msg); }
     orbit_job_free(&j);
@@ -164,7 +165,7 @@ int cli_main(int argc, char **argv) {
     int mode = 0;   /* 1 info, 2 detect */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(stdout); return 0; }
-        if (!strcmp(argv[i], "--version")) { printf("Astrographia %s\n", AG_VERSION); return 0; }
+        if (!strcmp(argv[i], "--version")) { printf(_("Astrographia %s\n"), AG_VERSION); return 0; }
         if (!strcmp(argv[i], "--info")) mode = 1;
         if (!strcmp(argv[i], "--detect")) mode = 2;
         if (!strcmp(argv[i], "--solve")) mode = 3;
@@ -201,37 +202,37 @@ int cli_main(int argc, char **argv) {
         else if (!strcmp(a, "--csv") && more) csv = argv[++i];
         else if (!strcmp(a, "--moments")) dp.method = CENTROID_MOMENTS;
         else if (!strcmp(a, "--mid")) mid = 1;
-        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, "astrographia: opción desconocida %s\n\n", a); usage(stderr); free(files); return 2; }
+        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); free(files); return 2; }
         else files[nfiles++] = argv[i];
     }
     if (!nfiles) { usage(stderr); free(files); return 2; }
     if (mode == 4) {
         char notes[1024];
         int n = config_import_astrometrica(&cfg, files[0], notes, sizeof notes);
-        if (n < 0) fprintf(stderr, "astrographia: no se pudo leer %s\n", files[0]);
+        if (n < 0) fprintf(stderr, _("astrographia: no se pudo leer %s\n"), files[0]);
         free(files);
         if (n < 0) return 1;
-        if (config_save(&cfg, cfgpath)) { fprintf(stderr, "astrographia: no se pudo escribir %s\n", cfgpath); return 1; }
-        printf("%d valores tomados de Astrometrica y guardados en %s\n%s", n, cfgpath, notes);
+        if (config_save(&cfg, cfgpath)) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), cfgpath); return 1; }
+        printf(_("%d valores tomados de Astrometrica y guardados en %s\n%s"), n, cfgpath, notes);
         return 0;
     }
-    if (cfg.order < 1 || cfg.order > 3) { fprintf(stderr, "astrographia: --order debe ser 1, 2 o 3\n"); free(files); return 2; }
+    if (cfg.order < 1 || cfg.order > 3) { fprintf(stderr, _("astrographia: --order debe ser 1, 2 o 3\n")); free(files); return 2; }
     double hint[2]; int have_hint = 0;
     if (center) {
         char *sp = strpbrk(center + 1, "+-");
         if (sp && parse_sexa(center, &hint[0]) && parse_sexa(sp, &hint[1])) {
             if (strchr(center, ' ') && strchr(center, ' ') < sp) hint[0] *= 15;   /* sexagesimal RA: hours */
             have_hint = 1;
-        } else { fprintf(stderr, "astrographia: no entiendo --center \"%s\"\n", center); free(files); return 2; }
+        } else { fprintf(stderr, _("astrographia: no entiendo --center \"%s\"\n"), center); free(files); return 2; }
     }
     CatCache cc; catcache_init(&cc);
-    if (dp.kappa <= 0 || dp.minpix < 1) { fprintf(stderr, "astrographia: --sigma y --minpix deben ser positivos\n"); free(files); return 2; }
+    if (dp.kappa <= 0 || dp.minpix < 1) { fprintf(stderr, _("astrographia: --sigma y --minpix deben ser positivos\n")); free(files); return 2; }
 
     for (int i = 0; i < nfiles; i++) {
         char err[512], warn[512];
         Frame *f = frame_open(files[i], mid, err, sizeof err, warn, sizeof warn);
         if (!f) { fprintf(stderr, "astrographia: %s: %s\n", files[i], err); bad++; continue; }
-        if (warn[0]) fprintf(stderr, "astrographia: %s: aviso: %s\n", files[i], warn);
+        if (warn[0]) fprintf(stderr, _("astrographia: %s: aviso: %s\n"), files[i], warn);
         if (mode == 1) info(f);
         else if (mode == 3) {
             frame_retime(f, mid, cfg.time_offset);
@@ -244,41 +245,41 @@ int cli_main(int argc, char **argv) {
                 plate_pix2sky(pl, (f->w - 1) / 2.0, (f->h - 1) / 2.0, &ra, &dec);
                 fmt_ra(ra, a, sizeof a, 2); fmt_dec(dec, d, sizeof d, 1);
                 fmt_iso(f->et.jd_mid, t, sizeof t, 1);
-                printf("%s  %s UTC\n  %s\n  centro %s %s   escala %.4f\"/px   ángulo %.2f°%s   catálogo %s\n",
-                       f->name, t, msg, a, d, pl->scale, pl->rotation, pl->flipped ? "   espejada" : "", cc.cat.name);
+                printf(_("%s  %s UTC\n  %s\n  centro %s %s   escala %.4f\"/px   ángulo %.2f°%s   catálogo %s\n"),
+                       f->name, t, msg, a, d, pl->scale, pl->rotation, pl->flipped ? _("   espejada") : "", cc.cat.name);
                 if (pl->nzp) {
-                    printf("  fotometría en %s%s%s%s: punto cero %.2f ± %.2f (%d estrellas%s)\n", pl->band[0] ? pl->band : cc.cat.mag_band,
-                           f->filter[0] ? " (filtro " : "", f->filter, f->filter[0] ? ")" : "", pl->zp, pl->zp_sig, pl->nzp,
-                           pl->nsolar ? " de color solar" : "");
-                    if (f->phot_note[0]) printf("  atención: %s\n", f->phot_note);
+                    printf(_("  fotometría en %s%s%s%s: punto cero %.2f ± %.2f (%d estrellas%s)\n"), pl->band[0] ? pl->band : cc.cat.mag_band,
+                           f->filter[0] ? _(" (filtro ") : "", f->filter, f->filter[0] ? ")" : "", pl->zp, pl->zp_sig, pl->nzp,
+                           pl->nsolar ? _(" de color solar") : "");
+                    if (f->phot_note[0]) printf(_("  atención: %s\n"), f->phot_note);
                 }
-                if (logpath && platelog_append(logpath, f, &cc.cat, &cfg)) { fprintf(stderr, "astrographia: no se pudo escribir %s\n", logpath); bad++; }
+                if (logpath && platelog_append(logpath, f, &cc.cat, &cfg)) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), logpath); bad++; }
                 if (save_wcs) {
                     char werr[300];
                     if (frame_save_wcs(f, cc.cat.name, cc.cat.mag_band, werr, sizeof werr)) { fprintf(stderr, "astrographia: %s: %s\n", f->name, werr); bad++; }
-                    else printf("  WCS guardado en la cabecera\n");
+                    else printf(_("  WCS guardado en la cabecera\n"));
                 }
                 if (show_refs) {
-                    printf("     n        x        y    mag   dAR\"  dDec\"\n");
+                    printf(_("     n        x        y    mag   dAR\"  dDec\"\n"));
                     for (int k = 0; k < f->nrefs; k++) {
                         const RefStar *r = &f->refs[k];
                         printf("%6d %8.2f %8.2f %6.2f %6.2f %6.2f  %s%s\n", k + 1, r->x + 1, r->y + 1, r->mag, r->dra, r->ddec,
-                               r->used ? "" : "rechazada", r->saturated ? " saturada" : "");
+                               r->used ? "" : "rechazada", r->saturated ? _(" saturada") : "");
                     }
                 }
             }
         } else {
-            if (frame_detect(f, &dp)) { fprintf(stderr, "astrographia: %s: sin memoria para detectar\n", files[i]); bad++; frame_free(f); continue; }
+            if (frame_detect(f, &dp)) { fprintf(stderr, _("astrographia: %s: sin memoria para detectar\n"), files[i]); bad++; frame_free(f); continue; }
             if (csv) {
                 char path[4096];
                 if (nfiles > 1 && strcmp(csv, "-")) snprintf(path, sizeof path, "%s.%d", csv, i + 1);
                 else snprintf(path, sizeof path, "%s", csv);
-                if (frame_write_csv(f, path)) { fprintf(stderr, "astrographia: no se pudo escribir %s\n", path); bad++; }
+                if (frame_write_csv(f, path)) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), path); bad++; }
             }
             if (!csv || strcmp(csv, "-")) {
-                printf("%s: %d estrellas, FWHM mediana %.2f px\n", f->name, f->nstars, f->fwhm);
+                printf(_("%s: %d estrellas, FWHM mediana %.2f px\n"), f->name, f->nstars, f->fwhm);
                 if (!csv) {
-                    printf("     n          x          y        flujo   FWHM     SNR  marcas\n");
+                    printf(_("     n          x          y        flujo   FWHM     SNR  marcas\n"));
                     for (int k = 0; k < f->nstars; k++) {
                         const Star *s = &f->stars[k];
                         printf("%6d %10.3f %10.3f %12.1f %6.2f %7.1f  %s%s%s%s\n", k + 1, s->x + 1, s->y + 1, s->flux, s->fwhm, s->snr,

@@ -1,6 +1,7 @@
 /* Astrographia — reference catalogues. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #define _GNU_SOURCE
 #include "catalog.h"
+#include "gettext.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -132,7 +133,7 @@ int cat_load_uast(Catalog *c, const char *dir, double ra, double dec, double rad
         else if (!strcmp(e->d_name, "deep.bin")) { if (read_starfile(c, path, 0, ra, dec, radius, mb, mf) >= 0) files++; }
     }
     closedir(d);
-    snprintf(c->name, sizeof c->name, "Gaia DR3 (paquetes de Uranographia)");
+    snprintf(c->name, sizeof c->name, _("Gaia DR3 (paquetes de Uranographia)"));
     snprintf(c->mag_band, sizeof c->mag_band, "V");
     c->has_pm = 0;
     return files ? c->n : -1;
@@ -321,22 +322,22 @@ int cat_fetch_gaia(Catalog *c, const char *server, const char *cachedir, double 
         char *wget[] = { "wget", "-q", "-T", tos, "-O", tmp, url, NULL };
         int r = run(curl);
         if (r == 127 || r < 0) r = run(wget);
-        if (r == 127) { snprintf(err, errlen, "no se encontró curl ni wget"); unlink(tmp); return -1; }
-        if (r != 0) { snprintf(err, errlen, "VizieR (%s) no respondió (¿sin conexión?)", server); unlink(tmp); return -1; }
+        if (r == 127) { snprintf(err, errlen, _("no se encontró curl ni wget")); unlink(tmp); return -1; }
+        if (r != 0) { snprintf(err, errlen, _("VizieR (%s) no respondió (¿sin conexión?)"), server); unlink(tmp); return -1; }
         size_t len;
         char *t = slurp(tmp, &len);
         if (!t || !strstr(t, "RA_ICRS")) {
-            snprintf(err, errlen, "VizieR (%s) devolvió algo que no es una tabla", server);
+            snprintf(err, errlen, _("VizieR (%s) devolvió algo que no es una tabla"), server);
             free(t); unlink(tmp); return -1;
         }
         free(t);
-        if (rename(tmp, cache)) { snprintf(err, errlen, "no se pudo guardar en %s", cachedir); unlink(tmp); return -1; }
+        if (rename(tmp, cache)) { snprintf(err, errlen, _("no se pudo guardar en %s"), cachedir); unlink(tmp); return -1; }
     }
     char *t = slurp(cache, NULL);
-    if (!t) { snprintf(err, errlen, "no se pudo leer %s", cache); return -1; }
+    if (!t) { snprintf(err, errlen, _("no se pudo leer %s"), cache); return -1; }
     int n = parse_rows(c, t, ra, dec, radius, mb, mf, 1);
     free(t);
     c->has_pm = 1;
-    if (n <= 0) { snprintf(err, errlen, "VizieR no tiene estrellas en ese campo y rango de magnitudes"); unlink(cache); return -1; }
+    if (n <= 0) { snprintf(err, errlen, _("VizieR no tiene estrellas en ese campo y rango de magnitudes")); unlink(cache); return -1; }
     return n;
 }

@@ -2,6 +2,7 @@
 #include "platelog.h"
 #include "../core/photband.h"
 #include "version.h"
+#include "../core/gettext.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -26,44 +27,44 @@ int platelog_append(const char *path, const Frame *f, const Catalog *cat, const 
     time_t t = time(NULL);
     strftime(now, sizeof now, "%Y-%m-%d %H:%M:%S UTC", gmtime(&t));
     fprintf(o, "================================================================================\n");
-    fprintf(o, "Astrographia %s — reducción de placa — %s\n\n", AG_VERSION, now);
-    fprintf(o, "Imagen          %s\n", f->path);
+    fprintf(o, _("Astrographia %s — reducción de placa — %s\n\n"), AG_VERSION, now);
+    fprintf(o, _("Imagen          %s\n"), f->path);
     if (f->have_time) {
         fmt_iso(f->et.jd_mid, tm, sizeof tm, 2);
-        fprintf(o, "Fecha (UTC)     %s  (mitad de %.2f s)   JD %.6f\n", tm, f->et.exptime, f->et.jd_mid);
+        fprintf(o, _("Fecha (UTC)     %s  (mitad de %.2f s)   JD %.6f\n"), tm, f->et.exptime, f->et.jd_mid);
     }
-    if (f->object[0] || f->filter[0]) fprintf(o, "Objeto, filtro  %s  %s\n", f->object, f->filter);
-    fprintf(o, "Sitio           %s  (lon %.4f°, lat %.4f°, %.0f m)\n", c->mpc_code, c->lon, c->lat, c->alt);
-    fprintf(o, "Tamaño          %d × %d px   escala %.4f\"/px   ángulo %.2f°%s\n", f->w, f->h, pl->scale, pl->rotation,
-            pl->flipped ? "   espejada" : "");
+    if (f->object[0] || f->filter[0]) fprintf(o, _("Objeto, filtro  %s  %s\n"), f->object, f->filter);
+    fprintf(o, _("Sitio           %s  (lon %.4f°, lat %.4f°, %.0f m)\n"), c->mpc_code, c->lon, c->lat, c->alt);
+    fprintf(o, _("Tamaño          %d × %d px   escala %.4f\"/px   ángulo %.2f°%s\n"), f->w, f->h, pl->scale, pl->rotation,
+            pl->flipped ? _("   espejada") : "");
     double ra, dec;
     plate_pix2sky(pl, (f->w - 1) / 2.0, (f->h - 1) / 2.0, &ra, &dec);
     fmt_ra(ra, a, sizeof a, 3); fmt_dec(dec, d, sizeof d, 2);
-    fprintf(o, "Centro          %s  %s\n", a, d);
-    if (cat) fprintf(o, "Catálogo        %s, banda %s, %d estrellas cargadas (mag %.1f a %.1f)\n", cat->name, cat->mag_band,
+    fprintf(o, _("Centro          %s  %s\n"), a, d);
+    if (cat) fprintf(o, _("Catálogo        %s, banda %s, %d estrellas cargadas (mag %.1f a %.1f)\n"), cat->name, cat->mag_band,
                      cat->n, c->mag_bright, c->mag_faint);
-    fprintf(o, "Detección       %d estrellas, umbral %.1fσ, mín. %d px, FWHM mediana %.2f px (%.2f\")\n",
+    fprintf(o, _("Detección       %d estrellas, umbral %.1fσ, mín. %d px, FWHM mediana %.2f px (%.2f\")\n"),
             f->nstars, c->dp.kappa, c->dp.minpix, f->fwhm, f->fwhm * pl->scale);
-    fprintf(o, "Ajuste          orden %d (%d constantes), residuo máximo %.2f\", %d de %d estrellas de referencia usadas\n",
+    fprintf(o, _("Ajuste          orden %d (%d constantes), residuo máximo %.2f\", %d de %d estrellas de referencia usadas\n"),
             pl->order, 2 * pl->nterms, c->max_resid, pl->nused, pl->nref);
-    fprintf(o, "rms             AR %.3f\"   Dec %.3f\"   total %.3f\"\n", pl->rms_ra, pl->rms_dec, hypot(pl->rms_ra, pl->rms_dec));
+    fprintf(o, _("rms             AR %.3f\"   Dec %.3f\"   total %.3f\"\n"), pl->rms_ra, pl->rms_dec, hypot(pl->rms_ra, pl->rms_dec));
     if (pl->nzp) {
-        fprintf(o, "Fotometría      banda %s%s%s%s, punto cero %.3f ± %.3f (%d estrellas", pl->band[0] ? pl->band : "?",
-                f->filter[0] ? " (filtro " : "", f->filter, f->filter[0] ? ")" : "", pl->zp, pl->zp_sig, pl->nzp);
-        if (pl->nsolar) fprintf(o, " de color solar, %.2f ≤ BP−RP ≤ %.2f", SOLAR_BPRP_MIN, SOLAR_BPRP_MAX);
-        fprintf(o, ")   mag = PC − 2.5 log10(flujo)\n");
-        if (pl->band[0] && cat && strcmp(pl->band, cat->mag_band)) fprintf(o, "                %s del catálogo convertida a %s con BP−RP (Gaia DR3, doc. 5.5.1)\n", cat->mag_band, pl->band);
-        if (f->phot_note[0]) fprintf(o, "                atención: %s\n", f->phot_note);
+        fprintf(o, _("Fotometría      banda %s%s%s%s, punto cero %.3f ± %.3f (%d estrellas"), pl->band[0] ? pl->band : "?",
+                f->filter[0] ? _(" (filtro ") : "", f->filter, f->filter[0] ? ")" : "", pl->zp, pl->zp_sig, pl->nzp);
+        if (pl->nsolar) fprintf(o, _(" de color solar, %.2f ≤ BP−RP ≤ %.2f"), SOLAR_BPRP_MIN, SOLAR_BPRP_MAX);
+        fprintf(o, _(")   mag = PC − 2.5 log10(flujo)\n"));
+        if (pl->band[0] && cat && strcmp(pl->band, cat->mag_band)) fprintf(o, _("                %s del catálogo convertida a %s con BP−RP (Gaia DR3, doc. 5.5.1)\n"), cat->mag_band, pl->band);
+        if (f->phot_note[0]) fprintf(o, _("                atención: %s\n"), f->phot_note);
     }
     fmt_ra(pl->ra0, a, sizeof a, 3); fmt_dec(pl->dec0, d, sizeof d, 2);
-    fprintf(o, "\nConstantes de placa: proyección gnomónica alrededor de AR0 %s  Dec0 %s (%.7f°, %+.7f°)\n", a, d, pl->ra0, pl->dec0);
-    fprintf(o, "  ξ, η en segundos de arco;  u = (x − %.2f) / %.1f,  v = (y − %.2f) / %.1f  (x, y en píxeles FITS − 1)\n",
+    fprintf(o, _("\nConstantes de placa: proyección gnomónica alrededor de AR0 %s  Dec0 %s (%.7f°, %+.7f°)\n"), a, d, pl->ra0, pl->dec0);
+    fprintf(o, _("  ξ, η en segundos de arco;  u = (x − %.2f) / %.1f,  v = (y − %.2f) / %.1f  (x, y en píxeles FITS − 1)\n"),
             pl->xc, pl->norm, pl->yc, pl->norm);
-    fprintf(o, "  término              ξ (\")                η (\")\n");
+    fprintf(o, _("  término              ξ (\")                η (\")\n"));
     for (int k = 0; k < pl->nterms; k++)
         fprintf(o, "  %-8s %20.10f %20.10f\n", TERM[k], pl->a[k] * 206264.80624709636, pl->b[k] * 206264.80624709636);
-    fprintf(o, "\n  Marcas: R = de referencia, usada en el ajuste; X = de referencia, rechazada; S = saturada\n");
-    fprintf(o, "   n         x          y   AR (ajuste)    Dec (ajuste)    mag      SNR  FWHM  ref  AR catálogo    Dec catálogo   mag cat  dAR\"   dDec\"   BP−RP  mag %s  dmag\n",
+    fprintf(o, _("\n  Marcas: R = de referencia, usada en el ajuste; X = de referencia, rechazada; S = saturada\n"));
+    fprintf(o, _("   n         x          y   AR (ajuste)    Dec (ajuste)    mag      SNR  FWHM  ref  AR catálogo    Dec catálogo   mag cat  dAR\"   dDec\"   BP−RP  mag %s  dmag\n"),
             pl->band[0] ? pl->band : "");
     /* which detection is which reference star */
     int *ref = malloc((size_t)(f->nstars ? f->nstars : 1) * sizeof(int));
@@ -99,9 +100,9 @@ int frame_save_wcs(Frame *f, const char *catname, const char *band_unused, char 
     static const char *const drop[] = { "CTYPE1", "CTYPE2", "CRVAL1", "CRVAL2", "CRPIX1", "CRPIX2", "CD1_*", "CD2_*",
         "CDELT1", "CDELT2", "CROTA1", "CROTA2", "PC1_*", "PC2_*", "PV1_*", "PV2_*", "A_*", "B_*", "AP_*", "BP_*",
         "RADESYS", "RADECSYS", "EQUINOX", "LONPOLE", "LATPOLE", "WCSAXES", "CUNIT1", "CUNIT2", "PLTSOLVD", "ASTG*", NULL };
-    if (!f->solved) { snprintf(err, errlen, "la imagen no está reducida"); return -1; }
+    if (!f->solved) { snprintf(err, errlen, _("la imagen no está reducida")); return -1; }
     Wcs w;
-    if (plate_to_sip(&f->plate, f->w, f->h, &w)) { snprintf(err, errlen, "no se pudo convertir la placa en WCS"); return -1; }
+    if (plate_to_sip(&f->plate, f->w, f->h, &w)) { snprintf(err, errlen, _("no se pudo convertir la placa en WCS")); return -1; }
     Header add; hdr_init(&add);
     wcs_to_header(&w, &add);
     hdr_set_str(&add, "PLTSOLVD", "T", NULL);
@@ -165,7 +166,7 @@ int frame_plate_from_header(Frame *f) {
     f->solved = 1;
     f->plate_from_header = 1;
     free(f->refs); f->refs = NULL; f->nrefs = 0;
-    snprintf(f->solve_msg, sizeof f->solve_msg, "WCS de la cabecera (orden %d%s)", pl.order,
-             pl.rms_ra > 0 ? ", de Astrographia" : "");
+    snprintf(f->solve_msg, sizeof f->solve_msg, _("WCS de la cabecera (orden %d%s)"), pl.order,
+             pl.rms_ra > 0 ? _(", de Astrographia") : "");
     return 1;
 }
