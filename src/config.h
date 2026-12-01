@@ -31,7 +31,8 @@ typedef struct {
     int    date_is_mid;
     double time_offset;            /* s, added to the times in the header */
     /* report */
-    char   band[4];                /* band of the reported magnitudes; empty = the band of the catalogue */
+    char   band[4];                /* band of the photometry forced for every image; empty = from the filter of each */
+    char   clear_band[4];          /* band for images without filter (clear, luminance): "G", "R" or "V" */
     int    mag_decimals;
 } Config;
 
@@ -47,5 +48,8 @@ int  config_import_astrometrica(Config *c, const char *path, char *notes, size_t
 double config_scale(const Config *c, const Header *h);
 
 void config_solve_params(const Config *c, SolveParams *sp);
+
+/* The band of the photometry of an image with this FILTER (the forced band, or the one of its filter). */
+char config_photo_band(const Config *c, const char *filter);
 
 #endif

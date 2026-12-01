@@ -32,6 +32,7 @@ typedef struct {
     Plate  plate;
     RefStar *refs;
     int    nrefs;
+    char   phot_note[160];        /* why the photometry is not in the band of the filter, if so */
     char   solve_msg[200];
     /* alignment with the reference image of the series: reference = to_ref(this) */
     int    aligned;

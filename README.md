@@ -9,7 +9,7 @@ astrometría fotográfica que empezó en 1887.
 Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
 Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
 
-## Qué hace (versión 0.4)
+## Qué hace (versión 0.5)
 
 Se puede hacer la astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3, alinear y animar la
 serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC. Desde la 0.4 también calcula la órbita: una
@@ -27,6 +27,22 @@ varias noches, a partir de las mediciones o de reportes al MPC sin abrir ninguna
 - Pestaña **Referencia** con las estrellas usadas y sus residuos en AR y Dec; en la imagen, el catálogo como cruces
   azules y las estrellas rechazadas con una X roja (C para mostrarlo u ocultarlo).
 - **Punto cero fotométrico** contra el catálogo: magnitud de cualquier estrella bajo el cursor y del objeto medido.
+
+### Fotometría por banda
+- La banda sale del **filtro de cada imagen** (FILTER): V, R, I, B, g′, r′, i′, y los rojo/verde/azul de un juego
+  RGB como R, V y B aproximadas. Las imágenes **sin filtro** (clear, luminancia) se reducen en la banda elegida en
+  Preferencias: G de Gaia por defecto, o R o V (la importación de Astrometrica toma su «Color»). También se puede
+  forzar una banda para todas.
+- Con Gaia DR3 por VizieR (o un CSV con BPmag y RPmag) la magnitud de cada estrella de referencia se pasa de G a la
+  banda del filtro con los polinomios en BP−RP de la documentación de Gaia DR3 (§5.5.1), dentro de su rango de color.
+  Los paquetes de Uranographia traen solo V: con ellos las magnitudes quedan en V y se avisa.
+- El punto cero usa las estrellas de **color parecido al del Sol** (0.55 ≤ BP−RP ≤ 1.20), como un asteroide, cuando
+  hay al menos 5; así el color de la estrella casi no pesa en una imagen sin filtro.
+- Al abrir la serie dice en qué banda va la fotometría. Si **mezcla filtros**, pregunta: abrir solo las del filtro
+  mayoritario, o abrir todas igual (cada medición lleva su banda en el reporte; a veces no queda otra antes que perder
+  la observación). Al marcar el objeto avisa si sus mediciones quedan en bandas distintas.
+- La banda queda en el registro (con BP−RP y la magnitud de cada estrella de referencia en esa banda), en la
+  cabecera (ASTGBAND) y en el reporte.
 
 ### Registro y WCS
 - Cada reducción se agrega a **`astrographia.log`**, en la carpeta de las imágenes, como el registro de Astrometrica:
@@ -147,10 +163,11 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 | 0.1 | Serie FITS, visor, niveles, blink, detección y medición de estrellas, cabecera, visión nocturna |
 | 0.2 | Gaia DR3 (VizieR, paquetes de Uranographia o CSV), reducción de placa de orden 1–3, alineado y animación, medición cuadro por cuadro, reporte MPC (80 columnas y ADES), configuración e importación de Astrometrica |
 | 0.3 | Histograma de Photometria, panel de serie angosto, alineado en la imagen del medio, botón de círculos, ventana de confirmación de cada marca con perfil radial y avisos |
-| **0.4** | Registro de la reducción (astrographia.log), WCS TAN-SIP en la cabecera y alineado por WCS; órbitas: Väisälä para una noche, Gauss y mínimos cuadrados con perturbaciones planetarias para varias, desde mediciones o reportes MPC/ADES; efemérides y posición prevista en la imagen |
-| 0.5 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
-| 0.6 | Objetos móviles: *track & stack* y búsqueda automática |
-| 0.7 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
+| 0.4 | Registro de la reducción (astrographia.log), WCS TAN-SIP en la cabecera y alineado por WCS; órbitas: Väisälä para una noche, Gauss y mínimos cuadrados con perturbaciones planetarias para varias, desde mediciones o reportes MPC/ADES; efemérides y posición prevista en la imagen |
+| **0.5** | Fotometría en la banda del filtro (G, V, R, I, g, r, i desde Gaia G y BP−RP), estrellas de color solar para el punto cero, aviso de filtros mezclados |
+| 0.6 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
+| 0.7 | Objetos móviles: *track & stack* y búsqueda automática |
+| 0.8 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
 
 ## Núcleo común
 

@@ -1,5 +1,6 @@
 /* Astrographia — configuration. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "config.h"
+#include "../core/photband.h"
 
 #include <glib.h>
 #include <math.h>
@@ -22,7 +23,8 @@ void config_defaults(Config *c) {
     c->order = 2; c->max_resid = 0.5; c->match_radius = 2.0;
     c->write_log = 1; c->save_wcs = 1;
     c->date_is_mid = 0; c->time_offset = 0;
-    c->band[0] = 0;              /* empty: the band of the catalogue (G for Gaia DR3) */
+    c->band[0] = 0;              /* empty: from the FILTER of each image */
+    snprintf(c->clear_band, sizeof c->clear_band, "G");
     c->mag_decimals = 1;
 }
 
@@ -52,7 +54,9 @@ int config_load(Config *c, const char *path) {
     GI("reduction", "write_log", c->write_log); GI("reduction", "save_wcs", c->save_wcs);
     GI("time", "date_obs_is_mid", c->date_is_mid); GD("time", "offset", c->time_offset);
     GS("report", "band", c->band); GI("report", "mag_decimals", c->mag_decimals);
+    GS("report", "clear_band", c->clear_band);
     g_key_file_free(k);
+    if (!strchr("GRV", c->clear_band[0]) || !c->clear_band[0]) snprintf(c->clear_band, sizeof c->clear_band, "G");
     if (c->order < 1 || c->order > 3) c->order = 2;
     if (c->cat_kind < 0 || c->cat_kind > 2) c->cat_kind = CAT_VIZIER_GAIA;
     if (c->dp.kappa <= 0) c->dp.kappa = 5;
@@ -94,7 +98,7 @@ int config_save(const Config *c, const char *path) {
     g_key_file_set_integer(k, "reduction", "write_log", c->write_log);
     g_key_file_set_integer(k, "reduction", "save_wcs", c->save_wcs);
     g_key_file_set_integer(k, "time", "date_obs_is_mid", c->date_is_mid); g_key_file_set_double(k, "time", "offset", c->time_offset);
-    g_key_file_set_string(k, "report", "band", c->band); g_key_file_set_integer(k, "report", "mag_decimals", c->mag_decimals);
+    g_key_file_set_string(k, "report", "band", c->band); g_key_file_set_string(k, "report", "clear_band", c->clear_band); g_key_file_set_integer(k, "report", "mag_decimals", c->mag_decimals);
     char *dir = g_path_get_dirname(path);
     g_mkdir_with_parents(dir, 0755);
     g_free(dir);
@@ -161,8 +165,11 @@ int config_import_astrometrica(Config *c, const char *path, char *notes, size_t 
     if (rawd(k, "Settings", "FlipVert", &v)) { c->flip_v = v != 0; n++; }
     if (rawd(k, "Settings", "TimeMode", &v)) { c->date_is_mid = v == 1; n++; }
     TAKE(rawd(k, "Settings", "TimeOffset", &c->time_offset));
-    if (raw(k, "Settings", "Color", s, sizeof s) && *s && strcmp(s, "G"))
-        g_string_append_printf(nt, "Astrometrica reportaba magnitudes %s; aquí se reporta la banda del catálogo (G de Gaia).\n", s);
+    /* the band Astrometrica gave to the magnitudes of unfiltered images */
+    if (raw(k, "Settings", "Color", s, sizeof s) && *s) {
+        if (strchr("GRV", s[0]) && !s[1]) { snprintf(c->clear_band, sizeof c->clear_band, "%c", s[0]); n++; }
+        else g_string_append_printf(nt, "Astrometrica reducía en la banda %s; aquí las imágenes sin filtro van en %s.\n", s, c->clear_band);
+    }
     if (rawd(k, "Settings", "ExtraDigitMag", &v)) { c->mag_decimals = v != 0 ? 2 : 1; n++; }
     if (raw(k, "ObservingSite", "MPCCode", s, sizeof s) && *s) { snprintf(c->mpc_code, sizeof c->mpc_code, "%.3s", s); n++; }
     /* Astrometrica counts longitude positive to the west */
@@ -207,4 +214,9 @@ void config_solve_params(const Config *c, SolveParams *sp) {
     sp->scale_tol = c->var_focal > 0 ? c->var_focal / 100 : 0.05;
     sp->pointing = c->pointing > 0 ? c->pointing : 5;
     sp->allow_flip = 1;
+}
+
+char config_photo_band(const Config *c, const char *filter) {
+    if (c->band[0]) return c->band[0];
+    return filter_band(filter, c->clear_band[0] ? c->clear_band[0] : 'G', NULL);
 }
