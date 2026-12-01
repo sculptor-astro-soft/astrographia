@@ -1,0 +1,27 @@
+# Astrographia: night vision. Dark red on black for every window and dialog.
+
+style "ag-night" {
+  bg[NORMAL]      = "#120000"
+  bg[PRELIGHT]    = "#2a0000"
+  bg[ACTIVE]      = "#200000"
+  bg[SELECTED]    = "#3a0000"
+  bg[INSENSITIVE] = "#120000"
+  fg[NORMAL]      = "#b00000"
+  fg[PRELIGHT]    = "#d00000"
+  fg[ACTIVE]      = "#b00000"
+  fg[SELECTED]    = "#e00000"
+  fg[INSENSITIVE] = "#500000"
+  base[NORMAL]    = "#080000"
+  base[ACTIVE]    = "#2a0000"
+  base[SELECTED]  = "#3a0000"
+  base[INSENSITIVE] = "#120000"
+  text[NORMAL]    = "#b00000"
+  text[ACTIVE]    = "#d00000"
+  text[SELECTED]  = "#e00000"
+  text[INSENSITIVE] = "#500000"
+  GtkTreeView::odd-row-color = "#0c0000"
+  GtkTreeView::even-row-color = "#080000"
+}
+
+class "GtkWidget" style "ag-night"
+widget_class "*" style "ag-night"

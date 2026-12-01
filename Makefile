@@ -1,0 +1,61 @@
+# Astrographia — GTK2 + Cairo. Builds on Slackware 15.0 (gtk+2 2.24) and any Linux with GTK 2.24.
+PREFIX  ?= /usr/local
+DATADIR ?= $(PREFIX)/share/astrographia
+CC      ?= cc
+CFLAGS  ?= -O2 -g
+WARN     = -std=gnu99 -Wall -Wextra -Wno-format-truncation
+GTKFLAGS = $(shell pkg-config --cflags gtk+-2.0) -DGLIB_DISABLE_DEPRECATION_WARNINGS
+LIBS     = $(shell pkg-config --libs gtk+-2.0) -lm
+
+# core/: shared with Photometria; C99 + libm only, no GTK
+CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o
+APP  = astrographia
+
+all: $(APP)
+
+$(APP): $(CORE) src/frame.o src/cli.o src/main.o
+	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+
+core/%.o: core/%.c core/*.h
+	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
+
+src/frame.o: src/frame.c src/*.h core/*.h
+	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
+
+src/cli.o: src/cli.c src/*.h core/*.h
+	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
+
+src/main.o: src/main.c src/*.h core/*.h
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -DDATADIR='"$(DATADIR)"' -c -o $@ $<
+
+# the tests use only the core: no GTK and no display needed
+tests/core_test: tests/core_test.c $(CORE)
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+
+check: tests/core_test
+	./tests/core_test
+
+# a synthetic series to try the program: make demo && ./astrographia demo/*.fits
+tests/make_series: tests/make_series.c $(CORE)
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+
+demo: tests/make_series
+	./tests/make_series demo
+
+install: $(APP)
+	install -d $(DESTDIR)$(PREFIX)/bin $(DESTDIR)$(DATADIR)/themes $(DESTDIR)$(DATADIR)/icons \
+	  $(DESTDIR)$(PREFIX)/share/applications
+	install -m 755 $(APP) $(DESTDIR)$(PREFIX)/bin/
+	install -m 644 data/themes/* $(DESTDIR)$(DATADIR)/themes/
+	install -m 644 data/icons/* $(DESTDIR)$(DATADIR)/icons/
+	sed "s|@DATADIR@|$(DATADIR)|" astrographia.desktop > $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
+	chmod 644 $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
+
+uninstall:
+	rm -f $(DESTDIR)$(PREFIX)/bin/$(APP) $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
+	rm -rf $(DESTDIR)$(DATADIR)
+
+clean:
+	rm -f core/*.o src/*.o $(APP) tests/core_test tests/make_series
+
+.PHONY: all check demo install uninstall clean

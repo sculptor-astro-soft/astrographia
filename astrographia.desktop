@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Astrographia
+GenericName=CCD astrometry
+GenericName[es]=Astrometría de imágenes CCD
+Comment=Astrometry of CCD images and minor-planet orbits
+Comment[es]=Astrometría de imágenes CCD y órbitas de asteroides y cometas
+Exec=astrographia %F
+Icon=@DATADIR@/icons/astrographia.png
+Terminal=false
+MimeType=image/fits;application/fits;
+Categories=Education;Science;Astronomy;
