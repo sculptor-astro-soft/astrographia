@@ -125,6 +125,35 @@ make install    # en /usr/local; PREFIX=/usr para instalarlo en /usr
 
 En Slackware hay un SlackBuild en `slackware/`.
 
+### Debian y Ubuntu
+
+GTK 2 sigue en los repositorios (Debian 12 y 13, Ubuntu 22.04 y 24.04). Hacen falta el compilador, `pkg-config` y
+los archivos de desarrollo de GTK 2 (que traen también los de GLib, Cairo y Pango) y `gettext`, que compila las
+traducciones:
+
+```sh
+sudo apt install build-essential pkg-config libgtk2.0-dev gettext curl git
+git clone https://github.com/sculptor-astro-soft/astrographia.git
+cd astrographia
+make
+make check
+sudo make install          # o ./astrographia sin instalar
+```
+
+`curl` (o `wget`) se usa para bajar Gaia DR3 de VizieR y la lista de observatorios del MPC.
+
+Si `make` se detiene con **`glib.h: No such file or directory`** (en `src/config.c` u otro archivo), falta
+`libgtk2.0-dev` o `pkg-config`: sin ellos `pkg-config --cflags gtk+-2.0` no devuelve las carpetas de GLib. Ahora el
+`Makefile` lo avisa antes de compilar. Para comprobarlo:
+
+```sh
+pkg-config --modversion gtk+-2.0      # tiene que decir 2.24.x
+```
+
+Si se detiene por **`msgfmt`**, falta el paquete `gettext`.
+
+En Fedora: `sudo dnf install gcc make pkgconf-pkg-config gtk2-devel gettext curl`.
+
 ## Línea de comandos
 
 ```sh
