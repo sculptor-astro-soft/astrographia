@@ -2907,7 +2907,12 @@ static void icon_orbit(cairo_t *cr) {
     cairo_set_source_rgb(cr, 0.95, 0.35, 0.95); cairo_arc(cr, 19.5, 8.5, 1.8, 0, 2 * M_PI); cairo_fill(cr);
 }
 
+/* 20 px: un poco más chicos que LARGE_TOOLBAR (24); el mismo tamaño que la barra de Photometria. */
+static GtkIconSize toolbar_icon_size = GTK_ICON_SIZE_LARGE_TOOLBAR;
+
 static void make_icons(void) {
+    toolbar_icon_size = gtk_icon_size_from_name("sculptor-toolbar");
+    if (toolbar_icon_size == GTK_ICON_SIZE_INVALID) toolbar_icon_size = gtk_icon_size_register("sculptor-toolbar", 20, 20);
     GtkIconFactory *fac = gtk_icon_factory_new();
     struct { const char *id; void (*draw)(cairo_t *); } I[] = {
         { "ag-detect", icon_detect }, { "ag-stars", icon_stars }, { "ag-blink", icon_blink },
@@ -2916,8 +2921,8 @@ static void make_icons(void) {
         { "ag-orbit", icon_orbit } };
     for (size_t i = 0; i < sizeof I / sizeof I[0]; i++) {
         GtkIconSet *set = gtk_icon_set_new();
-        int sizes[] = { 16, 24, 32 };
-        for (int k = 0; k < 3; k++) {
+        int sizes[] = { 16, 20, 24, 32 };
+        for (int k = 0; k < 4; k++) {
             int sz = sizes[k];
             cairo_surface_t *s = cairo_image_surface_create(CAIRO_FORMAT_ARGB32, sz, sz);
             cairo_t *cr = cairo_create(s);
@@ -2940,7 +2945,7 @@ static void make_icons(void) {
             cairo_surface_destroy(s);
             GtkIconSource *src_ = gtk_icon_source_new();
             gtk_icon_source_set_pixbuf(src_, pb);
-            gtk_icon_source_set_size(src_, sz <= 16 ? GTK_ICON_SIZE_MENU : GTK_ICON_SIZE_LARGE_TOOLBAR);
+            gtk_icon_source_set_size(src_, sz <= 16 ? GTK_ICON_SIZE_MENU : sz == 20 ? toolbar_icon_size : GTK_ICON_SIZE_LARGE_TOOLBAR);
             gtk_icon_source_set_size_wildcarded(src_, sz == 24);
             gtk_icon_set_add_source(set, src_);
             gtk_icon_source_free(src_);
@@ -3655,7 +3660,7 @@ static void build_window(void) {
         int at = bi ? gtk_toolbar_get_item_index(GTK_TOOLBAR(A.toolbar), GTK_TOOL_ITEM(bi)) + 1 : -1;
         gtk_toolbar_insert(GTK_TOOLBAR(A.toolbar), ti, at);
     }
-    gtk_toolbar_set_icon_size(GTK_TOOLBAR(A.toolbar), GTK_ICON_SIZE_LARGE_TOOLBAR);
+    gtk_toolbar_set_icon_size(GTK_TOOLBAR(A.toolbar), toolbar_icon_size);
     gtk_box_pack_start(GTK_BOX(vbox), A.menubar, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), A.toolbar, FALSE, FALSE, 0);
 
