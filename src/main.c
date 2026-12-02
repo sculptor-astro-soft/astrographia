@@ -2980,7 +2980,7 @@ static const GtkActionEntry ACTIONS[] = {
     { "Auto", NULL, N_("_Niveles automáticos"), NULL, N_("Niveles automáticos (H)"), G_CALLBACK(act_auto) },
     { "ThemeMenu", NULL, N_("_Aspecto de la ventana"), NULL, NULL, NULL },
     { "Prefs", GTK_STOCK_PREFERENCES, N_("Pre_ferencias…"), NULL, NULL, G_CALLBACK(act_prefs) },
-    { "HelpMenu", NULL, "Ay_uda", NULL, NULL, NULL },
+    { "HelpMenu", NULL, N_("Ay_uda"), NULL, NULL, NULL },
     { "SpeedMenu", NULL, N_("_Velocidad del blink"), NULL, NULL, NULL },
     { "Keys", GTK_STOCK_HELP, N_("_Teclas…"), "F1", N_("Todas las teclas"), G_CALLBACK(act_keys) },
     { "About", GTK_STOCK_ABOUT, N_("_Acerca de…"), NULL, NULL, G_CALLBACK(act_about) },

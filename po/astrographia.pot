@@ -9,7 +9,7 @@ msgstr ""
 "Project-Id-Version: Astrographia\n"
 "Report-Msgid-Bugs-To: https://github.com/sculptor-astro-soft/astrographia/"
 "issues\n"
-"POT-Creation-Date: 2026-12-01 20:46-0300\n"
+"POT-Creation-Date: 2026-12-01 21:13-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -2122,6 +2122,10 @@ msgstr ""
 
 #: src/main.c:2982
 msgid "Pre_ferencias…"
+msgstr ""
+
+#: src/main.c:2983
+msgid "Ay_uda"
 msgstr ""
 
 #: src/main.c:2984

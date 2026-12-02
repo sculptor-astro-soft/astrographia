@@ -4,6 +4,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: Astrographia\n"
 "Report-Msgid-Bugs-To: https://github.com/sculptor-astro-soft/astrographia/issues\n"
+"POT-Creation-Date: 2026-12-01 21:13-0300\n"
 "PO-Revision-Date: 2026-12-01\n"
 "Last-Translator: Sculptor Astro Soft\n"
 "Language-Team: French\n"
@@ -2104,6 +2105,10 @@ msgstr "_Aspect de la fenêtre"
 #: src/main.c:2982
 msgid "Pre_ferencias…"
 msgstr "Pré_férences…"
+
+#: src/main.c:2983
+msgid "Ay_uda"
+msgstr "_Aide"
 
 #: src/main.c:2984
 msgid "_Velocidad del blink"
