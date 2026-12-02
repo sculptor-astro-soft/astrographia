@@ -30,7 +30,7 @@ APP  = astrographia
 
 all: $(APP) $(MO)
 
-APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/i18n.o src/main.o
+APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/i18n.o src/app_icon.o src/main.o
 
 $(APP): $(CORE) $(APPOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
@@ -58,7 +58,7 @@ src/report.o: src/report.c src/*.h core/*.h
 src/cli.o src/config.o src/reduce.o src/obsparse.o src/orbreport.o: src/%.o: src/%.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
-src/splash.o src/i18n.o: src/%.o: src/%.c src/*.h
+src/splash.o src/i18n.o src/app_icon.o: src/%.o: src/%.c src/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
 src/main.o: src/main.c src/*.h core/*.h
@@ -109,6 +109,22 @@ install: $(APP) $(MO)
 	install -m 644 data/fonts/* $(DESTDIR)$(DATADIR)/fonts/
 	sed "s|@DATADIR@|$(DATADIR)|" astrographia.desktop > $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
 	chmod 644 $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
+	$(MAKE) install-icon
+
+# The icon of the family (the constellation of Sculptor), shared by the five desktop apps:
+# uninstall leaves it, another app of the family may be using it
+ICON_SIZES = 16 22 24 32 48 64 128 256
+install-icon:
+	for s in $(ICON_SIZES); do install -d $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps; \
+	  install -m 644 art/icon/sculptor-astro-soft-$$s.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps/sculptor-astro-soft.png; done
+	install -d $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps
+	install -m 644 art/icon/sculptor-astro-soft.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/
+	if [ -z "$(DESTDIR)" ] && [ -f $(PREFIX)/share/icons/hicolor/index.theme ]; then \
+	  gtk-update-icon-cache -q $(PREFIX)/share/icons/hicolor || true; fi
+
+# Redraws art/icon and src/app_icon_img.h (needs rsvg-convert)
+icon:
+	python3 tools/app_icon.py art/icon && mv art/icon/app_icon_img.h src/
 
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(APP) $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
@@ -119,4 +135,4 @@ clean:
 	rm -rf locale
 	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/make_series
 
-.PHONY: all check demo install uninstall clean pot update-po
+.PHONY: icon install-icon all check demo install uninstall clean pot update-po

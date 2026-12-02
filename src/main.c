@@ -23,6 +23,7 @@
 #include "../core/profile.h"
 #include "version.h"
 #include "splash.h"
+#include "app_icon.h"
 #include "splash_img.h"
 #include "i18n.h"
 
@@ -2980,7 +2981,7 @@ static const GtkActionEntry ACTIONS[] = {
     { "Auto", NULL, N_("_Niveles automáticos"), NULL, N_("Niveles automáticos (H)"), G_CALLBACK(act_auto) },
     { "ThemeMenu", NULL, N_("_Aspecto de la ventana"), NULL, NULL, NULL },
     { "Prefs", GTK_STOCK_PREFERENCES, N_("Pre_ferencias…"), NULL, NULL, G_CALLBACK(act_prefs) },
-    { "HelpMenu", NULL, "Ay_uda", NULL, NULL, NULL },
+    { "HelpMenu", NULL, N_("Ay_uda"), NULL, NULL, NULL },
     { "SpeedMenu", NULL, N_("_Velocidad del blink"), NULL, NULL, NULL },
     { "Keys", GTK_STOCK_HELP, N_("_Teclas…"), "F1", N_("Todas las teclas"), G_CALLBACK(act_keys) },
     { "About", GTK_STOCK_ABOUT, N_("_Acerca de…"), NULL, NULL, G_CALLBACK(act_about) },
@@ -3757,6 +3758,7 @@ int main(int argc, char **argv) {
 
     gtk_init(&argc, &argv);
     g_set_application_name("Astrographia");
+    app_icon_init();
     const SplashText st = { "Astrographia", "Star positions, measured and reported",
         N_("Astrometría de imágenes CCD, reportes al Minor Planet Center y órbitas preliminares de asteroides y cometas."),
         AG_VERSION };
@@ -3768,9 +3770,6 @@ int main(int argc, char **argv) {
     splash_step(0.6, _("Armando la ventana…"));
     build_window();
     splash_close();
-    char *icon = g_build_filename(A.datadir, "icons", "astrographia.png", NULL);
-    gtk_window_set_default_icon_from_file(icon, NULL);
-    g_free(icon);
     gtk_widget_show_all(A.win);
     say(_("Astrographia %s — abrí una serie de imágenes FITS con Ctrl+O"), AG_VERSION);
     /* reports to the MPC on the command line go to the orbit; the rest are images */
