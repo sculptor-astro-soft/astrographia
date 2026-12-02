@@ -23,6 +23,7 @@
 #include "../core/profile.h"
 #include "version.h"
 #include "splash.h"
+#include "app_icon.h"
 #include "splash_img.h"
 #include "i18n.h"
 
@@ -3757,6 +3758,7 @@ int main(int argc, char **argv) {
 
     gtk_init(&argc, &argv);
     g_set_application_name("Astrographia");
+    app_icon_init();
     const SplashText st = { "Astrographia", "Star positions, measured and reported",
         N_("Astrometría de imágenes CCD, reportes al Minor Planet Center y órbitas preliminares de asteroides y cometas."),
         AG_VERSION };
@@ -3768,9 +3770,6 @@ int main(int argc, char **argv) {
     splash_step(0.6, _("Armando la ventana…"));
     build_window();
     splash_close();
-    char *icon = g_build_filename(A.datadir, "icons", "astrographia.png", NULL);
-    gtk_window_set_default_icon_from_file(icon, NULL);
-    g_free(icon);
     gtk_widget_show_all(A.win);
     say(_("Astrographia %s — abrí una serie de imágenes FITS con Ctrl+O"), AG_VERSION);
     /* reports to the MPC on the command line go to the orbit; the rest are images */
