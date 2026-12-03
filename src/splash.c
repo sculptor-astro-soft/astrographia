@@ -144,10 +144,8 @@ static gboolean expose(GtkWidget *w, GdkEventExpose *ev, gpointer d) {
         gdk_cairo_set_source_pixbuf(cr, logo, 28, 34);
         cairo_paint(cr);
     }
-    /* The text is a block as tall as the medallion's disc: the title's capitals start at its top
-     * edge, the version line ends at its bottom edge, and what room is left is shared evenly
-     * between the gaps, so the block keeps the disc's vertical extent whatever the length of
-     * the description. */
+    /* The text is a short block centred on the medallion's disc: title, description, and
+     * the brand with the version, a little apart. */
     double x = 222, tw = W - x - 26;
     double top = 34 + logo_top, bot = 34 + logo_bot;
     char *e;
@@ -169,9 +167,8 @@ static gboolean expose(GtkWidget *w, GdkEventExpose *ev, gpointer d) {
     pango_layout_get_pixel_extents(lt, &it, NULL); pango_layout_get_pixel_extents(ld, &id, NULL);
     pango_layout_get_pixel_extents(lb, &ib, NULL); pango_layout_get_pixel_extents(lv, &iv, NULL);
     double gap_bv = 7;                     /* brand and version go together */
-    double gap = (bot - top - it.height - id.height - ib.height - gap_bv - iv.height) / 2;
-    if (gap < 8) gap = 8;
-    double y = top;
+    double gap = 12;                     /* between title, description and brand */
+    double y = (top + bot - (it.height + id.height + ib.height + gap_bv + iv.height + 2 * gap)) / 2;
     cairo_set_source_rgb(cr, 0.95, 0.95, 0.95); show(cr, lt, x, y - it.y); y += it.height + gap;
     cairo_set_source_rgb(cr, 0.78, 0.80, 0.84); show(cr, ld, x, y - id.y); y += id.height + gap;
     gold(cr);                                     show(cr, lb, x, y - ib.y); y += ib.height + gap_bv;
