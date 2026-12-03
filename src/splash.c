@@ -126,12 +126,14 @@ static gboolean expose(GtkWidget *w, GdkEventExpose *ev, gpointer d) {
     cairo_pattern_add_color_stop_rgb(g, 0, 0.05, 0.07, 0.12);
     cairo_pattern_add_color_stop_rgb(g, 1, 0.02, 0.03, 0.05);
     cairo_set_source(cr, g); cairo_paint(cr); cairo_pattern_destroy(g);
+    /* The medallion's disc sits halfway between the top edge and the loading line. */
+    double ly = floor((H - 34 - (logo_bot - logo_top)) / 2) - logo_top, dy = ly - 34;
     unsigned long long seed = 11;
     for (int i = 0; i < 220; i++) {
         double r[3];
         for (int k = 0; k < 3; k++) { seed = seed * 6364136223846793005ULL + 1442695040888963407ULL; r[k] = (double)((seed >> 11) & 0xFFFFF) / 0xFFFFF; }
         double m = r[2] * r[2], sx = r[0] * W, sy = r[1] * (H - 40);
-        if ((sx > 18 && sx < 206 && sy > 26 && sy < 210) || (sx > 214 && sy > 24 && sy < 206)) continue;   /* medallion and text */
+        if ((sx > 18 && sx < 206 && sy > 26 + dy && sy < 210 + dy) || (sx > 214 && sy > 24 + dy && sy < 206 + dy)) continue;   /* medallion and text */
         cairo_set_source_rgba(cr, 1, 1, 1, 0.15 + 0.45 * (1 - m));
         cairo_arc(cr, sx, sy, 0.4 + 1.1 * (1 - m) * (1 - m), 0, 2 * M_PI);
         cairo_fill(cr);
@@ -141,13 +143,13 @@ static gboolean expose(GtkWidget *w, GdkEventExpose *ev, gpointer d) {
     cairo_rectangle(cr, 0.5, 0.5, W - 1, H - 1); cairo_stroke(cr);
     /* the medallion */
     if (logo) {
-        gdk_cairo_set_source_pixbuf(cr, logo, 28, 34);
+        gdk_cairo_set_source_pixbuf(cr, logo, 28, ly);
         cairo_paint(cr);
     }
     /* The text is a short block centred on the medallion's disc: title, description, and
      * the brand with the version, a little apart. */
     double x = 222, tw = W - x - 26;
-    double top = 34 + logo_top, bot = 34 + logo_bot;
+    double top = ly + logo_top, bot = ly + logo_bot;
     char *e;
     if (SPLASH_TITLE_CAPS == 1) {          /* spaced capitals */
         char *up = g_utf8_strup(tx.title, -1);
@@ -167,7 +169,7 @@ static gboolean expose(GtkWidget *w, GdkEventExpose *ev, gpointer d) {
     pango_layout_get_pixel_extents(lt, &it, NULL); pango_layout_get_pixel_extents(ld, &id, NULL);
     pango_layout_get_pixel_extents(lb, &ib, NULL); pango_layout_get_pixel_extents(lv, &iv, NULL);
     double gap_bv = 7;                     /* brand and version go together */
-    double gap = 12;                     /* between title, description and brand */
+    double gap = 18;                     /* between title, description and brand */
     double y = (top + bot - (it.height + id.height + ib.height + gap_bv + iv.height + 2 * gap)) / 2;
     cairo_set_source_rgb(cr, 0.95, 0.95, 0.95); show(cr, lt, x, y - it.y); y += it.height + gap;
     cairo_set_source_rgb(cr, 0.78, 0.80, 0.84); show(cr, ld, x, y - id.y); y += id.height + gap;
