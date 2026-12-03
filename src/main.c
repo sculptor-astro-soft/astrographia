@@ -754,7 +754,7 @@ static void show_frame(int i) {
     update_frame_info();
     select_series_row(i);
     update_sensitivity();
-    gtk_window_set_title(GTK_WINDOW(A.win), f->name);
+    { char *tt = g_strdup_printf("Sculptor Astrographia — %s", f->name); gtk_window_set_title(GTK_WINDOW(A.win), tt); g_free(tt); }
     rerender();
     if (A.mouse_in) schedule_measure();
 }
@@ -973,7 +973,7 @@ static void close_frame(int i) {
           A.updating = 1; gtk_toggle_action_set_active(t, FALSE); A.updating = 0; }
         fill_header(); fill_stars(); fill_refs(); update_frame_info();
         set_info(0, ""); set_info(1, "");
-        gtk_window_set_title(GTK_WINDOW(A.win), "Astrographia");
+        gtk_window_set_title(GTK_WINDOW(A.win), "Sculptor Astrographia");
         update_sensitivity();
         rerender();
         return;
@@ -2522,7 +2522,7 @@ static void act_keys(GtkAction *a, gpointer d) {
 static void act_about(GtkAction *a, gpointer d) {
     (void)a; (void)d;
     const char *authors[] = { "Sculptor Astro Soft", NULL };
-    gtk_show_about_dialog(GTK_WINDOW(A.win), "program-name", "Astrographia", "version", AG_VERSION,
+    gtk_show_about_dialog(GTK_WINDOW(A.win), "program-name", "Sculptor Astrographia", "version", AG_VERSION,
         "comments", _("Astrometría de imágenes CCD y órbitas de asteroides y cometas.\n"
                     "Parte de la familia de escritorio de Sculptor Astro Soft,\njunto con Uranographia y Photometria."),
         "copyright", "© 2026 Sculptor Astro Soft",
@@ -3554,7 +3554,7 @@ static gboolean on_delete(GtkWidget *w, GdkEvent *e, gpointer d) { (void)w; (voi
 
 static void build_window(void) {
     A.win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_title(GTK_WINDOW(A.win), "Astrographia");
+    gtk_window_set_title(GTK_WINDOW(A.win), "Sculptor Astrographia");
     gtk_window_set_default_size(GTK_WINDOW(A.win), 1280, 820);
     g_signal_connect(A.win, "delete-event", G_CALLBACK(on_delete), NULL);
     g_signal_connect(A.win, "key-press-event", G_CALLBACK(on_key), NULL);
