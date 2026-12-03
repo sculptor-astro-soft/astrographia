@@ -2427,9 +2427,6 @@ msgstr "Velocidade do blink (1× = o intervalo das Preferências)"
 msgid "Velocidad"
 msgstr "Velocidade"
 
-#: src/main.c:3761
-msgid "Astrometría de cuerpos menores del sistema solar, solución de placa y órbitas preliminares"
-msgstr "Astrometria de corpos menores do sistema solar, solução de placa e órbitas preliminares"
 
 #: src/main.c:3764
 msgid "Preparando el tema y los íconos…"

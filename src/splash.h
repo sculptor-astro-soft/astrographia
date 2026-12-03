@@ -7,8 +7,7 @@
 
 typedef struct {
     const char *title;     /* "Uranographia" */
-    const char *tagline;   /* "Old-school star charts for observing" (shown in italics) */
-    const char *about;     /* one or two lines of what the program does */
+    const char *tagline;   /* what the program does, in English, in one or two lines */
     const char *version;
 } SplashText;
 
