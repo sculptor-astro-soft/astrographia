@@ -30,7 +30,7 @@ static gint64 shown_at;
 #define SPLASH_TAG_FONT "EB Garamond, Serif Italic 13"
 #endif
 #ifndef SPLASH_BODY_FONT
-#define SPLASH_BODY_FONT "Sans 9.5"
+#define SPLASH_BODY_FONT "Sans 11.5"
 #endif
 #ifndef SPLASH_BRAND_FONT
 #define SPLASH_BRAND_FONT "Marcellus SC, Serif 11.5"
