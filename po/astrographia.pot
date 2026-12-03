@@ -2447,11 +2447,6 @@ msgstr ""
 msgid "Velocidad"
 msgstr ""
 
-#: src/main.c:3761
-msgid ""
-"Astrometría de imágenes CCD, reportes al Minor Planet Center y órbitas "
-"preliminares de asteroides y cometas."
-msgstr ""
 
 #: src/main.c:3764
 msgid "Preparando el tema y los íconos…"

@@ -3723,8 +3723,7 @@ int main(int argc, char **argv) {
     gtk_init(&argc, &argv);
     g_set_application_name("Astrographia");
     app_icon_init();
-    const SplashText st = { "Astrographia", "Star positions, measured and reported",
-        N_("Astrometría de imágenes CCD, reportes al Minor Planet Center y órbitas preliminares de asteroides y cometas."),
+    const SplashText st = { "Astrographia", "Astrometry of small Solar System bodies, plate solving and preliminary orbits",
         AG_VERSION };
     splash_show(splash_png, sizeof splash_png, &st);
     splash_step(0.3, _("Preparando el tema y los íconos…"));
