@@ -1,6 +1,7 @@
 /* Astrographia — tests of the MPC report formats. GPL v3 or later. */
 #include "../src/report.h"
 #include "../src/obsparse.h"
+#include "../src/repcheck.h"
 #include "../core/timeconv.h"
 
 #include <math.h>
@@ -92,6 +93,57 @@ int main(void) {
         if (!k) CHECK(sk == 1, "renglón de satélite salteado");
         free(ob);
     }
+    printf("Controles antes de reportar\n");
+    {
+        Config cc; config_defaults(&cc);
+        snprintf(cc.mpc_code, sizeof cc.mpc_code, "844");
+        snprintf(cc.contact1, sizeof cc.contact1, "S. Roland"); snprintf(cc.email, sizeof cc.email, "x@y.uy");
+        snprintf(cc.observer, sizeof cc.observer, "R. Salvo"); snprintf(cc.measurer, sizeof cc.measurer, "R. Salvo");
+        cc.tel_aperture = 0.35; cc.tel_fratio = 3;
+        char tel[160]; config_tel_line(&cc, tel, sizeof tel);
+        CHECK(!strcmp(tel, "0.35-m f/3.0 reflector + CCD"), "renglón TEL «%s»", tel);
+        /* six positions, 0.5"/min, errors 0.2" */
+        Meas mm[8]; memset(mm, 0, sizeof mm);
+        for (int i = 0; i < 6; i++) {
+            snprintf(mm[i].desig, sizeof mm[i].desig, "objeto1"); snprintf(mm[i].image, sizeof mm[i].image, "im%d", i + 1);
+            mm[i].jd = 2461375.5 + 0.1 + i * 6.0 / 1440;
+            mm[i].ra = 83.65 - i * 6 * 0.5 / 3600 / cos(-5 * M_PI / 180); mm[i].dec = -5.0 - i * 6 * 0.2 / 3600;
+            mm[i].sig_ra = mm[i].sig_dec = 0.2; mm[i].mag = 15.1 + 0.05 * (i % 2); snprintf(mm[i].band, sizeof mm[i].band, "G");
+        }
+        RcResult r;
+        report_check(&cc, mm, 6, NULL, &r);
+        CHECK(r.nerror == 0 && r.nwarn == 0, "serie limpia: %d errores, %d avisos%s%s", r.nerror, r.nwarn, r.nissues ? ": " : "", r.nissues ? r.issues[0].text : "");
+        report_check_free(&r);
+        /* a click on a neighbouring star in image 4 (4") and the same image twice */
+        mm[3].dec += 4.0 / 3600;
+        mm[6] = mm[5];
+        report_check(&cc, mm, 7, NULL, &r);
+        int jump = 0, dup = 0;
+        for (int i = 0; i < r.nissues; i++) {
+            if (r.issues[i].level == RC_ERROR && r.issues[i].obs == 3) jump = 1;
+            if (r.issues[i].level == RC_ERROR && strstr(r.issues[i].text, "misma hora")) dup = 1;
+        }
+        CHECK(jump && dup && r.obs[3].level == RC_ERROR && r.obs[2].level < RC_ERROR, "salto en la imagen 4 y posición repetida detectados");
+        report_check_free(&r);
+        /* left out, the rest is clean again */
+        int use[7] = { 1, 1, 1, 0, 1, 1, 0 };
+        report_check(&cc, mm, 7, use, &r);
+        CHECK(r.nerror == 0, "sin la mala y la repetida: %d errores", r.nerror);
+        report_check_free(&r);
+        /* a single position, a star that does not move, and a header without contact */
+        Config bad = cc; bad.contact1[0] = 0; bad.email[0] = 0; snprintf(bad.mpc_code, sizeof bad.mpc_code, "84");
+        Meas st[3]; memcpy(st, mm, sizeof st);
+        for (int i = 0; i < 3; i++) { st[i].ra = 83.65; st[i].dec = -5.0; }
+        report_check(&bad, st, 3, NULL, &r);
+        int still = 0, head = 0;
+        for (int i = 0; i < r.nissues; i++) { if (strstr(r.issues[i].text, "estrella fija")) still = 1; if (r.issues[i].obs < 0 && r.issues[i].level == RC_ERROR) head++; }
+        CHECK(still && head == 3, "estrella quieta y cabecera incompleta (%d errores de cabecera)", head);
+        report_check_free(&r);
+        report_check(&cc, mm, 1, NULL, &r);
+        CHECK(r.nerror == 1, "una sola posición: error");
+        report_check_free(&r);
+    }
+
     printf("\n%s (%d fallas)\n", fails ? "HAY FALLAS" : "Todo bien", fails);
     return fails ? 1 : 0;
 }

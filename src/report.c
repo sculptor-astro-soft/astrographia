@@ -65,6 +65,19 @@ static void mpc_date(double jd, char *out, size_t len) {
     snprintf(out, len, "%04d %02d %08.5f", y, mo, d + frac);
 }
 
+/* COM lines of at most 76 characters, cut at spaces */
+static void com_lines(FILE *o, const char *text) {
+    const char *p = text;
+    while (*p) {
+        while (*p == ' ') p++;
+        if (!*p) break;
+        size_t n = strlen(p);
+        if (n > 76) { n = 76; while (n > 20 && p[n] != ' ') n--; if (p[n] != ' ') n = 76; }
+        fprintf(o, "COM %.*s\n", (int)n, p);
+        p += n;
+    }
+}
+
 void report_mpc80(FILE *o, const Config *c, const Meas *m, int n, const char *net) {
     fprintf(o, "COD %s\n", c->mpc_code);
     if (c->contact1[0] || c->contact2[0])
@@ -72,8 +85,20 @@ void report_mpc80(FILE *o, const Config *c, const Meas *m, int n, const char *ne
                 c->email[0] ? " [" : "", c->email, c->email[0] ? "]" : "");
     if (c->observer[0]) fprintf(o, "OBS %s\n", c->observer);
     if (c->measurer[0]) fprintf(o, "MEA %s\n", c->measurer);
-    if (c->telescope[0]) fprintf(o, "TEL %s\n", c->telescope);
+    char tel[160]; config_tel_line(c, tel, sizeof tel);
+    if (tel[0]) fprintf(o, "TEL %s\n", tel);
     fprintf(o, "NET %s\n", net);
+    if (c->comment[0]) com_lines(o, c->comment);
+    /* ACK: the subject of the acknowledgement; by default the objects and the night */
+    if (c->ack[0]) fprintf(o, "ACK %s\n", c->ack);
+    else if (n > 0) {
+        char d[24], t[32];
+        mpc_date(m[0].jd, d, sizeof d);
+        trim(m[0].desig, t, sizeof t);
+        int others = 0;
+        for (int i = 1; i < n; i++) if (strcmp(m[i].desig, m[0].desig)) others = 1;
+        fprintf(o, "ACK %s %.10s%s\n", t, d, others ? " +" : "");
+    }
     if (c->email[0]) fprintf(o, "AC2 %s\n", c->email);
     fprintf(o, "NUM %d\n", n);
     for (int i = 0; i < n; i++) {
@@ -84,7 +109,7 @@ void report_mpc80(FILE *o, const Config *c, const Meas *m, int n, const char *ne
         fmt_dec(m[i].dec, dec, sizeof dec, 1);
         if (isfinite(m[i].mag) && m[i].mag > -5 && m[i].mag < 30)
             snprintf(mag, sizeof mag, c->mag_decimals == 2 ? "%5.2f" : "%4.1f ", m[i].mag);
-        char band = m[i].band[0] ? m[i].band[0] : ' ';
+        char band = m[i].band[0] && m[i].band[0] != '?' ? m[i].band[0] : ' ';
         if (!isfinite(m[i].mag)) band = ' ';
         /* cols: 1-12 designation, 13 discovery, 14 note 1, 15 note 2 (C = CCD), 16-32 date, 33-44 RA,
          * 45-56 Dec, 57-65 blank, 66-70 magnitude, 71 band, 72-77 blank, 78-80 observatory code */
@@ -101,15 +126,20 @@ static const char *design_of(const char *tel) {
 }
 
 void report_ades(FILE *o, const Config *c, const Meas *m, int n, const char *astcat) {
-    double ap = atof(c->telescope);
+    double ap = c->tel_aperture > 0 ? c->tel_aperture : atof(c->telescope);
+    const char *design = c->tel_design[0] ? c->tel_design : design_of(c->telescope);
+    int cmos = !strcmp(c->detector, "CMOS");
     fprintf(o, "# version=2017\n# observatory\n! mpcCode %s\n", c->mpc_code);
+    if (c->obs_name[0]) fprintf(o, "! name %s\n", c->obs_name);
     if (c->contact1[0] || c->email[0]) {
         fprintf(o, "# submitter\n! name %s\n", c->contact1[0] ? c->contact1 : c->observer);
         if (c->contact2[0]) fprintf(o, "! institution %s\n", c->contact2);
     }
     if (c->observer[0]) fprintf(o, "# observers\n! name %s\n", c->observer);
     if (c->measurer[0]) fprintf(o, "# measurers\n! name %s\n", c->measurer);
-    fprintf(o, "# telescope\n! design %s\n! aperture %.2f\n! detector CCD\n", design_of(c->telescope), ap > 0 ? ap : 0.0);
+    fprintf(o, "# telescope\n! design %s\n! aperture %.2f\n! detector %s\n", design, ap > 0 ? ap : 0.0, cmos ? "CMO" : "CCD");
+    if (c->tel_fratio > 0) fprintf(o, "! fRatio %.1f\n", c->tel_fratio);
+    if (c->comment[0]) fprintf(o, "# comment\n! line %s\n", c->comment);
     fprintf(o, "permID |provID     |trkSub  |mode|stn |obsTime                 |ra          |dec         |rmsRA|rmsDec|astCat|mag  |rmsMag|band|photCat\n");
     for (int i = 0; i < n; i++) {
         char d[32], perm[16] = "", prov[16] = "", trk[16] = "";
@@ -136,7 +166,7 @@ void report_ades(FILE *o, const Config *c, const Meas *m, int n, const char *ast
             snprintf(band, sizeof band, "%s", m[i].band);
             snprintf(pc, sizeof pc, "%s", astcat);
         }
-        fprintf(o, "%-7s|%-11s|%-8s|CCD |%-4s|%-24s|%12.7f|%+12.7f|%5.3f|%6.3f|%-6s|%-5s|%-6s|%-4s|%s\n",
-                perm, prov, trk, c->mpc_code, t, m[i].ra, m[i].dec, m[i].sig_ra, m[i].sig_dec, astcat, mag, rm, band, pc);
+        fprintf(o, "%-7s|%-11s|%-8s|%s |%-4s|%-24s|%12.7f|%+12.7f|%5.3f|%6.3f|%-6s|%-5s|%-6s|%-4s|%s\n",
+                perm, prov, trk, cmos ? "CMO" : "CCD", c->mpc_code, t, m[i].ra, m[i].dec, m[i].sig_ra, m[i].sig_dec, astcat, mag, rm, band, pc);
     }
 }

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 
 void config_defaults(Config *c) {
     memset(c, 0, sizeof *c);
@@ -27,6 +28,8 @@ void config_defaults(Config *c) {
     c->band[0] = 0;              /* empty: from the FILTER of each image */
     snprintf(c->clear_band, sizeof c->clear_band, "G");
     c->mag_decimals = 1;
+    snprintf(c->tel_design, sizeof c->tel_design, "Reflector");
+    snprintf(c->detector, sizeof c->detector, "CCD");
 }
 
 #define GS(grp, key, dst) do { char *s_ = g_key_file_get_string(k, grp, key, NULL); if (s_) { snprintf(dst, sizeof dst, "%s", s_); g_free(s_); } } while (0)
@@ -41,6 +44,11 @@ int config_load(Config *c, const char *path) {
     GS("site", "observer", c->observer); GS("site", "measurer", c->measurer);
     GS("site", "contact1", c->contact1); GS("site", "contact2", c->contact2);
     GS("site", "email", c->email); GS("site", "telescope", c->telescope);
+    GS("site", "name", c->obs_name);
+    GD("report", "tel_aperture", c->tel_aperture); GD("report", "tel_fratio", c->tel_fratio);
+    GS("report", "tel_design", c->tel_design); GS("report", "detector", c->detector);
+    GS("report", "ack", c->ack); GS("report", "comment", c->comment);
+    if (!(c->tel_aperture > 0) && c->telescope[0]) config_parse_tel(c);
     GD("instrument", "focal_mm", c->focal_mm); GD("instrument", "pixel_w_um", c->pix_w_um); GD("instrument", "pixel_h_um", c->pix_h_um);
     GD("instrument", "saturation", c->saturation); GI("instrument", "flip_h", c->flip_h); GI("instrument", "flip_v", c->flip_v);
     GD("instrument", "pa", c->pa); GD("instrument", "var_pa", c->var_pa); GD("instrument", "var_focal", c->var_focal);
@@ -79,6 +87,10 @@ int config_save(const Config *c, const char *path) {
     g_key_file_set_string(k, "site", "observer", c->observer); g_key_file_set_string(k, "site", "measurer", c->measurer);
     g_key_file_set_string(k, "site", "contact1", c->contact1); g_key_file_set_string(k, "site", "contact2", c->contact2);
     g_key_file_set_string(k, "site", "email", c->email); g_key_file_set_string(k, "site", "telescope", c->telescope);
+    g_key_file_set_string(k, "site", "name", c->obs_name);
+    g_key_file_set_double(k, "report", "tel_aperture", c->tel_aperture); g_key_file_set_double(k, "report", "tel_fratio", c->tel_fratio);
+    g_key_file_set_string(k, "report", "tel_design", c->tel_design); g_key_file_set_string(k, "report", "detector", c->detector);
+    g_key_file_set_string(k, "report", "ack", c->ack); g_key_file_set_string(k, "report", "comment", c->comment);
     g_key_file_set_double(k, "instrument", "focal_mm", c->focal_mm);
     g_key_file_set_double(k, "instrument", "pixel_w_um", c->pix_w_um); g_key_file_set_double(k, "instrument", "pixel_h_um", c->pix_h_um);
     g_key_file_set_double(k, "instrument", "saturation", c->saturation);
@@ -183,6 +195,7 @@ int config_import_astrometrica(Config *c, const char *path, char *notes, size_t 
     TAKE(raw(k, "ObservingSite", "Observer", c->observer, sizeof c->observer));
     TAKE(raw(k, "ObservingSite", "Measurer", c->measurer, sizeof c->measurer));
     TAKE(raw(k, "ObservingSite", "Telescope", c->telescope, sizeof c->telescope));
+    config_parse_tel(c);
     if (raw(k, "Internet", "VizierServer", s, sizeof s) && *s) {
         /* the old CfA mirror no longer answers: keep the CDS server */
         if (!strstr(s, "cfa.harvard.edu")) { snprintf(c->vizier, sizeof c->vizier, "%s", s); n++; }
@@ -220,4 +233,29 @@ void config_solve_params(const Config *c, SolveParams *sp) {
 char config_photo_band(const Config *c, const char *filter) {
     if (c->band[0]) return c->band[0];
     return filter_band(filter, c->clear_band[0] ? c->clear_band[0] : 'G', NULL);
+}
+
+void config_parse_tel(Config *c) {
+    char t[128];
+    snprintf(t, sizeof t, "%s", c->telescope);
+    for (char *p = t; *p; p++) *p = (char)tolower((unsigned char)*p);
+    double ap = atof(t);
+    if (ap > 0 && ap < 20) c->tel_aperture = ap;
+    const char *f = strstr(t, "f/");
+    if (f && atof(f + 2) > 0) c->tel_fratio = atof(f + 2);
+    if (strstr(t, "refract")) snprintf(c->tel_design, sizeof c->tel_design, "Refractor");
+    else if (strstr(t, "schmidt") && !strstr(t, "cassegrain")) snprintf(c->tel_design, sizeof c->tel_design, "Schmidt");
+    else if (strstr(t, "reflect") || strstr(t, "cassegrain") || strstr(t, "newton")) snprintf(c->tel_design, sizeof c->tel_design, "Reflector");
+    if (strstr(t, "cmos")) snprintf(c->detector, sizeof c->detector, "CMOS");
+    else if (strstr(t, "ccd")) snprintf(c->detector, sizeof c->detector, "CCD");
+}
+
+void config_tel_line(const Config *c, char *out, size_t len) {
+    if (c->telescope[0]) { snprintf(out, len, "%s", c->telescope); return; }
+    if (!(c->tel_aperture > 0)) { out[0] = 0; return; }
+    char fr[24] = "", d[16];
+    if (c->tel_fratio > 0) snprintf(fr, sizeof fr, " f/%.1f", c->tel_fratio);
+    snprintf(d, sizeof d, "%s", c->tel_design[0] ? c->tel_design : "Reflector");
+    for (char *p = d; *p; p++) *p = (char)tolower((unsigned char)*p);
+    snprintf(out, len, "%.2f-m%s %s + %s", c->tel_aperture, fr, d, c->detector[0] ? c->detector : "CCD");
 }

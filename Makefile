@@ -30,7 +30,7 @@ APP  = astrographia
 
 all: $(APP) $(MO)
 
-APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/i18n.o src/app_icon.o src/about.o src/sculptor_icons.o src/main.o
+APPOBJ = src/frame.o src/config.o src/reduce.o src/report.o src/repcheck.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/i18n.o src/app_icon.o src/about.o src/sculptor_icons.o src/main.o
 
 $(APP): $(CORE) $(APPOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
@@ -55,7 +55,7 @@ src/report.o: src/report.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
 
 # these use GLib (key files, user folders) but not GTK
-src/cli.o src/config.o src/reduce.o src/obsparse.o src/orbreport.o: src/%.o: src/%.c src/*.h core/*.h
+src/cli.o src/config.o src/reduce.o src/obsparse.o src/orbreport.o src/repcheck.o: src/%.o: src/%.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
 src/splash.o src/i18n.o src/app_icon.o src/about.o src/sculptor_icons.o: src/%.o: src/%.c src/*.h
@@ -70,7 +70,7 @@ locale/%/LC_MESSAGES/astrographia.mo: po/%.po
 
 # po/astrographia.pot from the sources, and the translations brought up to date with it
 pot:
-	xgettext --from-code=UTF-8 -k_ -kN_ -kC_:1c,2 --add-comments=TRANSLATORS: --package-name=Astrographia \
+	xgettext --from-code=UTF-8 -k_ -kN_ -kg_dngettext:2,3 -kC_:1c,2 --add-comments=TRANSLATORS: --package-name=Astrographia \
 	  --msgid-bugs-address=https://github.com/sculptor-astro-soft/astrographia/issues -o po/astrographia.pot core/*.c src/*.c
 update-po: pot
 	for l in $(LINGUAS); do msgmerge -q --backup=none -U po/$$l.po po/astrographia.pot; msgattrib --no-obsolete -o po/$$l.po po/$$l.po; done
@@ -79,7 +79,7 @@ update-po: pot
 tests/core_test: tests/core_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
-tests/report_test: tests/report_test.c src/report.o src/obsparse.o src/config.o $(CORE)
+tests/report_test: tests/report_test.c src/report.o src/repcheck.o src/obsparse.o src/config.o $(CORE)
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
 
 tests/orbit_test: tests/orbit_test.c $(CORE)

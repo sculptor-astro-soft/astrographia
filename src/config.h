@@ -11,6 +11,13 @@ typedef struct {
     char   mpc_code[8];
     double lon, lat, alt;          /* deg (east positive), deg, m */
     char   observer[128], measurer[128], contact1[128], contact2[128], email[128], telescope[128];
+    char   obs_name[128];          /* name of the observatory (ADES) */
+    /* report to the MPC */
+    double tel_aperture, tel_fratio;   /* m; focal ratio (0 = unknown) */
+    char   tel_design[16];         /* "Reflector", "Refractor", "Schmidt" */
+    char   detector[8];            /* "CCD" or "CMOS" */
+    char   ack[128];               /* ACK line: subject of the MPC acknowledgement (empty = automatic) */
+    char   comment[256];           /* COM lines */
     /* instrument */
     double focal_mm, pix_w_um, pix_h_um, saturation;
     int    flip_h, flip_v;
@@ -48,6 +55,11 @@ int  config_import_astrometrica(Config *c, const char *path, char *notes, size_t
 double config_scale(const Config *c, const Header *h);
 
 void config_solve_params(const Config *c, SolveParams *sp);
+
+/* Aperture, focal ratio, design and detector read from a TEL text such as "0.35-m f/3.0 Reflector + CCD". */
+void config_parse_tel(Config *c);
+/* The TEL line: the text of the settings, or one built from aperture, focal ratio, design and detector. */
+void config_tel_line(const Config *c, char *out, size_t len);
 
 /* The band of the photometry of an image with this FILTER (the forced band, or the one of its filter). */
 char config_photo_band(const Config *c, const char *filter);

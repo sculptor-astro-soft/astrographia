@@ -9,7 +9,7 @@ astrometría fotográfica que empezó en 1887.
 Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
 Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
 
-## Qué hace (versión 0.7)
+## Qué hace (versión 0.8)
 
 Se puede hacer la astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3, alinear y animar la
 serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC. Desde la 0.4 también calcula la órbita: una
@@ -117,8 +117,28 @@ varias noches, a partir de las mediciones o de reportes al MPC sin abrir ninguna
   Con «Pasar a la siguiente» muestra solo el cuadro siguiente; un clic de nuevo en la misma imagen reemplaza la
   medición. Mayúsculas + clic mide sin entrar al modo. El clic no tiene que ser exacto: busca el objeto más cercano.
 - La traza del objeto queda marcada sobre la serie alineada.
-- **Reporte al MPC** (Ctrl+M) en 80 columnas (MPC1992) o ADES PSV, con COD, CON, OBS, MEA, TEL y NET tomados de
-  Preferencias. Las designaciones se empaquetan solas (596 → 00596, 2010 AB12 → K10A12B).
+- **Reporte al MPC** (Ctrl+M) en 80 columnas (MPC1992) o ADES PSV, con la cabecera tomada de Preferencias → Reporte.
+  Las designaciones se empaquetan solas (596 → 00596, 2010 AB12 → K10A12B).
+
+### Controles antes de mandar el reporte
+La ventana del reporte tiene dos pestañas: **Verificación** y **Reporte** (el texto, editable). Cada noche de cada
+objeto se revisa antes de mandarlo, para que el MPC no lo rebote:
+
+- **Movimiento uniforme**: las posiciones se ajustan con una recta en el plano tangente (con una parábola si la serie
+  dura más de tres horas y hay cinco o más), pesada con el error de cada posición. Para cada una se mira cuánto se
+  aparta del ajuste hecho *sin ella*: un **salto** (otro objeto, una estrella pegada, un clic corrido) es un error y
+  esa posición empieza destildada; un desvío mayor que su error es un aviso.
+- **Velocidad**: la de cada tramo contra la del ajuste; un objeto que casi no se movió (¿una estrella fija?) o que va
+  a más de 2′/min también se avisa.
+- **Horas repetidas** (la misma imagen medida dos veces), **una sola posición** en la noche (error), solo dos (aviso:
+  con tres se comprueba el movimiento), fechas posteriores a hoy.
+- **Magnitud** que se aparta más de 1 mag de la mediana, bandas mezcladas o que el MPC no acepta, errores de posición
+  de más de 2″.
+- **Cabecera**: código de observatorio válido (y no 500), contacto, correo, observadores, medidores y telescopio.
+
+La lista muestra para cada posición su O−C respecto del movimiento uniforme y la velocidad del tramo; con la casilla
+**Incluir** se saca o se vuelve a poner una posición y los controles y el texto se rehacen al instante. Si quedan
+errores, al guardar pide confirmación.
 
 ### Vista
 - Panel izquierdo angosto: imagen, hora UT a mitad de exposición y exposición.
@@ -127,7 +147,9 @@ varias noches, a partir de las mediciones o de reportes al MPC sin abrir ninguna
   cada imagen para animar la serie pareja.
 
 ### Configuración
-Preferencias tiene una pestaña por tema: **Sitio** (código MPC, coordenadas, observador, medidor, contacto, telescopio),
+Preferencias tiene una pestaña por tema: **Sitio** (código MPC del observatorio, nombre, coordenadas), **Reporte**
+(observadores, medidores, contacto, institución, correo, apertura, relación focal, tipo de telescopio, CCD o CMOS, y
+opcionalmente la línea TEL, el ACK y un comentario: si TEL queda vacía se arma sola, p. ej. `0.35-m f/3.0 reflector + CCD`),
 **Instrumento** (focal, píxel, saturación, tolerancias), **Catálogo**, **Detección** (umbral, píxeles mínimos, FWHM
 mínima, apertura), **Reducción** (orden del ajuste, residuo máximo, radio de emparejado) y **Tiempo e informe**.
 El botón **Importar de Astrometrica…** lee un archivo `.cfg` de Astrometrica (también `astrographia --import-cfg`).
@@ -224,9 +246,10 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 | 0.4 | Registro de la reducción (astrographia.log), WCS TAN-SIP en la cabecera y alineado por WCS; órbitas: Väisälä para una noche, Gauss y mínimos cuadrados con perturbaciones planetarias para varias, desde mediciones o reportes MPC/ADES; efemérides y posición prevista en la imagen |
 | 0.5 | Fotometría en la banda del filtro (G, V, R, I, g, r, i desde Gaia G y BP−RP), estrellas de color solar para el punto cero, aviso de filtros mezclados |
 | 0.6 | Velocidad del blink, aviso de imágenes sin calibrar, panel derecho más angosto |
-| **0.7** | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
-| 0.8 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
-| 0.9 | Objetos móviles: *track & stack* y búsqueda automática de objetos nuevos |
+| 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
+| **0.8** | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
+| 0.9 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
+| 0.10 | Objetos móviles: *track & stack* y búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
 
 ## Núcleo común
