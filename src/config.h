@@ -58,6 +58,9 @@ void config_solve_params(const Config *c, SolveParams *sp);
 
 /* Aperture, focal ratio, design and detector read from a TEL text such as "0.35-m f/3.0 Reflector + CCD". */
 void config_parse_tel(Config *c);
+/* What the header sanitization may take from the Preferences. */
+#include "../core/hdrfix.h"
+void config_hfconfig(const Config *c, HfConfig *h);
 /* The TEL line: the text of the settings, or one built from aperture, focal ratio, design and detector. */
 void config_tel_line(const Config *c, char *out, size_t len);
 

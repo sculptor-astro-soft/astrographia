@@ -201,3 +201,31 @@ int frame_pix2sky(const Frame *f, double x, double y, double *ra, double *dec) {
     if (f->wcs.valid) { wcs_pix2sky(&f->wcs, x, y, ra, dec); return 1; }
     return 0;
 }
+
+int frame_fix_header(Frame *f, const HfList *l, const char *software, int start_is_mid, double offset_s, char *err, size_t errlen) {
+    const char *keys[128];
+    if (hf_keys(l->it, l->n, keys, 128) == 0) return 0;
+    Header add; hdr_init(&add);
+    for (int i = 0; i < l->n; i++) {
+        const HfItem *it = &l->it[i];
+        if (it->kind == HF_NOTE || !it->on || !it->key[0]) continue;
+        char card[81];
+        hf_card(it, software, card);
+        hdr_append_raw(&add, card);
+    }
+    for (int i = 0; i < l->n; i++) {
+        const HfItem *it = &l->it[i];
+        if (it->kind == HF_NOTE || !it->on || !it->key[0]) continue;
+        char h[200];
+        hf_history(it, software, h, sizeof h);
+        hf_add_history(&add, h);
+    }
+    int rc = fits_update_header(f->path, f->im.hdu, keys, &add, err, errlen);
+    hdr_free(&add);
+    if (rc) return rc;
+    hf_apply(&f->im.hdr, l->it, l->n, software);
+    frame_retime(f, start_is_mid, offset_s);
+    if (!hdr_get_str(&f->im.hdr, "FILTER", f->filter, sizeof f->filter)) f->filter[0] = 0;
+    if (!hdr_get_str(&f->im.hdr, "OBJECT", f->object, sizeof f->object)) f->object[0] = 0;
+    return 0;
+}

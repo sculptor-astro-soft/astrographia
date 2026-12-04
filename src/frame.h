@@ -58,6 +58,10 @@ int    frame_reload(Frame *f, char *err, size_t errlen);   /* reads the pixels a
 void   frame_evict(Frame *f);
 int    frame_detect(Frame *f, const DetectParams *base);
 void   frame_retime(Frame *f, int start_is_mid, double offset_s);   /* offset: clock correction */
+/* Writes the chosen entries of the header sanitization into the file (header only) and into the header in memory,
+ * then reads the times, filter and object again. 0 on success. */
+#include "../core/hdrfix.h"
+int    frame_fix_header(Frame *f, const HfList *l, const char *software, int start_is_mid, double offset_s, char *err, size_t errlen);
 int    frame_write_csv(const Frame *f, const char *path);  /* "-" = stdout */
 
 /* Approximate centre of the image: WCS, OBJCTRA/OBJCTDEC, RA/DEC or CRVAL. 1 if found. */

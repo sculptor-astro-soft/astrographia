@@ -27,6 +27,9 @@ typedef struct {
     int hdu;              /* which HDU of the file it came from (0 = primary) */
 } Image;
 
+/* The 80 columns of card i (the same macro exists over the Header of Photometria, for the shared code). */
+#define HDR_CARD(h, i) ((h)->card[i])
+
 /* Header */
 void   hdr_init(Header *h);
 void   hdr_free(Header *h);

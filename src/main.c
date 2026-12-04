@@ -21,6 +21,7 @@
 #include "platelog.h"
 #include "orbreport.h"
 #include "repcheck.h"
+#include "hdrfixui.h"
 #include "../core/photband.h"
 #include "../core/track.h"
 #include "../core/profile.h"
@@ -745,7 +746,7 @@ static void select_series_row(int i) {
 static void update_sensitivity(void) {
     Frame *f = cur_frame();
     const char *needs_frame[] = { "Close", "CloseAll", "Detect", "DetectAll", "ExportCsv", "ExportPng", "Prev", "Next",
-                                  "Blink", "ZoomIn", "ZoomOut", "Fit", "Zoom1", "Auto", "Reduce", "ReduceAll", "Measure", "Align", NULL };
+                                  "Blink", "ZoomIn", "ZoomOut", "Fit", "Zoom1", "Auto", "Reduce", "ReduceAll", "Measure", "Align", "HdrFix", NULL };
     for (int i = 0; needs_frame[i]; i++)
         gtk_action_set_sensitive(gtk_action_group_get_action(A.actions, needs_frame[i]), f != NULL);
     gtk_action_set_sensitive(gtk_action_group_get_action(A.actions, "ExportCsv"), f && f->detected);
@@ -847,6 +848,7 @@ static void check_calibration(void) {
     gtk_widget_show(A.cal_bar);
 }
 
+static int hdrfix_count(void);
 static void open_files(char **paths, int n) {
     GString *errs = g_string_new(NULL);
     Frame *keep = cur_frame();
@@ -936,13 +938,31 @@ static void open_files(char **paths, int n) {
         for (int k = 0; k < A.nfr; k++) if (A.fr[k] == keep) idx = k;
         A.cur = -1;
         show_frame(keep ? idx : 0);
-        say(ngettext("%d imagen en la serie%s", "%d imágenes en la serie%s", A.nfr), A.nfr, bandmsg);
+        char fixmsg[160] = "";
+        int nfix = hdrfix_count();
+        if (nfix) g_snprintf(fixmsg, sizeof fixmsg, ngettext(" · a las cabeceras les falta %d dato que se puede deducir (Imagen → Sanear las cabeceras)",
+                                                             " · a las cabeceras les faltan %d datos que se pueden deducir (Imagen → Sanear las cabeceras)", nfix), nfix);
+        say(ngettext("%d imagen en la serie%s%s", "%d imágenes en la serie%s%s", A.nfr), A.nfr, bandmsg, fixmsg);
         check_calibration();
         auto_align();
     } else say(" ");
     if (errs->len) error_box(added ? _("Algunas imágenes tienen problemas") : _("No se pudo abrir"), errs->str);
     g_string_free(errs, TRUE);
     update_sensitivity();
+}
+
+/* After opening: how many things the header sanitization would add or fix (for the status line). */
+static int hdrfix_count(void) {
+    HfConfig hc;
+    config_hfconfig(&A.cfg, &hc);
+    int n = 0;
+    for (int i = 0; i < A.nfr; i++) {
+        HfList l = {0};
+        hf_analyze(&A.fr[i]->im.hdr, A.fr[i]->w, A.fr[i]->h, &hc, &l);
+        for (int j = 0; j < l.n; j++) if (l.it[j].kind != HF_NOTE) n++;
+        hf_list_free(&l);
+    }
+    return n;
 }
 
 static void act_open(GtkAction *a, gpointer d) {
@@ -2859,6 +2879,45 @@ static void orb_download(GtkButton *b, gpointer p) {
     sites_free(&l);
 }
 
+/* ------------------------------------------------------------------ header sanitization */
+
+static void act_hdrfix(GtkAction *a, gpointer p) {
+    (void)a; (void)p;
+    if (!A.nfr) return;
+    HfConfig hc;
+    config_hfconfig(&A.cfg, &hc);
+    HfList *L = g_new0(HfList, A.nfr);
+    char **names = g_new0(char *, A.nfr);
+    for (int i = 0; i < A.nfr; i++) {
+        hf_analyze(&A.fr[i]->im.hdr, A.fr[i]->w, A.fr[i]->h, &hc, &L[i]);
+        names[i] = A.fr[i]->name;
+    }
+    static int backup = 0;
+    if (hdrfix_dialog(GTK_WINDOW(A.win), A.nfr, names, L, &backup)) {
+        GString *errs = g_string_new(NULL);
+        for (int i = 0; i < A.nfr; i++) {
+            Frame *f = A.fr[i];
+            char err[400];
+            int any = 0;
+            for (int j = 0; j < L[i].n; j++) if (L[i].it[j].kind != HF_NOTE && L[i].it[j].on) any = 1;
+            if (!any) continue;
+            if (backup && hdrfix_backup(f->path, err, sizeof err)) { g_string_append_printf(errs, "%s: %s\n", f->name, err); continue; }
+            if (frame_fix_header(f, &L[i], hc.software, A.cfg.date_is_mid, A.cfg.time_offset, err, sizeof err))
+                g_string_append_printf(errs, "%s: %s\n", f->name, err);
+            update_series_row(i);
+        }
+        char t[200];
+        hdrfix_summary(A.nfr, L, t, sizeof t);
+        if (errs->len) error_box(_("No se pudieron escribir algunas cabeceras"), errs->str);
+        else say("%s", t);
+        g_string_free(errs, TRUE);
+        fill_header();
+        redraw();
+    }
+    for (int i = 0; i < A.nfr; i++) hf_list_free(&L[i]);
+    g_free(L); g_free(names);
+}
+
 static void act_orbit(GtkAction *a, gpointer p) {
     (void)a; (void)p;
     OrbDlg d; memset(&d, 0, sizeof d);
@@ -3687,6 +3746,7 @@ static const GtkActionEntry ACTIONS[] = {
     { "ReduceAll", NULL, N_("Reducir toda la s_erie"), "<control>R", N_("Reducir la placa de todas las imágenes (Ctrl+R)"), G_CALLBACK(act_reduce_all) },
     { "Center", NULL, N_("Centro _aproximado…"), NULL, N_("Centro del campo cuando la cabecera no lo trae"), G_CALLBACK(act_center) },
     { "Track", "ag-track", N_("_Seguir el objeto en la serie"), NULL, N_("Buscar y medir el objeto en las demás imágenes a partir de una o dos marcas (F)"), G_CALLBACK(act_track) },
+    { "HdrFix", NULL, N_("Sanear las _cabeceras…"), NULL, N_("Completar y corregir las palabras clave FITS de toda la serie (fecha, hora, masa de aire, sitio, cámara…)"), G_CALLBACK(act_hdrfix) },
     { "Report", "ag-report", N_("Re_porte al MPC…"), "<control>M", N_("Reporte de las mediciones (80 columnas o ADES)"), G_CALLBACK(act_report) },
     { "Orbit", "ag-orbit", N_("Ó_rbita…"), "<control>B", N_("Órbita del objeto: Väisälä con una noche, mínimos cuadrados con varias (también desde reportes)"), G_CALLBACK(act_orbit) },
     { "Prev", GTK_STOCK_GO_BACK, N_("Imagen _anterior"), NULL, N_("Imagen anterior (Retroceso)"), G_CALLBACK(act_prev) },
@@ -3736,7 +3796,7 @@ static const char *UI =
     "  <menu action='FileMenu'><menuitem action='Open'/><menuitem action='Close'/><menuitem action='CloseAll'/><separator/>"
     "   <menuitem action='ExportCsv'/><menuitem action='ExportPng'/><separator/><menuitem action='Quit'/></menu>"
     "  <menu action='ImageMenu'><menuitem action='Detect'/><menuitem action='DetectAll'/><menuitem action='Stars'/><separator/>"
-    "   <menuitem action='Reduce'/><menuitem action='ReduceAll'/><menuitem action='Catalog'/><menuitem action='Center'/><separator/>"
+    "   <menuitem action='Reduce'/><menuitem action='ReduceAll'/><menuitem action='Catalog'/><menuitem action='Center'/><menuitem action='HdrFix'/><separator/>"
     "   <menuitem action='Prev'/><menuitem action='Next'/><menuitem action='Align'/><menuitem action='Blink'/>"
     "   <menu action='SpeedMenu'><menuitem action='Speed1'/><menuitem action='Speed2'/><menuitem action='Speed5'/><menuitem action='Speed10'/></menu><separator/>"
     "   <menuitem action='Measure'/><menuitem action='Track'/><menuitem action='Trail'/><menuitem action='Report'/><menuitem action='Orbit'/></menu>"
