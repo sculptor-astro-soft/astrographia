@@ -2822,3 +2822,42 @@ msgstr "Starting…"
 #: src/splash.c:195
 msgid "Listo."
 msgstr "Ready."
+
+#: src/about.c
+#, c-format
+msgid "Acerca de %s"
+msgstr "About %s"
+
+#: src/about.c
+#, c-format
+msgid "versión %s"
+msgstr "version %s"
+
+#: src/about.c
+msgid "Desarrollo"
+msgstr "Development"
+
+#: src/about.c
+msgid "Código fuente"
+msgstr "Source code"
+
+#: src/about.c
+msgid "Apoyá el desarrollo"
+msgstr "Support its development"
+
+#: src/about.c
+msgid "Es software libre (GPL v3 o posterior): gratis, y lo seguirá siendo. Si te resulta útil, podés apoyar su desarrollo con una contribución voluntaria."
+msgstr "It is free software (GPL v3 or later): free of charge, and it will stay that way. If you find it useful, you can support its development with a voluntary contribution."
+
+#: src/about.c
+msgid "Contribuir con PayPal"
+msgstr "Contribute with PayPal"
+
+#: src/about.c
+#, c-format
+msgid "Los programas de %s"
+msgstr "The programs of %s"
+
+#: src/about.c
+msgid "Astrometría de imágenes CCD, solución de placa, reportes al Minor Planet Center y órbitas preliminares de asteroides y cometas."
+msgstr "Astrometry of CCD images, plate solving, reports to the Minor Planet Center and preliminary orbits of asteroids and comets."

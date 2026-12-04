@@ -2847,3 +2847,42 @@ msgstr ""
 #: src/splash.c:195
 msgid "Listo."
 msgstr ""
+
+#: src/about.c
+#, c-format
+msgid "Acerca de %s"
+msgstr ""
+
+#: src/about.c
+#, c-format
+msgid "versión %s"
+msgstr ""
+
+#: src/about.c
+msgid "Desarrollo"
+msgstr ""
+
+#: src/about.c
+msgid "Código fuente"
+msgstr ""
+
+#: src/about.c
+msgid "Apoyá el desarrollo"
+msgstr ""
+
+#: src/about.c
+msgid "Es software libre (GPL v3 o posterior): gratis, y lo seguirá siendo. Si te resulta útil, podés apoyar su desarrollo con una contribución voluntaria."
+msgstr ""
+
+#: src/about.c
+msgid "Contribuir con PayPal"
+msgstr ""
+
+#: src/about.c
+#, c-format
+msgid "Los programas de %s"
+msgstr ""
+
+#: src/about.c
+msgid "Astrometría de imágenes CCD, solución de placa, reportes al Minor Planet Center y órbitas preliminares de asteroides y cometas."
+msgstr ""
