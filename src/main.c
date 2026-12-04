@@ -12,6 +12,7 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "about.h"
 #include "cli.h"
 #include "config.h"
 #include "frame.h"
@@ -2521,16 +2522,11 @@ static void act_keys(GtkAction *a, gpointer d) {
 
 static void act_about(GtkAction *a, gpointer d) {
     (void)a; (void)d;
-    const char *authors[] = { "Sculptor Astro Soft", NULL };
-    gtk_show_about_dialog(GTK_WINDOW(A.win), "program-name", "Sculptor Astrographia", "version", AG_VERSION,
-        "comments", _("Astrometría de imágenes CCD y órbitas de asteroides y cometas.\n"
-                    "Parte de la familia de escritorio de Sculptor Astro Soft,\njunto con Uranographia y Photometria."),
-        "copyright", "© 2026 Sculptor Astro Soft",
-        "license", _("Astrographia es software libre: se puede redistribuir y modificar bajo los términos de la "
-                   "Licencia Pública General de GNU, versión 3 o (a su elección) cualquier versión posterior.\n\n"
-                   "Se distribuye con la esperanza de que sea útil, pero SIN NINGUNA GARANTÍA."),
-        "wrap-license", TRUE, "authors", authors,
-        "website", "https://github.com/sculptor-astro-soft/astrographia", NULL);
+    const AboutText t = { "astrographia", "Astrographia", AG_VERSION,
+        "Astrometry of small Solar System bodies, plate solving and preliminary orbits",
+        _("Astrometría de imágenes CCD, solución de placa, reportes al Minor Planet Center y órbitas "
+                 "preliminares de asteroides y cometas.") };
+    about_show(GTK_WINDOW(A.win), &t, NULL, NULL, NULL);
 }
 
 static GtkWidget *spin(double lo, double hi, double step, int digits, double val) {
