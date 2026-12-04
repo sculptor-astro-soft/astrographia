@@ -24,7 +24,7 @@ LINGUAS = en fr pt
 MO      = $(LINGUAS:%=locale/%/LC_MESSAGES/astrographia.mo)
 
 # core/: shared with Photometria; C99 + libm only, no GTK
-CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o core/photband.o \
+CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o core/photband.o core/track.o \
        core/orbit.o core/erfa/epv00.o core/erfa/plan94.o
 APP  = astrographia
 

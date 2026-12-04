@@ -14,6 +14,8 @@ typedef struct {
     double x, y;           /* FITS pixels */
     double ra, dec;        /* deg */
     double mag, snr, fwhm;
+    double flux;           /* net flux (data units), to redo the magnitude when the plate changes */
+    double ex, ey;         /* centroid error (px) */
     double sig_ra, sig_dec;/* arcsec: centroid error and plate rms combined */
     char   band[4];
     char   catalog[48];

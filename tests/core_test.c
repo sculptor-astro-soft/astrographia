@@ -10,6 +10,7 @@
 #include "../core/match.h"
 #include "../core/plate.h"
 #include "../core/photband.h"
+#include "../core/track.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -395,6 +396,55 @@ int main(void) {
         CHECK(nc == 2 && cat.has_color && cat.s[0].has_color && fabs(cat.s[0].bprp - 0.9) < 1e-9 && !cat.s[1].has_color,
               "CSV con BPmag y RPmag: %d estrellas, color %.2f", nc, nc ? cat.s[0].bprp : 0);
         cat_free(&cat);
+    }
+
+    printf("Objetos en movimiento\n");
+    {
+        /* following: 6 images, the object moves (+40, -25) px per hour among 30 fixed stars and 3 other movers */
+        srand(11);
+        double tf[6]; TrackXY *cand[6]; int nc[6];
+        double vx0 = 40 * 24, vy0 = -25 * 24, t0 = 2461000.5, x0 = 300, y0 = 400;
+        for (int i = 0; i < 6; i++) {
+            tf[i] = t0 + i * 0.25 / 24; cand[i] = malloc(8 * sizeof(TrackXY)); nc[i] = 0;
+            double dt = tf[i] - t0;
+            cand[i][nc[i]++] = (TrackXY){ x0 + vx0 * dt + 0.2 * ((rand() % 100) / 50.0 - 1), y0 + vy0 * dt + 0.2 * ((rand() % 100) / 50.0 - 1) };
+            for (int k = 0; k < 4; k++) cand[i][nc[i]++] = (TrackXY){ 50 + rand() % 700, 50 + rand() % 700 };   /* noise, cosmic rays */
+        }
+        double vx, vy; int pick[6];
+        int s = track_search(t0, x0, y0, tf, cand, nc, 6, 200 * 24, 3, &vx, &vy, pick);
+        CHECK(s == 5 && fabs(vx - vx0) < 0.02 * fabs(vx0) && fabs(vy - vy0) < 0.03 * fabs(vy0) && pick[3] == 0,
+              "seguimiento desde una marca: %d de 5 imágenes, %.1f %.1f px/h", s, vx / 24, vy / 24);
+        double tt[3] = { t0, t0 + 0.01, t0 + 0.02 }, xx[3] = { 1, 2, 3 }, yy[3] = { 5, 3, 1 }, a, b2, u, v;
+        double r = track_fit(tt, xx, yy, 3, t0, &a, &b2, &u, &v);
+        CHECK(r < 1e-6 && fabs(u - 100) < 1e-4 && fabs(v + 200) < 1e-4, "recta por tres posiciones");
+        for (int i = 0; i < 6; i++) free(cand[i]);
+
+        /* a trail 60 px long at 30 degrees, sigma 1.5, on a noisy sky */
+        Image im; memset(&im, 0, sizeof im);
+        im.w = 160; im.h = 120; im.data = malloc((size_t)im.w * im.h * sizeof(float));
+        double X1 = 50.3, Y1 = 40.7, ang = 30 * M_PI / 180, L = 60, sg = 1.5, A = 200;
+        double X2 = X1 + L * cos(ang), Y2 = Y1 + L * sin(ang);
+        Trail tr0 = { .xc = 0.5 * (X1 + X2), .yc = 0.5 * (Y1 + Y2), .len = L, .ang = ang, .sigma = sg, .amp = A, .bg = 1000 };
+        for (int y = 0; y < im.h; y++)
+            for (int x = 0; x < im.w; x++) {
+                double c = cos(ang), sn = sin(ang), dx = x - tr0.xc, dy = y - tr0.yc, uu = dx * c + dy * sn, vv = -dx * sn + dy * c;
+                double val = 1000 + A * 0.5 * (erf((uu + L / 2) / (M_SQRT2 * sg)) - erf((uu - L / 2) / (M_SQRT2 * sg))) * exp(-vv * vv / (2 * sg * sg));
+                double n1 = (rand() + 1.0) / (RAND_MAX + 2.0), n2 = (rand() + 1.0) / (RAND_MAX + 2.0);
+                im.data[y * im.w + x] = (float)(val + 10 * sqrt(-2 * log(n1)) * cos(2 * M_PI * n2));
+            }
+        Trail tr;
+        /* drawn by hand: ends a few px off */
+        int rc = trail_fit(&im, X1 - 3, Y1 + 2, X2 + 2.5, Y2 - 2, 1.2, &tr);
+        double e1x, e1y, e2x, e2y; trail_ends(&tr, &e1x, &e1y, &e2x, &e2y);
+        double ex, ey; trail_point_error(&tr, 0, &ex, &ey);
+        CHECK(rc == 0 && hypot(e1x - X1, e1y - Y1) < 0.3 && hypot(e2x - X2, e2y - Y2) < 0.3 && fabs(tr.sigma - sg) < 0.1,
+              "traza: extremos a %.2f y %.2f px, largo %.2f, sigma %.2f, error del extremo %.2f px",
+              hypot(e1x - X1, e1y - Y1), hypot(e2x - X2, e2y - Y2), tr.len, tr.sigma, hypot(ex, ey));
+        double px[40], py[40], fr[40];
+        int np = trail_points(&tr, 3 * 2.3548 * tr.sigma, 40, px, py, fr);   /* 3 FWHM */
+        CHECK(np == 7 && fabs(fr[np - 1] - 1) < 1e-12 && hypot(px[3] - tr0.xc, py[3] - tr0.yc) < 0.2,
+              "puntos sobre la traza: %d (cada %.1f px)", np, tr.len / (np - 1));
+        free(im.data);
     }
 
     printf("\n%s (%d fallas)\n", fails ? "HAY FALLAS" : "Todo bien", fails);

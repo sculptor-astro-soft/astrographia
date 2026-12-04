@@ -9,7 +9,7 @@ astrometría fotográfica que empezó en 1887.
 Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
 Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
 
-## Qué hace (versión 0.6)
+## Qué hace (versión 0.7)
 
 Se puede hacer la astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3, alinear y animar la
 serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC. Desde la 0.4 también calcula la órbita: una
@@ -71,6 +71,30 @@ varias noches, a partir de las mediciones o de reportes al MPC sin abrir ninguna
 - En las imágenes reducidas, la órbita **marca dónde debería estar el objeto** y el círculo de búsqueda.
 - Los observatorios ajenos salen de la lista de códigos del MPC (`ObsCodes.html`, que se baja una vez con un botón);
   el propio, de las coordenadas de Preferencias. La Tierra viene de ERFA (`eraEpv00`) y los planetas de `eraPlan94`.
+
+### Seguir el objeto (F) y astrometría sobre la traza (T)
+- **Seguir:** se marca el objeto en una imagen (M y clic, en la que mejor se vea) y **F** lo busca y lo mide en el
+  resto de la serie.
+  - Con dos marcas, o con la traza de una sola imagen, el movimiento sale de ellas.
+  - Con una sola marca de un objeto puntual, lo busca entre las detecciones que no están quietas en las demás
+    imágenes: cada una propone una velocidad, y gana la que explica más imágenes.
+  - Va de las imágenes más cercanas en el tiempo a las más lejanas y corrige el movimiento con cada una que
+    encuentra.
+  - Antes de agregar muestra la lista: cuánto se aparta cada medición de donde debería estar, su SNR y su magnitud.
+  - Si a la serie le faltan placas, ofrece reducirla primero.
+- **Astrometría sobre la traza** (para NEA rápidos que salen como trazos):
+  - Con T se arrastra del comienzo al final de la traza.
+  - Se ajusta un segmento convolucionado con la estrella (largo, ángulo, ancho, extremos), y no hace falta
+    dibujarlo exacto.
+  - Suponiendo movimiento uniforme, los extremos son el comienzo y el final de la exposición (DATE-OBS y
+    EXPTIME), y la traza se divide en puntos equiespaciados separados lo más cerca posible de 2, 3 o 4 FWHM
+    (a elegir).
+  - Cada punto da una posición con su hora y su error, que sale de la covarianza del ajuste: los extremos son
+    menos precisos que el centro.
+  - El sentido se toma del movimiento medido en otras imágenes o de cómo se dibujó, y se puede invertir.
+  - Con F, una traza se sigue en toda la serie y cada imagen se mide de la misma manera.
+- Si se vuelve a reducir una placa, las mediciones hechas en esa imagen se recalculan solas (posición, error y
+  magnitud).
 
 ### Alinear, animar y medir
 - **Blink** con velocidad 1×, 2×, 5× o 10× (selector junto al botón, o Imagen → Velocidad del blink); 1× es el
@@ -199,10 +223,11 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 | 0.3 | Histograma de Photometria, panel de serie angosto, alineado en la imagen del medio, botón de círculos, ventana de confirmación de cada marca con perfil radial y avisos |
 | 0.4 | Registro de la reducción (astrographia.log), WCS TAN-SIP en la cabecera y alineado por WCS; órbitas: Väisälä para una noche, Gauss y mínimos cuadrados con perturbaciones planetarias para varias, desde mediciones o reportes MPC/ADES; efemérides y posición prevista en la imagen |
 | 0.5 | Fotometría en la banda del filtro (G, V, R, I, g, r, i desde Gaia G y BP−RP), estrellas de color solar para el punto cero, aviso de filtros mezclados |
-| **0.6** | Velocidad del blink, aviso de imágenes sin calibrar, panel derecho más angosto |
-| 0.7 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
-| 0.8 | Objetos móviles: *track & stack* y búsqueda automática |
-| 0.9 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
+| 0.6 | Velocidad del blink, aviso de imágenes sin calibrar, panel derecho más angosto |
+| **0.7** | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
+| 0.8 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
+| 0.9 | Objetos móviles: *track & stack* y búsqueda automática de objetos nuevos |
+| 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
 
 ## Núcleo común
 

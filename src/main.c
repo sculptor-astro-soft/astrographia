@@ -21,6 +21,7 @@
 #include "platelog.h"
 #include "orbreport.h"
 #include "../core/photband.h"
+#include "../core/track.h"
 #include "../core/profile.h"
 #include "version.h"
 #include "splash.h"
@@ -76,6 +77,8 @@ static struct {
     guint blink_id;
     int blink_ms, mem_mb, busy, cancel;
     int blink_speed;            /* index in BLINK_SPEEDS */
+    int trailing, trail_k10;    /* trail mode; spacing of its points in tenths of FWHM */
+    int tr_drag; double tr_sx0, tr_sy0, tr_sx1, tr_sy1;   /* the trail being drawn, screen coordinates */
     GtkWidget *cal_bar, *cal_lab;   /* notice: the series is not calibrated */
     GtkWidget *speed_combo;
     Config cfg;
@@ -171,6 +174,7 @@ static void load_settings(void) {
         GETI("app", "theme", A.theme, 0, 1);
         GETI("app", "blink_ms", A.blink_ms, 50, 10000);
         GETI("app", "blink_speed", A.blink_speed, 0, 3);
+        GETI("app", "trail_spacing10", A.trail_k10, 10, 100);
         GETI("app", "memory_mb", A.mem_mb, 64, 65536);
         GETI("app", "auto_advance", A.auto_advance, 0, 1);
         GETI("view", "transfer", A.xf, 0, 3);
@@ -194,6 +198,7 @@ static void save_settings(void) {
     g_key_file_set_integer(k, "app", "theme", A.theme);
     g_key_file_set_integer(k, "app", "blink_ms", A.blink_ms);
     g_key_file_set_integer(k, "app", "blink_speed", A.blink_speed);
+    g_key_file_set_integer(k, "app", "trail_spacing10", A.trail_k10);
     g_key_file_set_integer(k, "app", "memory_mb", A.mem_mb);
     g_key_file_set_integer(k, "app", "auto_advance", A.auto_advance);
     g_key_file_set_string(k, "app", "last_dir", A.lastdir);
@@ -532,11 +537,15 @@ static void draw_all(cairo_t *cr, int w, int h) {
             if (A.night) cairo_set_source_rgb(cr, mf == f ? 1 : 0.6, mf == f ? 0.3 : 0, 0);
             else cairo_set_source_rgb(cr, 1, mf == f ? 0.6 : 0.4, mf == f ? 0.1 : 0.1);
             if (mf == f) {
-                double r = 10;
-                cairo_set_line_width(cr, 1.6);
+                /* the points of a trail: small boxes, and the name once */
+                int many = 0, first = 1;
+                for (int j = 0; j < A.nmeas; j++)
+                    if (j != i && A.meas[j].frame == f && !strcmp(A.meas[j].desig, m->desig)) { many = 1; if (j < i) first = 0; }
+                double r = many ? 4 : 10;
+                cairo_set_line_width(cr, many ? 1.2 : 1.6);
                 cairo_rectangle(cr, sx - r, sy - r, 2 * r, 2 * r);
                 cairo_stroke(cr);
-                cairo_move_to(cr, sx + r + 4, sy - r); cairo_show_text(cr, m->desig);
+                if (first) { cairo_move_to(cr, sx + r + 6, sy - r - 2); cairo_show_text(cr, m->desig); }
             } else {
                 cairo_new_path(cr);
                 cairo_arc(cr, sx, sy, 2.2, 0, 2 * M_PI);
@@ -545,6 +554,15 @@ static void draw_all(cairo_t *cr, int w, int h) {
         }
     }
     draw_prediction(cr, f);
+    if (A.tr_drag) {   /* the trail being drawn */
+        if (A.night) cairo_set_source_rgb(cr, 1, 0.2, 0.2); else cairo_set_source_rgb(cr, 0.3, 1, 0.4);
+        cairo_set_line_width(cr, 1.5);
+        double dash[] = { 4, 3 };
+        cairo_set_dash(cr, dash, 2, 0);
+        cairo_move_to(cr, A.tr_sx0, A.tr_sy0); cairo_line_to(cr, A.tr_sx1, A.tr_sy1); cairo_stroke(cr);
+        cairo_set_dash(cr, NULL, 0, 0);
+        cairo_arc(cr, A.tr_sx0, A.tr_sy0, 3, 0, 2 * M_PI); cairo_fill(cr);
+    }
     draw_north_east(cr, f, w, h);
     /* frame number while blinking or stepping */
     if (A.nfr > 1) {
@@ -1251,8 +1269,26 @@ static void remove_meas_of(const Frame *f) {
 
 /* ------------------------------------------------------------------ plate reduction */
 
+/* a new plate moves what was measured on that image: position, errors and magnitude again */
+static void meas_refresh(void) {
+    int changed = 0;
+    for (int i = 0; i < A.nmeas; i++) {
+        Meas *m = &A.meas[i];
+        const Frame *f = m->frame;
+        if (!f || !f->solved) continue;
+        plate_pix2sky(&f->plate, m->x - 1, m->y - 1, &m->ra, &m->dec);
+        if (m->flux > 0) m->mag = plate_mag(&f->plate, m->flux);
+        m->sig_ra = hypot(f->plate.rms_ra, m->ex * f->plate.scale);
+        m->sig_dec = hypot(f->plate.rms_dec, m->ey * f->plate.scale);
+        g_strlcpy(m->band, frame_band(f), sizeof m->band);
+        changed = 1;
+    }
+    if (changed) fill_meas();
+}
+
 static void after_solve_refresh(void) {
     Frame *f = cur_frame();
+    meas_refresh();
     for (int i = 0; i < A.nfr; i++) update_series_row(i);
     fill_stars(); fill_refs(); update_frame_info(); update_sensitivity();
     if (f) select_series_row(A.cur);
@@ -1827,6 +1863,35 @@ static int confirm_measure(Frame *f, const Star *s, double click_x, double click
     return ok;
 }
 
+/* measurements of an object on an image: added and removed in one place */
+static void meas_remove(const Frame *f, const char *desig) {
+    int k = 0;
+    for (int i = 0; i < A.nmeas; i++) if (!(A.meas[i].frame == f && !strcmp(A.meas[i].desig, desig))) A.meas[k++] = A.meas[i];
+    A.nmeas = k;
+}
+
+/* x, y from 0; jd UTC; ex, ey: 1-sigma error of the position in px */
+static Meas *meas_add(Frame *f, const char *desig, double x, double y, double jd, double flux, double snr, double fwhm, double ex, double ey) {
+    A.meas = g_renew(Meas, A.meas, A.nmeas + 1);
+    Meas *m = &A.meas[A.nmeas++];
+    memset(m, 0, sizeof *m);
+    g_strlcpy(m->desig, desig, sizeof m->desig);
+    g_strlcpy(m->image, f->name, sizeof m->image);
+    m->frame = f;
+    m->jd = jd;
+    m->x = x + 1; m->y = y + 1;
+    plate_pix2sky(&f->plate, x, y, &m->ra, &m->dec);
+    m->mag = flux > 0 ? plate_mag(&f->plate, flux) : NAN;
+    m->flux = flux; m->ex = ex; m->ey = ey;
+    m->snr = snr; m->fwhm = fwhm;
+    double sc = f->plate.scale;
+    m->sig_ra = hypot(f->plate.rms_ra, ex * sc);
+    m->sig_dec = hypot(f->plate.rms_dec, ey * sc);
+    g_strlcpy(m->band, frame_band(f), sizeof m->band);
+    g_strlcpy(m->catalog, A.cc.cat.name, sizeof m->catalog);
+    return m;
+}
+
 static void measure_object(Frame *f, double x, double y) {
     if (!f->im.data && !frame_ready(f)) return;
     DetectParams p; detect_params(&p); detect_params_from_header(&p, &f->im);
@@ -1869,25 +1934,9 @@ static void measure_object(Frame *f, double x, double y) {
     char desig[24];
     if (!confirm_measure(f, &s, x, y, desig, sizeof desig)) { say(_("No se marcó nada")); return; }
     g_strlcpy(A.last_desig, desig, sizeof A.last_desig);
-    /* one measurement per object and image: a new click replaces it */
-    int k;
-    for (k = 0; k < A.nmeas; k++) if (A.meas[k].frame == f && !strcmp(A.meas[k].desig, desig)) break;
-    if (k == A.nmeas) { A.meas = g_renew(Meas, A.meas, A.nmeas + 1); A.nmeas++; }
-    Meas *m = &A.meas[k];
-    memset(m, 0, sizeof *m);
-    g_strlcpy(m->desig, desig, sizeof m->desig);
-    g_strlcpy(m->image, f->name, sizeof m->image);
-    m->frame = f;
-    m->jd = f->et.jd_mid;
-    m->x = s.x + 1; m->y = s.y + 1;
-    plate_pix2sky(&f->plate, s.x, s.y, &m->ra, &m->dec);
-    m->mag = plate_mag(&f->plate, s.flux);
-    m->snr = s.snr; m->fwhm = s.fwhm;
-    double sc = f->plate.scale;
-    m->sig_ra = hypot(f->plate.rms_ra, s.ex * sc);
-    m->sig_dec = hypot(f->plate.rms_dec, s.ey * sc);
-    g_strlcpy(m->band, frame_band(f), sizeof m->band);
-    g_strlcpy(m->catalog, A.cc.cat.name, sizeof m->catalog);
+    /* one measurement per object and image: a new click replaces it (also the points of a trail) */
+    meas_remove(f, desig);
+    Meas *m = meas_add(f, desig, s.x, s.y, f->et.jd_mid, s.flux, s.snr, s.fwhm, s.ex, s.ey);
     char ra[32], dec[32];
     fmt_ra(m->ra, ra, sizeof ra, 2); fmt_dec(m->dec, dec, sizeof dec, 1);
     say(_("%s en %s: AR %s  Dec %s  mag %.2f  SNR %.0f  (±%.2f\" ±%.2f\")"), desig, f->name, ra, dec, m->mag, m->snr, m->sig_ra, m->sig_dec);
@@ -1897,9 +1946,525 @@ static void measure_object(Frame *f, double x, double y) {
     if (A.auto_advance && A.cur < A.nfr - 1) step_frame(1);
 }
 
+/* ------------------------------------------------------------------ following the object, and trails */
+
+static void toggle(const char *name);
+static void act_reduce_all(GtkAction *a, gpointer d);
+
+static void on_track_toggle(GtkCellRendererToggle *r, gchar *path, gpointer d) {
+    (void)r;
+    GtkListStore *st = d;
+    GtkTreeIter it;
+    if (!gtk_tree_model_get_iter_from_string(GTK_TREE_MODEL(st), &it, path)) return;
+    gboolean on; gtk_tree_model_get(GTK_TREE_MODEL(st), &it, 0, &on, -1);
+    gtk_list_store_set(st, &it, 0, !on, -1);
+}
+
+/* One frame of coordinates for the whole series where a uniform motion is a straight line: the plane tangent
+ * to the sky at the object (arcsec) when the images have a plate, else the pixels of the reference image. */
+typedef struct { int sky; double ra0, dec0; } Common;
+
+static double frame_unit(const Common *c, const Frame *f) { return c->sky ? fmax(f->plate.scale, 1e-6) : 1.0; }   /* common units per px */
+
+static int to_common(const Common *c, const Frame *f, double x, double y, double *X, double *Y) {
+    if (c->sky) {
+        double ra, dec;
+        plate_pix2sky(&f->plate, x, y, &ra, &dec);
+        double a = (ra - c->ra0) * M_PI / 180, d = dec * M_PI / 180, d0 = c->dec0 * M_PI / 180;
+        double den = sin(d) * sin(d0) + cos(d) * cos(d0) * cos(a);
+        if (den <= 0) return 0;
+        *X = cos(d) * sin(a) / den * 206264.806;
+        *Y = (sin(d) * cos(d0) - cos(d) * sin(d0) * cos(a)) / den * 206264.806;
+        return 1;
+    }
+    if (!f->aligned) return 0;
+    affine_apply(&f->to_ref, x, y, X, Y);
+    return 1;
+}
+
+static int from_common(const Common *c, const Frame *f, double X, double Y, double *x, double *y) {
+    if (c->sky) {
+        double xi = X / 206264.806, eta = Y / 206264.806, d0 = c->dec0 * M_PI / 180;
+        double den = cos(d0) - eta * sin(d0);
+        double ra = c->ra0 + atan2(xi, den) * 180 / M_PI;
+        double dec = atan2(sin(d0) + eta * cos(d0), hypot(xi, den)) * 180 / M_PI;
+        return plate_sky2pix(&f->plate, ra, dec, x, y);
+    }
+    if (!f->aligned) return 0;
+    affine_apply(&f->from_ref, X, Y, x, y);
+    return 1;
+}
+
+/* the frame the series can be followed in, or 0 with the reason */
+static int choose_common(Common *c, const Meas *m0, char *why, size_t len) {
+    int solved = 0;
+    for (int i = 0; i < A.nfr; i++) if (A.fr[i]->solved) solved++;
+    memset(c, 0, sizeof *c);
+    if (solved == A.nfr) { c->sky = 1; c->ra0 = m0->ra; c->dec0 = m0->dec; return 1; }
+    if (A.aligned) {
+        int al = 0;
+        for (int i = 0; i < A.nfr; i++) if (A.fr[i]->aligned) al++;
+        if (al == A.nfr) return 1;
+    }
+    g_snprintf(why, len, _("Para seguir el objeto hacen falta las placas de toda la serie (Ctrl+R) o la serie alineada (A)."));
+    return 0;
+}
+
+typedef struct {
+    Frame *f;
+    int ok, trailed;
+    double x, y;              /* measured (px from 0) or predicted */
+    double off;               /* from the prediction, arcsec (or px) */
+    Star s;
+    Trail tr;
+    int npts;
+    double px[64], py[64], pf[64];
+    char note[96];
+} TrackRow;
+
+static double trail_spacing_px(const Frame *f, const Trail *tr) {
+    double fw = tr && tr->sigma > 0 ? 2.3548 * tr->sigma : (f->fwhm > 0 ? f->fwhm : 3);
+    return A.trail_k10 / 10.0 * fw;
+}
+
+/* Adds the measurements of a trail: one per point, at the time the object was there. */
+static int add_trail_meas(Frame *f, const char *desig, const Trail *tr, int npts, const double *px, const double *py, const double *pf) {
+    meas_remove(f, desig);
+    double t0 = f->et.jd_start, dur = f->et.exptime / 86400.0;
+    for (int i = 0; i < npts; i++) {
+        double ex, ey; trail_point_error(tr, pf[i], &ex, &ey);
+        meas_add(f, desig, px[i], py[i], t0 + pf[i] * dur, tr->flux, tr->snr, 2.3548 * tr->sigma, ex, ey);
+    }
+    return npts;
+}
+
+static void act_track(GtkAction *a, gpointer d) {
+    (void)a; (void)d;
+    if (A.nfr < 2 || A.busy) return;
+    const char *desig = A.last_desig[0] ? A.last_desig : "objeto#1";
+    /* what is known of the object */
+    int nm = 0, mi = -1;
+    for (int i = 0; i < A.nmeas; i++) if (!strcmp(A.meas[i].desig, desig)) { nm++; if (mi < 0 || A.meas[i].frame == cur_frame()) mi = i; }
+    if (!nm) {
+        error_box(_("Primero marcá el objeto"), _("Medí el objeto en una imagen (M y clic sobre él); después F lo sigue en el resto de la serie."));
+        return;
+    }
+    Common c; char why[300];
+    if (!choose_common(&c, &A.meas[mi], why, sizeof why)) {
+        GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+                                              _("Para seguir el objeto hace falta reducir toda la serie"));
+        gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s", _("Con la placa de cada imagen se sabe dónde está el "
+                                                 "objeto en todas. ¿Reducir las que faltan ahora?"));
+        gtk_dialog_add_buttons(GTK_DIALOG(q), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, _("_Reducir y seguir"), GTK_RESPONSE_OK, NULL);
+        gtk_dialog_set_default_response(GTK_DIALOG(q), GTK_RESPONSE_OK);
+        int resp = gtk_dialog_run(GTK_DIALOG(q));
+        gtk_widget_destroy(q);
+        if (resp != GTK_RESPONSE_OK) return;
+        act_reduce_all(NULL, NULL);
+        for (mi = -1, nm = 0; nm < A.nmeas; nm++) if (!strcmp(A.meas[nm].desig, desig)) { if (mi < 0 || A.meas[nm].frame == cur_frame()) mi = nm; }
+        if (mi < 0) return;
+        if (!choose_common(&c, &A.meas[mi], why, sizeof why)) { error_box(_("No se puede seguir el objeto"), why); return; }
+    }
+    busy_cursor(1);
+    /* detections on every image (they tell stars from the moving object) */
+    for (int i = 0; i < A.nfr; i++)
+        if (!A.fr[i]->detected) { say(_("Detectando en %s…"), A.fr[i]->name); while (gtk_events_pending()) gtk_main_iteration(); detect_one(i); }
+    /* the motion: a straight line through the measurements, or searched from the only one */
+    double *mt = g_new(double, A.nmeas + A.nfr + 1), *mx = g_new(double, A.nmeas + A.nfr + 1), *my = g_new(double, A.nmeas + A.nfr + 1);
+    int n = 0;
+    double tref = A.meas[mi].jd;
+    for (int i = 0; i < A.nmeas; i++) {
+        const Meas *m = &A.meas[i];
+        if (strcmp(m->desig, desig)) continue;
+        if (to_common(&c, m->frame, m->x - 1, m->y - 1, &mx[n], &my[n])) { mt[n] = m->jd; n++; }
+    }
+    double x0, y0, vx = 0, vy = 0;
+    int nfr_meas = 0;
+    { const void *seen[512]; int ns = 0;
+      for (int i = 0; i < A.nmeas; i++) if (!strcmp(A.meas[i].desig, desig)) {
+          int k; for (k = 0; k < ns; k++) if (seen[k] == A.meas[i].frame) break;
+          if (k == ns && ns < 512) seen[ns++] = A.meas[i].frame; }
+      nfr_meas = ns; }
+    double fwref = A.meas[mi].fwhm > 0 ? A.meas[mi].fwhm : 3;
+    double tol = fmax(3.0, 2 * fwref) * frame_unit(&c, (Frame *)A.meas[mi].frame);
+    const char *how;
+    /* two times are enough: two images, or the points of one trail */
+    double tmin = INFINITY, tmax = -INFINITY;
+    for (int i = 0; i < n; i++) { tmin = fmin(tmin, mt[i]); tmax = fmax(tmax, mt[i]); }
+    if (n >= 2 && tmax - tmin > 1.0 / 86400 && isfinite(track_fit(mt, mx, my, n, tref, &x0, &y0, &vx, &vy)))
+        how = nfr_meas >= 2 ? _("recta por las mediciones") : _("el de la traza");
+    else {
+        x0 = mx[0]; y0 = my[0]; tref = mt[0];
+        /* candidates: detections that do not stay put */
+        TrackXY **cand = g_new0(TrackXY *, A.nfr);
+        int *nc = g_new0(int, A.nfr);
+        double *tf = g_new(double, A.nfr);
+        double span = 0, diag = 0;
+        for (int i = 0; i < A.nfr; i++) {
+            Frame *f = A.fr[i];
+            tf[i] = f->et.jd_mid;
+            if (f == A.meas[mi].frame) tf[i] = tref;          /* the marked image itself is not a candidate */
+            span = fmax(span, fabs(tf[i] - tref));
+            diag = fmax(diag, hypot(f->w, f->h) * frame_unit(&c, f));
+            cand[i] = g_new(TrackXY, f->nstars > 0 ? f->nstars : 1);
+            for (int k = 0; k < f->nstars; k++) {
+                double X, Y;
+                if (!to_common(&c, f, f->stars[k].x, f->stars[k].y, &X, &Y)) continue;
+                cand[i][nc[i]].x = X; cand[i][nc[i]].y = Y; nc[i]++;
+            }
+        }
+        /* a detection found at the same place in half of the other images is a star */
+        for (int i = 0; i < A.nfr; i++) {
+            int k2 = 0;
+            for (int k = 0; k < nc[i]; k++) {
+                int same = 0, others = 0;
+                for (int j = 0; j < A.nfr; j++) {
+                    if (j == i || fabs(tf[j] - tf[i]) < 1e-9) continue;
+                    others++;
+                    for (int q = 0; q < nc[j]; q++) if (hypot(cand[j][q].x - cand[i][k].x, cand[j][q].y - cand[i][k].y) < tol) { same++; break; }
+                }
+                if (others == 0 || same * 2 < others) cand[i][k2++] = cand[i][k];
+            }
+            nc[i] = k2;
+        }
+        double mint = INFINITY;
+        for (int i = 0; i < A.nfr; i++) if (fabs(tf[i] - tref) > 1e-9) mint = fmin(mint, fabs(tf[i] - tref));
+        double vmax = isfinite(mint) ? diag / mint : 1e9;
+        int *pick = g_new(int, A.nfr);
+        int sup = track_search(tref, x0, y0, tf, cand, nc, A.nfr, vmax, tol, &vx, &vy, pick);
+        for (int i = 0; i < A.nfr; i++) g_free(cand[i]);
+        g_free(cand); g_free(nc); g_free(tf); g_free(pick);
+        (void)span;
+        if (sup < 1) {
+            busy_cursor(0);
+            g_free(mt); g_free(mx); g_free(my);
+            error_box(_("No encontré cómo se mueve"),
+                      _("Ninguna detección de las otras imágenes sigue al objeto. Marcalo en otra imagen más, lejos en el tiempo, "
+                        "y volvé a apretar F: con dos marcas el movimiento queda definido."));
+            return;
+        }
+        how = _("buscado desde una sola marca");
+        mt[0] = tref; mx[0] = x0; my[0] = y0; n = 1;
+    }
+    /* nearest images in time first: each one found improves the motion for the next */
+    int *order = g_new(int, A.nfr);
+    for (int i = 0; i < A.nfr; i++) order[i] = i;
+    for (int i = 1; i < A.nfr; i++)
+        for (int j = i; j > 0 && fabs(A.fr[order[j]]->et.jd_mid - tref) < fabs(A.fr[order[j - 1]]->et.jd_mid - tref); j--) { int q = order[j]; order[j] = order[j - 1]; order[j - 1] = q; }
+
+    /* measure it where it should be on every image that does not have it yet */
+    TrackRow *rows = g_new0(TrackRow, A.nfr);
+    int nr = 0;
+    DetectParams p; detect_params(&p);
+    for (int oi = 0; oi < A.nfr; oi++) {
+        Frame *f = A.fr[order[oi]];
+        int has = 0;
+        for (int k = 0; k < A.nmeas; k++) if (A.meas[k].frame == f && !strcmp(A.meas[k].desig, desig)) has = 1;
+        if (has || !f->have_time) continue;
+        if (!f->im.data && !frame_ready(f)) continue;
+        say(_("Buscando %s en %s…"), desig, f->name);
+        while (gtk_events_pending()) gtk_main_iteration();
+        TrackRow *r = &rows[nr++];
+        r->f = f;
+        double X = x0 + vx * (f->et.jd_mid - tref), Y = y0 + vy * (f->et.jd_mid - tref);
+        if (!from_common(&c, f, X, Y, &r->x, &r->y) || r->x < 0 || r->y < 0 || r->x >= f->w || r->y >= f->h) {
+            g_strlcpy(r->note, _("fuera de la imagen"), sizeof r->note);
+            continue;
+        }
+        double unit = frame_unit(&c, f), fw = f->fwhm > 0 ? f->fwhm : fwref;
+        /* how long the trail is on this image */
+        double xs, ys, xe, ye, dur = f->et.exptime / 86400.0;
+        int trailed = 0;
+        if (dur > 0 && from_common(&c, f, X - vx * dur / 2, Y - vy * dur / 2, &xs, &ys) && from_common(&c, f, X + vx * dur / 2, Y + vy * dur / 2, &xe, &ye))
+            trailed = hypot(xe - xs, ye - ys) > 2 * fw;
+        if (trailed) {
+            r->trailed = 1;
+            if (trail_fit(&f->im, xs, ys, xe, ye, fw / 2.3548, &r->tr)) { g_strlcpy(r->note, _("la traza no se pudo ajustar"), sizeof r->note); continue; }
+            r->x = r->tr.xc; r->y = r->tr.yc;
+            r->off = hypot(r->tr.xc - 0.5 * (xs + xe), r->tr.yc - 0.5 * (ys + ye)) * unit;
+            /* keep the direction of the motion: end 1 is where the exposure starts */
+            if (cos(r->tr.ang - atan2(ye - ys, xe - xs)) < 0) r->tr.ang += M_PI;
+            r->npts = trail_points(&r->tr, trail_spacing_px(f, &r->tr), 64, r->px, r->py, r->pf);
+            r->ok = r->tr.snr >= 5 && r->off < tol + r->tr.len * unit * 0.25 && fabs(r->tr.len - hypot(xe - xs, ye - ys)) < 0.3 * hypot(xe - xs, ye - ys) + 2 * fw;
+            g_snprintf(r->note, sizeof r->note, _("traza de %.0f px: %d puntos"), r->tr.len, r->npts);
+            if (!r->ok) g_strlcat(r->note, _(" (dudosa)"), sizeof r->note);
+        } else {
+            if (star_measure(&f->im, f->detected ? &f->mesh : NULL, r->x, r->y, &p, &r->s)) { g_strlcpy(r->note, _("nada medible"), sizeof r->note); continue; }
+            r->off = hypot(r->s.x - r->x, r->s.y - r->y) * unit;
+            r->x = r->s.x; r->y = r->s.y;
+            r->ok = r->s.snr >= 3 && r->off < tol;
+            if (r->s.snr < 3) g_strlcpy(r->note, _("demasiado débil"), sizeof r->note);
+            else if (r->off >= tol) g_strlcpy(r->note, _("lejos de donde debería estar"), sizeof r->note);
+            else if (r->s.flags & STAR_SATURATED) g_strlcpy(r->note, _("saturado"), sizeof r->note);
+            else if (r->s.flags & STAR_EDGE) g_strlcpy(r->note, _("en el borde"), sizeof r->note);
+        }
+        if (r->ok) {   /* the motion again, with this one */
+            double Xm, Ym;
+            if (to_common(&c, f, r->x, r->y, &Xm, &Ym)) {
+                mt[n] = f->et.jd_mid; mx[n] = Xm; my[n] = Ym; n++;
+                double a0, b0, u, v;
+                if (isfinite(track_fit(mt, mx, my, n, tref, &a0, &b0, &u, &v))) { x0 = a0; y0 = b0; vx = u; vy = v; }
+            }
+        }
+    }
+    g_free(order);
+    g_free(mt); g_free(mx); g_free(my);
+    busy_cursor(0);
+    if (!nr) { say(_("%s ya está medido en todas las imágenes"), desig); return; }
+
+    /* the list, to check before adding */
+    double speed = hypot(vx, vy) / 1440 * (c.sky ? 1 : 1);   /* per minute */
+    char title[200]; g_snprintf(title, sizeof title, _("Seguir %s en la serie"), desig);
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(title, GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, NULL);
+    GtkWidget *okb = gtk_dialog_add_button(GTK_DIALOG(dlg), _("_Agregar las tildadas"), GTK_RESPONSE_OK);
+    gtk_button_set_image(GTK_BUTTON(okb), gtk_image_new_from_stock(GTK_STOCK_APPLY, GTK_ICON_SIZE_BUTTON));
+    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 640, 380);
+    GtkWidget *vb = gtk_vbox_new(FALSE, 6);
+    gtk_container_set_border_width(GTK_CONTAINER(vb), 8);
+    char head[300];
+    double pa = fmod(atan2(c.sky ? vx : -vx, vy) * 180 / M_PI + 360, 360);
+    if (c.sky) g_snprintf(head, sizeof head, _("Movimiento %s: %.2f\"/min hacia AP %.0f°. Revisá la lista antes de agregar."), how, speed, pa);
+    else g_snprintf(head, sizeof head, _("Movimiento %s: %.2f px/min en la imagen de referencia. Revisá la lista antes de agregar."), how, speed);
+    GtkWidget *hl = gtk_label_new(head);
+    gtk_label_set_line_wrap(GTK_LABEL(hl), TRUE);
+    gtk_misc_set_alignment(GTK_MISC(hl), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(vb), hl, FALSE, FALSE, 0);
+    GtkListStore *st = gtk_list_store_new(7, G_TYPE_BOOLEAN, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_INT);
+    for (int i = 0; i < nr; i++) {
+        TrackRow *r = &rows[i];
+        char t[48] = "", off[24] = "—", snr[16] = "—", mag[16] = "—";
+        fmt_iso(r->f->et.jd_mid, t, sizeof t, 0);
+        int measured = r->trailed ? r->tr.amp > 0 : r->s.snr > 0;
+        if (measured) {
+            g_snprintf(off, sizeof off, c.sky ? "%.1f\"" : "%.1f px", r->off);
+            double fl = r->trailed ? r->tr.flux : r->s.flux, sn = r->trailed ? r->tr.snr : r->s.snr;
+            g_snprintf(snr, sizeof snr, "%.0f", sn);
+            double mg = plate_mag(&r->f->plate, fl);
+            if (isfinite(mg)) g_snprintf(mag, sizeof mag, "%.2f", mg);
+        }
+        int fi = frame_index(r->f);
+        char img[300]; g_snprintf(img, sizeof img, "%d  %s", fi + 1, r->f->name);
+        GtkTreeIter it;
+        gtk_list_store_append(st, &it);
+        gtk_list_store_set(st, &it, 0, (gboolean)r->ok, 1, img, 2, t + 11, 3, off, 4, snr, 5, mag, 6, i, -1);
+        gtk_list_store_set(st, &it, 5, mag, -1);
+        if (r->note[0]) { char lab[400]; g_snprintf(lab, sizeof lab, "%s — %s", img, r->note); gtk_list_store_set(st, &it, 1, lab, -1); }
+    }
+    GtkWidget *tv = gtk_tree_view_new_with_model(GTK_TREE_MODEL(st));
+    GtkCellRenderer *tog = gtk_cell_renderer_toggle_new();
+    g_signal_connect(tog, "toggled", G_CALLBACK(on_track_toggle), st);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(tv), gtk_tree_view_column_new_with_attributes("", tog, "active", 0, NULL));
+    const char *cols[] = { N_("Imagen"), N_("UT"), N_("Desvío"), N_("SNR"), N_("Mag.") };
+    for (int k = 0; k < 5; k++) {
+        GtkCellRenderer *rr = gtk_cell_renderer_text_new();
+        if (k >= 2) g_object_set(rr, "xalign", 1.0, NULL);
+        GtkTreeViewColumn *col = gtk_tree_view_column_new_with_attributes(_(cols[k]), rr, "text", k + 1, NULL);
+        if (k == 0) gtk_tree_view_column_set_expand(col, TRUE);
+        gtk_tree_view_append_column(GTK_TREE_VIEW(tv), col);
+    }
+    gtk_box_pack_start(GTK_BOX(vb), scrolled(tv), TRUE, TRUE, 0);
+    GtkWidget *note = gtk_label_new(_("Desvío: cuánto se aparta lo medido de donde el movimiento dice que debería estar. "
+                                      "Las trazas largas se miden por puntos a lo largo de la traza (Preferencias de la traza: T)."));
+    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
+    gtk_misc_set_alignment(GTK_MISC(note), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(vb), note, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(GTK_DIALOG(dlg)->vbox), vb, TRUE, TRUE, 0);
+    gtk_widget_show_all(dlg);
+    int added = 0, imgs = 0;
+    if (gtk_dialog_run(GTK_DIALOG(dlg)) == GTK_RESPONSE_OK) {
+        GtkTreeIter it;
+        gboolean more = gtk_tree_model_get_iter_first(GTK_TREE_MODEL(st), &it);
+        while (more) {
+            gboolean on; int i;
+            gtk_tree_model_get(GTK_TREE_MODEL(st), &it, 0, &on, 6, &i, -1);
+            TrackRow *r = &rows[i];
+            int measured = r->trailed ? r->tr.amp > 0 : r->s.snr > 0;
+            if (on && measured) {
+                if (r->trailed) added += add_trail_meas(r->f, desig, &r->tr, r->npts, r->px, r->py, r->pf);
+                else {
+                    meas_remove(r->f, desig);
+                    meas_add(r->f, desig, r->s.x, r->s.y, r->f->et.jd_mid, r->s.flux, r->s.snr, r->s.fwhm, r->s.ex, r->s.ey);
+                    added++;
+                }
+                imgs++;
+            }
+            more = gtk_tree_model_iter_next(GTK_TREE_MODEL(st), &it);
+        }
+    }
+    gtk_widget_destroy(dlg);
+    g_object_unref(st);
+    g_free(rows);
+    if (added) {
+        fill_meas();
+        update_sensitivity();
+        redraw();
+        say(_("%s: %d posiciones nuevas en %d imágenes"), desig, added, imgs);
+    }
+}
+
+/* ---- astrometry along a trail, on one image */
+
+static void trail_fill(GtkListStore *st, Frame *f, const Trail *tr, int npts, const double *px, const double *py, const double *pf) {
+    gtk_list_store_clear(st);
+    double t0 = f->et.jd_start, dur = f->et.exptime / 86400.0;
+    for (int i = 0; i < npts; i++) {
+        double ra, dec, ex, ey;
+        plate_pix2sky(&f->plate, px[i], py[i], &ra, &dec);
+        trail_point_error(tr, pf[i], &ex, &ey);
+        char t[48], a[32], dd[32], e[32];
+        fmt_iso(t0 + pf[i] * dur, t, sizeof t, 2);
+        fmt_ra(ra, a, sizeof a, 2); fmt_dec(dec, dd, sizeof dd, 1);
+        g_snprintf(e, sizeof e, "%.2f\"", hypot(hypot(ex, ey) * f->plate.scale, hypot(f->plate.rms_ra, f->plate.rms_dec) / M_SQRT2));
+        GtkTreeIter it;
+        gtk_list_store_append(st, &it);
+        gtk_list_store_set(st, &it, 0, i + 1, 1, t + 11, 2, a, 3, dd, 4, e, -1);
+    }
+}
+
+typedef struct {
+    Frame *f; Trail tr;
+    GtkWidget *spin, *flip, *count;
+    GtkListStore *st;
+    int npts; double px[64], py[64], pf[64];
+} TrailDlg;
+
+static void trail_update(TrailDlg *t) {
+    A.trail_k10 = (int)lround(gtk_spin_button_get_value(GTK_SPIN_BUTTON(t->spin)) * 10);
+    t->npts = trail_points(&t->tr, trail_spacing_px(t->f, &t->tr), 64, t->px, t->py, t->pf);
+    trail_fill(t->st, t->f, &t->tr, t->npts, t->px, t->py, t->pf);
+    char s[160];
+    g_snprintf(s, sizeof s, _("%d puntos, uno cada %.1f px (%.1f\")"), t->npts, t->tr.len / (t->npts - 1), t->tr.len / (t->npts - 1) * t->f->plate.scale);
+    gtk_label_set_text(GTK_LABEL(t->count), s);
+}
+
+static void on_trail_spin(GtkSpinButton *b, gpointer d) { (void)b; trail_update(d); }
+static void on_trail_flip(GtkToggleButton *b, gpointer d) { (void)b; TrailDlg *t = d; t->tr.ang += M_PI; trail_update(t); }
+
+static void measure_trail(Frame *f, double x1, double y1, double x2, double y2) {
+    if (!f->im.data && !frame_ready(f)) return;
+    if (!f->have_time || !(f->et.exptime > 0)) {
+        error_box(_("Falta la hora de la exposición"), _("Para medir sobre la traza hacen falta el comienzo y la duración de la exposición (DATE-OBS y EXPTIME)."));
+        return;
+    }
+    if (!f->solved) {
+        char msg[400];
+        busy_cursor(1);
+        int r = reduce_one(A.cur, NULL, msg, sizeof msg);
+        busy_cursor(0);
+        if (r) { error_box(_("Para medir hace falta reducir la placa"), msg); return; }
+        after_solve_refresh();
+    }
+    TrailDlg t; memset(&t, 0, sizeof t);
+    t.f = f;
+    double sg = (f->fwhm > 0 ? f->fwhm : 3) / 2.3548;
+    if (trail_fit(&f->im, x1, y1, x2, y2, sg, &t.tr)) { say(_("No se pudo ajustar una traza ahí")); return; }
+    const char *desig = A.last_desig[0] ? A.last_desig : "objeto#1";
+    /* which end is the start: the motion from other images if there is one, else the direction it was drawn */
+    const char *dirnote = _("según cómo se dibujó (del comienzo al final)");
+    {
+        double sx = 0, sy = 0; int k = 0;
+        for (int i = 0; i < A.nmeas; i++) {
+            const Meas *m = &A.meas[i];
+            if (strcmp(m->desig, desig) || m->frame == f || !m->frame) continue;
+            Common c; char why[8];
+            if (!choose_common(&c, m, why, sizeof why)) break;
+            double X1, Y1, X2, Y2, mxp, myp;
+            if (!to_common(&c, f, t.tr.xc, t.tr.yc, &X1, &Y1) || !to_common(&c, m->frame, m->x - 1, m->y - 1, &X2, &Y2)) continue;
+            if (!from_common(&c, f, X2, Y2, &mxp, &myp)) continue;
+            double dt = m->jd - f->et.jd_mid;
+            if (fabs(dt) < 1e-6) continue;
+            sx += (mxp - t.tr.xc) / dt; sy += (myp - t.tr.yc) / dt; k++;
+        }
+        if (k) {
+            if (cos(t.tr.ang - atan2(sy, sx)) < 0) t.tr.ang += M_PI;
+            dirnote = _("según el movimiento medido en otras imágenes");
+        }
+    }
+    double fw = 2.3548 * t.tr.sigma;
+    char title[200]; g_snprintf(title, sizeof title, _("Astrometría sobre la traza — %s"), f->name);
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(title, GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, NULL);
+    GtkWidget *okb = gtk_dialog_add_button(GTK_DIALOG(dlg), _("_Medir los puntos"), GTK_RESPONSE_OK);
+    gtk_button_set_image(GTK_BUTTON(okb), gtk_image_new_from_stock(GTK_STOCK_APPLY, GTK_ICON_SIZE_BUTTON));
+    gtk_dialog_set_default_response(GTK_DIALOG(dlg), GTK_RESPONSE_OK);
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 600, 460);
+    GtkWidget *vb = gtk_vbox_new(FALSE, 6);
+    gtk_container_set_border_width(GTK_CONTAINER(vb), 8);
+    char info[600], tm[48];
+    fmt_iso(f->et.jd_start, tm, sizeof tm, 1);
+    double lsec = t.tr.len * f->plate.scale;
+    g_snprintf(info, sizeof info,
+               _("<b>%s</b>  traza de %.1f px (%.1f\"), FWHM %.1f px, SNR %.0f, mag %.2f\n"
+                 "Exposición de %.1f s desde %s UT: %.2f\"/min.  Sentido: %s."),
+               desig, t.tr.len, lsec, fw, t.tr.snr, plate_mag(&f->plate, t.tr.flux), f->et.exptime, tm, lsec / (f->et.exptime / 60), dirnote);
+    GtkWidget *il = gtk_label_new(NULL);
+    gtk_label_set_markup(GTK_LABEL(il), info);
+    gtk_label_set_line_wrap(GTK_LABEL(il), TRUE);
+    gtk_misc_set_alignment(GTK_MISC(il), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(vb), il, FALSE, FALSE, 0);
+    if (t.tr.len < 2 * fw) {
+        GtkWidget *w = gtk_label_new(_("⚠ La traza es apenas más larga que una estrella: conviene medirlo como un punto (M)."));
+        gtk_misc_set_alignment(GTK_MISC(w), 0, 0.5);
+        gtk_box_pack_start(GTK_BOX(vb), w, FALSE, FALSE, 0);
+    }
+    GtkWidget *hb = gtk_hbox_new(FALSE, 6);
+    gtk_box_pack_start(GTK_BOX(hb), gtk_label_new(_("Separación entre puntos")), FALSE, FALSE, 0);
+    t.spin = gtk_spin_button_new_with_range(1.0, 10.0, 0.5);
+    gtk_spin_button_set_digits(GTK_SPIN_BUTTON(t.spin), 1);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(t.spin), A.trail_k10 / 10.0);
+    gtk_box_pack_start(GTK_BOX(hb), t.spin, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(hb), gtk_label_new(_("FWHM")), FALSE, FALSE, 0);
+    t.count = gtk_label_new("");
+    gtk_box_pack_start(GTK_BOX(hb), t.count, FALSE, FALSE, 12);
+    gtk_box_pack_start(GTK_BOX(vb), hb, FALSE, FALSE, 0);
+    t.flip = gtk_check_button_new_with_label(_("La traza empieza en el otro extremo"));
+    gtk_box_pack_start(GTK_BOX(vb), t.flip, FALSE, FALSE, 0);
+    t.st = gtk_list_store_new(5, G_TYPE_INT, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+    GtkWidget *tv = gtk_tree_view_new_with_model(GTK_TREE_MODEL(t.st));
+    const char *cols[] = { "#", N_("UT"), N_("AR"), N_("Dec"), N_("± (1σ)") };
+    for (int k = 0; k < 5; k++)
+        gtk_tree_view_append_column(GTK_TREE_VIEW(tv), gtk_tree_view_column_new_with_attributes(k ? _(cols[k]) : cols[k], gtk_cell_renderer_text_new(), "text", k, NULL));
+    gtk_box_pack_start(GTK_BOX(vb), scrolled(tv), TRUE, TRUE, 0);
+    GtkWidget *note = gtk_label_new(_("Se supone movimiento uniforme durante la exposición: los extremos de la traza son el comienzo y el "
+                                      "final, y cada punto lleva su hora. La magnitud es la de la traza entera."));
+    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
+    gtk_misc_set_alignment(GTK_MISC(note), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(vb), note, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(GTK_DIALOG(dlg)->vbox), vb, TRUE, TRUE, 0);
+    trail_update(&t);
+    g_signal_connect(t.spin, "value-changed", G_CALLBACK(on_trail_spin), &t);
+    g_signal_connect(t.flip, "toggled", G_CALLBACK(on_trail_flip), &t);
+    gtk_widget_show_all(dlg);
+    int resp = gtk_dialog_run(GTK_DIALOG(dlg));
+    gtk_widget_destroy(dlg);
+    g_object_unref(t.st);
+    save_settings();
+    if (resp != GTK_RESPONSE_OK) { say(_("No se midió nada")); return; }
+    g_strlcpy(A.last_desig, desig, sizeof A.last_desig);
+    int n = add_trail_meas(f, desig, &t.tr, t.npts, t.px, t.py, t.pf);
+    fill_meas();
+    update_sensitivity();
+    redraw();
+    say(_("%s en %s: %d posiciones a lo largo de la traza"), desig, f->name, n);
+}
+
+static void on_trail_toggle(GtkToggleAction *t, gpointer d) {
+    (void)d;
+    A.trailing = gtk_toggle_action_get_active(t);
+    if (A.trailing && A.measuring) toggle("Measure");
+    if (A.canvas && A.canvas->window) {
+        static GdkCursor *cross = NULL;
+        if (!cross) cross = gdk_cursor_new(GDK_CROSSHAIR);
+        gdk_window_set_cursor(A.canvas->window, A.trailing ? cross : NULL);
+    }
+    if (A.trailing) say(_("Traza: arrastrá del comienzo al final de la traza del objeto. T o Esc para terminar."));
+    redraw();
+}
+
 static void on_measure_toggle(GtkToggleAction *t, gpointer d) {
     (void)d;
     A.measuring = gtk_toggle_action_get_active(t);
+    if (A.measuring && A.trailing) toggle("Trail");
     if (A.canvas && A.canvas->window) {
         static GdkCursor *cross = NULL;
         if (!cross) cross = gdk_cursor_new(GDK_CROSSHAIR);
@@ -2327,6 +2892,10 @@ static gboolean on_button_press(GtkWidget *w, GdkEventButton *e, gpointer d) {
     (void)w; (void)d;
     gtk_widget_grab_focus(A.canvas);
     if (e->type != GDK_BUTTON_PRESS) return FALSE;
+    if (e->button == 1 && A.trailing && cur_frame()) {
+        A.tr_drag = 1; A.tr_sx0 = A.tr_sx1 = e->x; A.tr_sy0 = A.tr_sy1 = e->y;
+        return TRUE;
+    }
     if (e->button == 1 || e->button == 2) {
         A.dragging = 1; A.dragged = 0;
         A.drag_x = e->x; A.drag_y = e->y; A.drag_cx = A.cx; A.drag_cy = A.cy;
@@ -2337,6 +2906,17 @@ static gboolean on_button_press(GtkWidget *w, GdkEventButton *e, gpointer d) {
 
 static gboolean on_button_release(GtkWidget *w, GdkEventButton *e, gpointer d) {
     (void)w; (void)d;
+    if (A.tr_drag && e->button == 1) {
+        A.tr_drag = 0;
+        redraw();
+        Frame *f = cur_frame();
+        if (f && hypot(A.tr_sx1 - A.tr_sx0, A.tr_sy1 - A.tr_sy0) > 4) {
+            double x1, y1, x2, y2;
+            s2f(f, A.tr_sx0, A.tr_sy0, &x1, &y1); s2f(f, A.tr_sx1, A.tr_sy1, &x2, &y2);
+            measure_trail(f, x1, y1, x2, y2);
+        } else say(_("Arrastrá a lo largo de la traza, del comienzo al final"));
+        return TRUE;
+    }
     if (!A.dragging) return FALSE;
     A.dragging = 0;
     if (A.dragged) { rerender(); return TRUE; }
@@ -2357,6 +2937,7 @@ static gboolean on_button_release(GtkWidget *w, GdkEventButton *e, gpointer d) {
 static gboolean on_motion(GtkWidget *w, GdkEventMotion *e, gpointer d) {
     (void)w; (void)d;
     A.mouse_in = 1;
+    if (A.tr_drag) { A.tr_sx1 = e->x; A.tr_sy1 = e->y; redraw(); }
     if (A.dragging) {
         double dx = e->x - A.drag_x, dy = e->y - A.drag_y;
         if (fabs(dx) + fabs(dy) > 3) A.dragged = 1;
@@ -2443,6 +3024,7 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *e, gpointer d) {
         if (A.busy) { A.cancel = 1; return TRUE; }
         if (A.blink_id) { stop_blink_action(); return TRUE; }
         if (A.measuring) { toggle("Measure"); return TRUE; }
+        if (A.trailing) { toggle("Trail"); return TRUE; }
         if (A.fullscreen) { toggle("Full"); return TRUE; }
         return FALSE;
     }
@@ -2458,6 +3040,8 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *e, gpointer d) {
     case GDK_r: case GDK_R: activate("Reduce"); return TRUE;
     case GDK_a: case GDK_A: toggle("Align"); return TRUE;
     case GDK_m: case GDK_M: toggle("Measure"); return TRUE;
+    case GDK_t: case GDK_T: toggle("Trail"); return TRUE;
+    case GDK_f: case GDK_F: activate("Track"); return TRUE;
     case GDK_c: case GDK_C: toggle("Catalog"); return TRUE;
     case GDK_s: case GDK_S: toggle("Stars"); return TRUE;
     case GDK_h: case GDK_H: activate("Auto"); return TRUE;
@@ -2493,6 +3077,10 @@ static void act_keys(GtkAction *a, gpointer d) {
         { "C", N_("Mostrar u ocultar el catálogo") },
         { "A", N_("Alinear la serie con esta imagen (y quitar el alineado)") },
         { "M", N_("Medir: clic sobre el objeto en cada imagen") }, { N_("Mayús+clic"), N_("Medir sin activar el modo") },
+        { "F", N_("Seguir el objeto marcado en las demás imágenes de la serie") },
+        { "T", N_("Astrometría sobre la traza: arrastrar del comienzo al final de la traza") },
+        { "F", N_("Seguir el objeto marcado en las demás imágenes de la serie") },
+        { "T", N_("Astrometría sobre la traza: arrastrar del comienzo al final de la traza") },
         { "Ctrl+M", N_("Reporte al MPC") }, { "Ctrl+B", N_("Órbita (Väisälä o mínimos cuadrados) y efemérides") },
         { N_("+ / −, rueda"), N_("Acercar / alejar") }, { "0", N_("Imagen completa") }, { "1", N_("Escala 1:1") },
         { N_("Flechas, arrastrar"), N_("Mover la imagen") },
@@ -2878,6 +3466,21 @@ static void icon_align(cairo_t *cr) {
     cairo_move_to(cr, 9, 10); cairo_line_to(cr, 5.5, 9.2); cairo_line_to(cr, 8.2, 6.5); cairo_close_path(cr); cairo_fill(cr);
     cairo_arc(cr, 14.5, 14.5, 1.6, 0, 2 * M_PI); cairo_fill(cr);
 }
+static void icon_track(cairo_t *cr) {
+    cairo_set_source_rgb(cr, 1, 0.55, 0.1);
+    for (int i = 0; i < 4; i++) { cairo_new_path(cr); cairo_arc(cr, 4 + i * 5.3, 18 - i * 4.2, 1.6 + 0.3 * i, 0, 2 * M_PI); cairo_fill(cr); }
+    cairo_set_source_rgb(cr, 0.3, 0.3, 0.4); cairo_set_line_width(cr, 1.2);
+    cairo_rectangle(cr, 15.5, 2.5, 7, 7); cairo_stroke(cr);
+}
+
+static void icon_trail(cairo_t *cr) {
+    cairo_set_line_cap(cr, CAIRO_LINE_CAP_ROUND);
+    cairo_set_source_rgb(cr, 0.3, 0.3, 0.4); cairo_set_line_width(cr, 3.2);
+    cairo_move_to(cr, 4, 19); cairo_line_to(cr, 20, 6); cairo_stroke(cr);
+    cairo_set_source_rgb(cr, 1, 0.55, 0.1);
+    for (int i = 0; i <= 4; i++) { cairo_new_path(cr); cairo_arc(cr, 4 + i * 4, 19 - i * 3.25, 1.5, 0, 2 * M_PI); cairo_fill(cr); }
+}
+
 static void icon_measure(cairo_t *cr) {
     cairo_set_source_rgb(cr, 0.95, 0.5, 0.1);
     cairo_arc(cr, 12, 12, 2.4, 0, 2 * M_PI); cairo_fill(cr);
@@ -2908,7 +3511,7 @@ static void make_icons(void) {
     static const SculptorIcon I[] = {
         { "ag-detect", icon_detect }, { "ag-stars", icon_stars }, { "ag-blink", icon_blink },
         { "ag-night", icon_night }, { "ag-flipx", icon_flipx }, { "ag-plate", icon_plate }, { "ag-catalog", icon_catalog },
-        { "ag-align", icon_align }, { "ag-measure", icon_measure }, { "ag-report", icon_report },
+        { "ag-align", icon_align }, { "ag-measure", icon_measure }, { "ag-track", icon_track }, { "ag-trail", icon_trail }, { "ag-report", icon_report },
         { "ag-orbit", icon_orbit } };
     sculptor_icons_add(I, (int)G_N_ELEMENTS(I));
 }
@@ -2929,6 +3532,7 @@ static const GtkActionEntry ACTIONS[] = {
     { "Reduce", "ag-plate", N_("_Reducir la placa"), NULL, N_("Identificar las estrellas del catálogo y reducir la placa (R)"), G_CALLBACK(act_reduce) },
     { "ReduceAll", NULL, N_("Reducir toda la s_erie"), "<control>R", N_("Reducir la placa de todas las imágenes (Ctrl+R)"), G_CALLBACK(act_reduce_all) },
     { "Center", NULL, N_("Centro _aproximado…"), NULL, N_("Centro del campo cuando la cabecera no lo trae"), G_CALLBACK(act_center) },
+    { "Track", "ag-track", N_("_Seguir el objeto en la serie"), NULL, N_("Buscar y medir el objeto en las demás imágenes a partir de una o dos marcas (F)"), G_CALLBACK(act_track) },
     { "Report", "ag-report", N_("Re_porte al MPC…"), "<control>M", N_("Reporte de las mediciones (80 columnas o ADES)"), G_CALLBACK(act_report) },
     { "Orbit", "ag-orbit", N_("Ó_rbita…"), "<control>B", N_("Órbita del objeto: Väisälä con una noche, mínimos cuadrados con varias (también desde reportes)"), G_CALLBACK(act_orbit) },
     { "Prev", GTK_STOCK_GO_BACK, N_("Imagen _anterior"), NULL, N_("Imagen anterior (Retroceso)"), G_CALLBACK(act_prev) },
@@ -2952,6 +3556,7 @@ static const GtkToggleActionEntry TOGGLES[] = {
     { "Blink", "ag-blink", N_("_Blink"), NULL, N_("Recorrer la serie (B)"), NULL, FALSE },
     { "Align", "ag-align", N_("A_linear la serie"), NULL, N_("Alinear todas las imágenes con esta, para animarlas (A)"), NULL, FALSE },
     { "Measure", "ag-measure", N_("_Medir el objeto"), NULL, N_("Clic sobre el objeto en cada imagen (M)"), NULL, FALSE },
+    { "Trail", "ag-trail", N_("Astrometría sobre la _traza"), NULL, N_("Arrastrar a lo largo de la traza de un objeto rápido: posiciones a lo largo de la exposición (T)"), G_CALLBACK(on_trail_toggle), FALSE },
     { "Catalog", "ag-catalog", N_("Mostrar el _catálogo"), NULL, N_("Estrellas del catálogo sobre la imagen (C)"), NULL, FALSE },
     { "FlipX", "ag-flipx", N_("_Espejo este-oeste"), NULL, N_("Espejar la imagen (X)"), NULL, FALSE },
     { "FlipY", NULL, N_("_Invertir arriba-abajo"), NULL, N_("Fila 1 arriba en lugar de abajo (Y)"), NULL, FALSE },
@@ -2980,7 +3585,7 @@ static const char *UI =
     "   <menuitem action='Reduce'/><menuitem action='ReduceAll'/><menuitem action='Catalog'/><menuitem action='Center'/><separator/>"
     "   <menuitem action='Prev'/><menuitem action='Next'/><menuitem action='Align'/><menuitem action='Blink'/>"
     "   <menu action='SpeedMenu'><menuitem action='Speed1'/><menuitem action='Speed2'/><menuitem action='Speed5'/><menuitem action='Speed10'/></menu><separator/>"
-    "   <menuitem action='Measure'/><menuitem action='Report'/><menuitem action='Orbit'/></menu>"
+    "   <menuitem action='Measure'/><menuitem action='Track'/><menuitem action='Trail'/><menuitem action='Report'/><menuitem action='Orbit'/></menu>"
     "  <menu action='ViewMenu'><menuitem action='ZoomIn'/><menuitem action='ZoomOut'/><menuitem action='Fit'/><menuitem action='Zoom1'/><separator/>"
     "   <menuitem action='FlipX'/><menuitem action='FlipY'/><separator/><menuitem action='Auto'/><separator/>"
     "   <menuitem action='Night'/><menuitem action='Full'/>"
@@ -2992,7 +3597,7 @@ static const char *UI =
     "  <toolitem action='Open'/><separator/>"
     "  <toolitem action='Detect'/><toolitem action='Reduce'/><toolitem action='Catalog'/><separator/>"
     "  <toolitem action='Align'/><toolitem action='Prev'/><toolitem action='Next'/><toolitem action='Blink'/><toolitem action='Stars'/><separator/>"
-    "  <toolitem action='Measure'/><toolitem action='Report'/><toolitem action='Orbit'/><separator/>"
+    "  <toolitem action='Measure'/><toolitem action='Track'/><toolitem action='Trail'/><toolitem action='Report'/><toolitem action='Orbit'/><separator/>"
     "  <toolitem action='ZoomIn'/><toolitem action='ZoomOut'/><toolitem action='Fit'/><toolitem action='Zoom1'/><separator/>"
     "  <toolitem action='Night'/><toolitem action='Full'/>"
     " </toolbar>"
@@ -3707,7 +4312,7 @@ int main(int argc, char **argv) {
     if (r >= 0) return r;
 
     memset(&A, 0, sizeof A);
-    A.cur = -1; A.sel = -1; A.show_stars = 1; A.blink_ms = 500; A.mem_mb = 1024;
+    A.cur = -1; A.sel = -1; A.show_stars = 1; A.blink_ms = 500; A.mem_mb = 1024; A.trail_k10 = 30;
     config_defaults(&A.cfg);
     catcache_init(&A.cc);
     A.auto_advance = 1;
