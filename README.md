@@ -1,13 +1,17 @@
 # Astrographia
 
-**Astrographia** es astrometría de imágenes CCD y órbitas de asteroides y cometas para el escritorio Unix. Es parte de
-[Sculptor Astro Soft](https://github.com/sculptor-astro-soft), junto con
-[Uranographia](https://github.com/sculptor-astro-soft/uranographia-desktop) (mapas estelares) y Photometria
-(procesamiento y fotometría). El nombre viene de la *Carte du Ciel* y del Catálogo Astrográfico, el gran proyecto de
-astrometría fotográfica que empezó en 1887.
+*Astrometry of small Solar System bodies, plate solving and preliminary orbits*
 
-Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
-Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
+**Astrographia** es astrometría de imágenes CCD y órbitas de asteroides y cometas, para el escritorio (Linux y otros
+Unix): reduce la placa, mide las posiciones, arma el reporte al Minor Planet Center y calcula órbitas. El nombre
+viene de la *Carte du Ciel* y del Catálogo Astrográfico, el gran proyecto de astrometría fotográfica que empezó en
+1887.
+
+Es parte de la suite [Sculptor Observatorium](https://github.com/sculptor-astro-soft/observatorium) de Sculptor Astro
+Soft, que reúne los programas de escritorio. Está escrita en C con GTK2 y Cairo, sin otras dependencias, y funciona
+bien en una PC con 4 GB de RAM.
+
+**Página oficial:** [sculptor-astro.net/escritorio/astrographia.html](https://sculptor-astro.net/escritorio/astrographia.html)
 
 ## Qué hace (versión 0.8)
 
@@ -154,53 +158,68 @@ opcionalmente la línea TEL, el ACK y un comentario: si TEL queda vacía se arma
 mínima, apertura), **Reducción** (orden del ajuste, residuo máximo, radio de emparejado) y **Tiempo e informe**.
 El botón **Importar de Astrometrica…** lee un archivo `.cfg` de Astrometrica (también `astrographia --import-cfg`).
 
-### Lo de la versión 0.1
+### Lo básico (desde la 0.1)
 Serie de imágenes FITS ordenada por hora, lector FITS propio y desconfiado, visor con niveles y blink, detección de
 estrellas con filtro adaptado y centroide por ajuste gaussiano, cabecera, tres renglones de información, visión
 nocturna, aspecto clásico Unix y una tecla para cada cosa (F1 las lista).
 
-## Compilar e instalar
+## Instalar
+
+### Con la suite
+
+Astrographia se puede instalar sola o junto con las demás apps con el instalador de
+[Sculptor Observatorium](https://github.com/sculptor-astro-soft/observatorium):
 
 ```sh
-make            # necesita gtk+2 (2.24) y pkg-config
-make check      # pruebas del núcleo, los reportes y las órbitas (no necesita pantalla)
-make demo       # una serie sintética de prueba en demo/, con un asteroide y su catálogo
-./astrographia demo/*.fits
-make install    # en /usr/local; PREFIX=/usr para instalarlo en /usr
+git clone https://github.com/sculptor-astro-soft/observatorium.git
+cd observatorium
+./install.sh astrographia          # solo Astrographia; sin nombres, todas las apps
 ```
 
-En Slackware hay un SlackBuild en `slackware/`.
-
-### Debian y Ubuntu
-
-GTK 2 sigue en los repositorios (Debian 12 y 13, Ubuntu 22.04 y 24.04). Hacen falta el compilador, `pkg-config` y
-los archivos de desarrollo de GTK 2 (que traen también los de GLib, Cairo y Pango) y `gettext`, que compila las
-traducciones:
+### Compilar desde el código
 
 ```sh
-sudo apt install build-essential pkg-config libgtk2.0-dev gettext curl git
+make            # el programa
+make test       # las pruebas del núcleo, los reportes y las órbitas, sin GTK
+make install    # en /usr/local; PREFIX=/usr para /usr, DESTDIR para armar paquetes
+```
+
+Hace falta GTK 2.24 (con Cairo y Pango), gettext (`msgfmt`) y un compilador de C99.
+`curl` (o `wget`) se usa para bajar Gaia DR3 de VizieR y la lista de observatorios del MPC.
+
+`make demo` arma en `demo/` una serie sintética de prueba, con un asteroide y su catálogo:
+`./astrographia demo/*.fits`.
+
+**Slackware 15.0** (también de 32 bits): en una instalación completa está todo.
+
+**Debian y Ubuntu:** GTK 2 sigue en los repositorios (Debian 12 y 13, Ubuntu 22.04 y 24.04).
+
+```sh
+sudo apt install build-essential pkg-config libgtk2.0-dev gettext git curl
 git clone https://github.com/sculptor-astro-soft/astrographia.git
 cd astrographia
 make
-make check
+make test
 sudo make install          # o ./astrographia sin instalar
 ```
 
-`curl` (o `wget`) se usa para bajar Gaia DR3 de VizieR y la lista de observatorios del MPC.
+**Fedora:** `sudo dnf install gcc make pkgconf-pkg-config gtk2-devel gettext git curl`
 
-Si `make` se detiene con **`glib.h: No such file or directory`** (en `src/config.c` u otro archivo), falta
-`libgtk2.0-dev` o `pkg-config`: sin ellos `pkg-config --cflags gtk+-2.0` no devuelve las carpetas de GLib. Ahora el
-`Makefile` lo avisa antes de compilar. Para comprobarlo:
+**Otros Unix:** NetBSD, FreeBSD y OpenBSD, con GTK 2 de pkgsrc o de ports y GNU make (`gmake`, porque el
+Makefile usa `$(shell …)`).
+
+**Si falta algo**, `make` lo avisa antes de compilar y dice qué paquete instalar. Para comprobarlo a mano:
 
 ```sh
 pkg-config --modversion gtk+-2.0      # tiene que decir 2.24.x
+msgfmt --version                      # viene con gettext
 ```
 
-Si se detiene por **`msgfmt`**, falta el paquete `gettext`.
+Las pruebas (`make test`) no necesitan GTK: alcanza con un compilador de C. `make check` sigue andando: es lo mismo que `make test`.
 
-En Fedora: `sudo dnf install gcc make pkgconf-pkg-config gtk2-devel gettext curl`.
+## Uso
 
-## Línea de comandos
+### Línea de comandos
 
 ```sh
 astrographia imagen1.fits imagen2.fits ...      # abre la ventana con la serie
@@ -236,6 +255,13 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 - SNR (Merline y Howell 1995): σ² = g·N + n_ap·(1 + n_ap/n_cielo)·(g·σ_cielo)², SNR = g·N/σ, con σ_cielo medido en el
   anillo.
 
+## Núcleo común
+
+La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS, tiempos, catálogos, emparejado
+por triángulos y alineado, reducción de placa, órbitas) es C99 con libm, sin GTK, y se comparte con Photometria. Se
+prueba sola con `make check`. `core/erfa/` trae dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y
+los planetas), con su licencia BSD.
+
 ## Hoja de ruta
 
 | Versión | Contenido |
@@ -252,13 +278,20 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 | 0.10 | Objetos móviles: *track & stack* y búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
 
-## Núcleo común
+## Créditos
 
-La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS, tiempos, catálogos, emparejado
-por triángulos y alineado, reducción de placa, órbitas) es C99 con libm, sin GTK, y se comparte con Photometria. Se
-prueba sola con `make check`. `core/erfa/` trae dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y
-los planetas), con su licencia BSD.
+- Fuentes de la presentación: Marcellus SC y EB Garamond (SIL Open Font License, en `data/fonts`).
+- Módulos comunes de la familia (iguales en todas las apps): `splash` (la presentación), `i18n` (los idiomas),
+  `app_icon` (el ícono) y `sculptor_icons` (la barra de herramientas).
+- Dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y los planetas), en `core/erfa/`, con su licencia BSD.
+- El núcleo (`core/`) se comparte con Photometria.
+
+## Autor
+
+**MSc. Santiago Roland**, astrónomo, [Sculptor Astro Soft](https://sculptor-astro.net).
+
+Para el desarrollo de esta aplicación se utilizó la asistencia de herramientas de inteligencia artificial.
 
 ## Licencia
 
-GPL versión 3 o posterior. Ver `LICENSE`.
+GNU General Public License, versión 3 o posterior (ver [`LICENSE`](LICENSE)). © 2026 Santiago Roland, Sculptor Astro Soft.

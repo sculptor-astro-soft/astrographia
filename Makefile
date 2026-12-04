@@ -90,6 +90,9 @@ check: tests/core_test tests/report_test tests/orbit_test
 	./tests/report_test
 	./tests/orbit_test
 
+# El mismo nombre que en las demás apps de la familia
+test: check
+
 # a synthetic series to try the program: make demo && ./astrographia demo/*.fits
 tests/make_series: tests/make_series.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
@@ -134,4 +137,4 @@ clean:
 	rm -rf locale
 	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/make_series
 
-.PHONY: icon install-icon all check demo install uninstall clean pot update-po
+.PHONY: icon install-icon all check test demo install uninstall clean pot update-po
