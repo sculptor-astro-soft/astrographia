@@ -20,6 +20,7 @@
 #include "report.h"
 #include "platelog.h"
 #include "orbreport.h"
+#include "repcheck.h"
 #include "../core/photband.h"
 #include "../core/track.h"
 #include "../core/profile.h"
@@ -112,7 +113,7 @@ static void fill_meas(void);
 static void auto_align(void);
 /* the band of the magnitudes measured on an image: that of its zero point */
 static const char *frame_band(const Frame *f) {
-    if (f->plate.band[0]) return f->plate.band;
+    if (f->plate.band[0] && strcmp(f->plate.band, "?")) return f->plate.band;
     return strcmp(A.cc.cat.mag_band, "?") ? A.cc.cat.mag_band : "";
 }
 static void remove_meas_of(const Frame *f);
@@ -2502,70 +2503,194 @@ static void on_meas_activated(GtkTreeView *v, GtkTreePath *p, GtkTreeViewColumn 
 
 /* ------------------------------------------------------------------ MPC report */
 
-static void report_text(int ades, GString *out) {
+static void report_text(int ades, GString *out, const int *use) {
     char *buf = NULL; size_t len = 0;
     FILE *o = open_memstream(&buf, &len);
     if (!o) return;
     const char *cat = A.cc.loaded ? A.cc.cat.name : "Gaia DR3";
     int gaia = strstr(cat, "Gaia") != NULL;
-    if (ades) report_ades(o, &A.cfg, A.meas, A.nmeas, gaia ? "Gaia3" : "UNK");
-    else report_mpc80(o, &A.cfg, A.meas, A.nmeas, gaia ? "Gaia-DR3" : cat);
+    Meas *sel = g_new(Meas, A.nmeas > 0 ? A.nmeas : 1);
+    int n = 0;
+    for (int i = 0; i < A.nmeas; i++) if (!use || use[i]) sel[n++] = A.meas[i];
+    if (ades) report_ades(o, &A.cfg, sel, n, gaia ? "Gaia3" : "UNK");
+    else report_mpc80(o, &A.cfg, sel, n, gaia ? "Gaia-DR3" : cat);
+    g_free(sel);
     fclose(o);
     g_string_append_len(out, buf, (gssize)len);
     free(buf);
 }
 
-static void on_report_format(GtkComboBox *c, gpointer d) {
-    GtkTextBuffer *tb = d;
+typedef struct {
+    GtkWidget *fmt, *summary, *nb;
+    GtkTextBuffer *tb;
+    GtkListStore *obs, *iss;
+    int *use;
+    RcResult rc;
+} RepDlg;
+
+/* checks and text again, after a change of format or of what goes in */
+static void report_refresh(RepDlg *r) {
+    report_check_free(&r->rc);
+    report_check(&A.cfg, A.meas, A.nmeas, r->use, &r->rc);
     GString *s = g_string_new(NULL);
-    report_text(gtk_combo_box_get_active(c), s);
-    gtk_text_buffer_set_text(tb, s->str, -1);
+    report_text(gtk_combo_box_get_active(GTK_COMBO_BOX(r->fmt)), s, r->use);
+    gtk_text_buffer_set_text(r->tb, s->str, -1);
     g_string_free(s, TRUE);
+    /* the positions */
+    GtkTreeIter it;
+    gboolean more = gtk_tree_model_get_iter_first(GTK_TREE_MODEL(r->obs), &it);
+    while (more) {
+        int i; gtk_tree_model_get(GTK_TREE_MODEL(r->obs), &it, 7, &i, -1);
+        const RcObs *o = &r->rc.obs[i];
+        char oc[32] = "", sp[24] = "";
+        if (r->use[i] && o->night >= 0) g_snprintf(oc, sizeof oc, "%.2f", hypot(o->res_ra, o->res_dec));
+        if (r->use[i] && isfinite(o->speed)) g_snprintf(sp, sizeof sp, "%.2f", o->speed);
+        const char *st = !r->use[i] ? _("fuera") : o->level == RC_ERROR ? "✗" : o->level == RC_WARN ? "⚠" : "✓";
+        gtk_list_store_set(r->obs, &it, 0, (gboolean)r->use[i], 4, oc, 5, sp, 6, st, -1);
+        more = gtk_tree_model_iter_next(GTK_TREE_MODEL(r->obs), &it);
+    }
+    /* the remarks */
+    gtk_list_store_clear(r->iss);
+    for (int lv = RC_ERROR; lv >= RC_INFO; lv--)
+        for (int k = 0; k < r->rc.nissues; k++) {
+            if ((int)r->rc.issues[k].level != lv) continue;
+            gtk_list_store_append(r->iss, &it);
+            gtk_list_store_set(r->iss, &it, 0, lv == RC_ERROR ? "✗" : lv == RC_WARN ? "⚠" : "ℹ", 1, r->rc.issues[k].text, -1);
+        }
+    char t[300];
+    int nin = 0; for (int i = 0; i < A.nmeas; i++) if (r->use[i]) nin++;
+    char ne[64], nw[64];
+    g_snprintf(ne, sizeof ne, g_dngettext(GETTEXT_PACKAGE, "%d error", "%d errores", (unsigned long)r->rc.nerror), r->rc.nerror);
+    g_snprintf(nw, sizeof nw, g_dngettext(GETTEXT_PACKAGE, "%d aviso", "%d avisos", (unsigned long)r->rc.nwarn), r->rc.nwarn);
+    if (r->rc.nerror) g_snprintf(t, sizeof t, _("<b>✗ %s, %s</b> — así el MPC probablemente lo rechace (%d posiciones)."), ne, nw, nin);
+    else if (r->rc.nwarn) g_snprintf(t, sizeof t, _("<b>⚠ %s</b> — revisalos antes de mandarlo (%d posiciones)."), nw, nin);
+    else g_snprintf(t, sizeof t, _("<b>✓ Sin problemas</b> — %d posiciones con movimiento uniforme."), nin);
+    gtk_label_set_markup(GTK_LABEL(r->summary), t);
+}
+
+static void on_report_format(GtkComboBox *c, gpointer d) { (void)c; report_refresh(d); }
+
+static void on_report_use(GtkCellRendererToggle *cr, gchar *path, gpointer d) {
+    (void)cr;
+    RepDlg *r = d;
+    GtkTreeIter it;
+    if (!gtk_tree_model_get_iter_from_string(GTK_TREE_MODEL(r->obs), &it, path)) return;
+    int i; gtk_tree_model_get(GTK_TREE_MODEL(r->obs), &it, 7, &i, -1);
+    r->use[i] = !r->use[i];
+    report_refresh(r);
 }
 
 static void act_report(GtkAction *a, gpointer d) {
     (void)a; (void)d;
     if (!A.nmeas) { error_box(_("No hay mediciones"), _("Activá Medir (M) y hacé clic sobre el objeto en cada imagen.")); return; }
+    RepDlg R; memset(&R, 0, sizeof R);
+    R.use = g_new(int, A.nmeas);
+    for (int i = 0; i < A.nmeas; i++) R.use[i] = 1;
+    /* a first look: the jumps and the repeated times start out of the report */
+    report_check(&A.cfg, A.meas, A.nmeas, NULL, &R.rc);
+    for (int k = 0; k < R.rc.nissues; k++) if (R.rc.issues[k].leave_out && R.rc.issues[k].obs >= 0) R.use[R.rc.issues[k].obs] = 0;
+
     GtkWidget *dlg = gtk_dialog_new_with_buttons(_("Reporte al MPC"), GTK_WINDOW(A.win), GTK_DIALOG_MODAL,
                                                  GTK_STOCK_SAVE_AS, 1, GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE, NULL);
-    gtk_window_set_default_size(GTK_WINDOW(dlg), 760, 420);
-    GtkWidget *fmt = gtk_combo_box_new_text();
-    gtk_combo_box_append_text(GTK_COMBO_BOX(fmt), _("80 columnas (MPC1992)"));
-    gtk_combo_box_append_text(GTK_COMBO_BOX(fmt), "ADES PSV");
-    GtkWidget *tv = gtk_text_view_new();
-    PangoFontDescription *mono = pango_font_description_from_string("Monospace 9");
-    gtk_widget_modify_font(tv, mono);
-    pango_font_description_free(mono);
-    GtkTextBuffer *tb = gtk_text_view_get_buffer(GTK_TEXT_VIEW(tv));
-    g_signal_connect(fmt, "changed", G_CALLBACK(on_report_format), tb);
-    gtk_combo_box_set_active(GTK_COMBO_BOX(fmt), 0);
-    GtkWidget *note = gtk_label_new(_("Revisá el reporte antes de mandarlo: código del observatorio, contacto y banda de la magnitud "
-                                    "salen de Preferencias. El texto se puede editar aquí."));
-    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
-    gtk_misc_set_alignment(GTK_MISC(note), 0, 0.5);
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 900, 620);
     GtkWidget *box = gtk_vbox_new(FALSE, 6);
     gtk_container_set_border_width(GTK_CONTAINER(box), 8);
-    gtk_box_pack_start(GTK_BOX(box), fmt, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(box), scrolled(tv), TRUE, TRUE, 0);
+    GtkWidget *top = gtk_hbox_new(FALSE, 8);
+    R.fmt = gtk_combo_box_new_text();
+    gtk_combo_box_append_text(GTK_COMBO_BOX(R.fmt), _("80 columnas (MPC1992)"));
+    gtk_combo_box_append_text(GTK_COMBO_BOX(R.fmt), "ADES PSV");
+    gtk_box_pack_start(GTK_BOX(top), R.fmt, FALSE, FALSE, 0);
+    R.summary = gtk_label_new("");
+    gtk_misc_set_alignment(GTK_MISC(R.summary), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(top), R.summary, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(box), top, FALSE, FALSE, 0);
+
+    R.nb = gtk_notebook_new();
+    /* page 1: the checks */
+    GtkWidget *pg = gtk_vpaned_new();
+    R.obs = gtk_list_store_new(8, G_TYPE_BOOLEAN, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_INT);
+    for (int i = 0; i < A.nmeas; i++) {
+        const Meas *m = &A.meas[i];
+        char t[48], img[300];
+        fmt_iso(m->jd, t, sizeof t, 1);
+        int fi = frame_index(m->frame);
+        if (fi >= 0) g_snprintf(img, sizeof img, "%d  %s", fi + 1, m->image); else g_snprintf(img, sizeof img, "%s", m->image);
+        GtkTreeIter it;
+        gtk_list_store_append(R.obs, &it);
+        gtk_list_store_set(R.obs, &it, 0, TRUE, 1, m->desig, 2, img, 3, t, 7, i, -1);
+    }
+    GtkWidget *tv = gtk_tree_view_new_with_model(GTK_TREE_MODEL(R.obs));
+    GtkCellRenderer *tog = gtk_cell_renderer_toggle_new();
+    g_signal_connect(tog, "toggled", G_CALLBACK(on_report_use), &R);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(tv), gtk_tree_view_column_new_with_attributes(_("Incluir"), tog, "active", 0, NULL));
+    const char *cols[] = { N_("Objeto"), N_("Imagen"), N_("UT"), N_("O−C \""), N_("\"/min"), "" };
+    for (int k = 0; k < 6; k++) {
+        GtkCellRenderer *rr = gtk_cell_renderer_text_new();
+        if (k == 3 || k == 4) g_object_set(rr, "xalign", 1.0, NULL);
+        GtkTreeViewColumn *col = gtk_tree_view_column_new_with_attributes(cols[k][0] ? _(cols[k]) : "", rr, "text", k + 1, NULL);
+        if (k == 1) gtk_tree_view_column_set_expand(col, TRUE);
+        gtk_tree_view_append_column(GTK_TREE_VIEW(tv), col);
+    }
+    gtk_paned_pack1(GTK_PANED(pg), scrolled(tv), TRUE, FALSE);
+    R.iss = gtk_list_store_new(2, G_TYPE_STRING, G_TYPE_STRING);
+    GtkWidget *iv = gtk_tree_view_new_with_model(GTK_TREE_MODEL(R.iss));
+    gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(iv), FALSE);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(iv), gtk_tree_view_column_new_with_attributes("", gtk_cell_renderer_text_new(), "text", 0, NULL));
+    GtkCellRenderer *wr = gtk_cell_renderer_text_new();
+    g_object_set(wr, "wrap-mode", PANGO_WRAP_WORD, "wrap-width", 780, NULL);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(iv), gtk_tree_view_column_new_with_attributes("", wr, "text", 1, NULL));
+    gtk_paned_pack2(GTK_PANED(pg), scrolled(iv), TRUE, FALSE);
+    gtk_paned_set_position(GTK_PANED(pg), 260);
+    gtk_notebook_append_page(GTK_NOTEBOOK(R.nb), pg, gtk_label_new(_("Verificación")));
+    /* page 2: the report */
+    GtkWidget *rv = gtk_text_view_new();
+    PangoFontDescription *mono = pango_font_description_from_string("Monospace 9");
+    gtk_widget_modify_font(rv, mono);
+    pango_font_description_free(mono);
+    R.tb = gtk_text_view_get_buffer(GTK_TEXT_VIEW(rv));
+    gtk_notebook_append_page(GTK_NOTEBOOK(R.nb), scrolled(rv), gtk_label_new(_("Reporte")));
+    gtk_box_pack_start(GTK_BOX(box), R.nb, TRUE, TRUE, 0);
+    GtkWidget *note = gtk_label_new(_("Cada noche de cada objeto se controla: al menos dos posiciones (mejor tres), sin horas repetidas, "
+                                    "movimiento uniforme sin saltos, magnitud coherente y la cabecera completa (Preferencias → Reporte). "
+                                    "Destildá lo que no quieras mandar; el texto del reporte se puede editar."));
+    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
+    gtk_widget_set_size_request(note, 860, -1);
+    gtk_misc_set_alignment(GTK_MISC(note), 0, 0.5);
     gtk_box_pack_start(GTK_BOX(box), note, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(GTK_DIALOG(dlg)->vbox), box, TRUE, TRUE, 0);
+    g_signal_connect(R.fmt, "changed", G_CALLBACK(on_report_format), &R);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(R.fmt), 0);
+    report_refresh(&R);
     gtk_widget_show_all(dlg);
+    gtk_notebook_set_current_page(GTK_NOTEBOOK(R.nb), R.rc.nerror || R.rc.nwarn ? 0 : 1);
     while (gtk_dialog_run(GTK_DIALOG(dlg)) == 1) {
+        if (R.rc.nerror) {
+            GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(dlg), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE,
+                                                  g_dngettext(GETTEXT_PACKAGE, "El reporte tiene %d error", "El reporte tiene %d errores", (unsigned long)R.rc.nerror), R.rc.nerror);
+            gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s", _("El MPC puede rechazarlo. Revisá la pestaña Verificación."));
+            gtk_dialog_add_buttons(GTK_DIALOG(q), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, _("_Guardar igual"), GTK_RESPONSE_OK, NULL);
+            int resp = gtk_dialog_run(GTK_DIALOG(q));
+            gtk_widget_destroy(q);
+            if (resp != GTK_RESPONSE_OK) continue;
+        }
         GtkWidget *fc = gtk_file_chooser_dialog_new(_("Guardar el reporte"), GTK_WINDOW(dlg), GTK_FILE_CHOOSER_ACTION_SAVE,
                                                     GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, GTK_STOCK_SAVE, GTK_RESPONSE_ACCEPT, NULL);
         gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(fc), TRUE);
-        gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(fc), gtk_combo_box_get_active(GTK_COMBO_BOX(fmt)) ? "reporte-ades.psv" : "MPCReport.txt");
+        gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(fc), gtk_combo_box_get_active(GTK_COMBO_BOX(R.fmt)) ? "reporte-ades.psv" : "MPCReport.txt");
         if (A.lastdir[0]) gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(fc), A.lastdir);
         if (gtk_dialog_run(GTK_DIALOG(fc)) == GTK_RESPONSE_ACCEPT) {
             char *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
-            GtkTextIter s0, s1; gtk_text_buffer_get_bounds(tb, &s0, &s1);
-            char *txt = gtk_text_buffer_get_text(tb, &s0, &s1, FALSE);
+            GtkTextIter s0, s1; gtk_text_buffer_get_bounds(R.tb, &s0, &s1);
+            char *txt = gtk_text_buffer_get_text(R.tb, &s0, &s1, FALSE);
             if (!g_file_set_contents(path, txt, -1, NULL)) error_box(_("No se pudo guardar"), path); else say(_("Guardado %s"), path);
             g_free(txt); g_free(path);
         }
         gtk_widget_destroy(fc);
     }
     gtk_widget_destroy(dlg);
+    g_object_unref(R.obs); g_object_unref(R.iss);
+    report_check_free(&R.rc);
+    g_free(R.use);
 }
 
 /* ------------------------------------------------------------------ orbit */
@@ -3136,6 +3261,7 @@ static void table_row(GtkWidget *t, int r, const char *label, GtkWidget *w, cons
 
 typedef struct {
     GtkWidget *code, *lon, *lat, *alt, *observer, *measurer, *contact1, *contact2, *email, *telescope;
+    GtkWidget *obsname, *aperture_m, *fratio, *design, *detector, *ack, *comment, *telprev;
     GtkWidget *focal, *pixw, *pixh, *sat, *fliph, *flipv, *pa, *varpa, *varfocal, *pointing;
     GtkWidget *catkind, *vizier, *uastdir, *csv, *magb, *magf, *timeout;
     GtkWidget *kappa, *minpix, *minfwhm, *mesh, *edge, *maxs, *method, *gain, *aperture;
@@ -3177,6 +3303,12 @@ static void prefs_fill(Prefs *P, const Config *c) {
     gtk_entry_set_text(GTK_ENTRY(P->observer), c->observer); gtk_entry_set_text(GTK_ENTRY(P->measurer), c->measurer);
     gtk_entry_set_text(GTK_ENTRY(P->contact1), c->contact1); gtk_entry_set_text(GTK_ENTRY(P->contact2), c->contact2);
     gtk_entry_set_text(GTK_ENTRY(P->email), c->email); gtk_entry_set_text(GTK_ENTRY(P->telescope), c->telescope);
+    gtk_entry_set_text(GTK_ENTRY(P->obsname), c->obs_name);
+    gtk_entry_set_text(GTK_ENTRY(P->ack), c->ack); gtk_entry_set_text(GTK_ENTRY(P->comment), c->comment);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(P->aperture_m), c->tel_aperture);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(P->fratio), c->tel_fratio);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(P->design), !strcmp(c->tel_design, "Refractor") ? 1 : !strcmp(c->tel_design, "Schmidt") ? 2 : 0);
+    gtk_combo_box_set_active(GTK_COMBO_BOX(P->detector), !strcmp(c->detector, "CMOS") ? 1 : 0);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(P->focal), c->focal_mm);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(P->pixw), c->pix_w_um); gtk_spin_button_set_value(GTK_SPIN_BUTTON(P->pixh), c->pix_h_um);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(P->sat), c->saturation);
@@ -3212,6 +3344,12 @@ static void prefs_read(Prefs *P, Config *c) {
     c->lon = SV(P->lon); c->lat = SV(P->lat); c->alt = SV(P->alt);
     ETXT(P->observer, c->observer); ETXT(P->measurer, c->measurer); ETXT(P->contact1, c->contact1);
     ETXT(P->contact2, c->contact2); ETXT(P->email, c->email); ETXT(P->telescope, c->telescope);
+    ETXT(P->obsname, c->obs_name); ETXT(P->ack, c->ack); ETXT(P->comment, c->comment);
+    c->tel_aperture = gtk_spin_button_get_value(GTK_SPIN_BUTTON(P->aperture_m));
+    c->tel_fratio = gtk_spin_button_get_value(GTK_SPIN_BUTTON(P->fratio));
+    { static const char *const D[] = { "Reflector", "Refractor", "Schmidt" }; int i = gtk_combo_box_get_active(GTK_COMBO_BOX(P->design));
+      g_strlcpy(c->tel_design, D[i < 0 || i > 2 ? 0 : i], sizeof c->tel_design); }
+    g_strlcpy(c->detector, gtk_combo_box_get_active(GTK_COMBO_BOX(P->detector)) == 1 ? "CMOS" : "CCD", sizeof c->detector);
     c->focal_mm = SV(P->focal); c->pix_w_um = SV(P->pixw); c->pix_h_um = SV(P->pixh); c->saturation = SV(P->sat);
     c->flip_h = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(P->fliph));
     c->flip_v = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(P->flipv));
@@ -3272,20 +3410,36 @@ static void act_prefs(GtkAction *a, gpointer d) {
     GtkWidget *nb = gtk_notebook_new();
     gtk_box_pack_start(GTK_BOX(GTK_DIALOG(dlg)->vbox), nb, TRUE, TRUE, 0);
 
-    GtkWidget *t = page(nb, _("Sitio"), 10);
+    GtkWidget *t = page(nb, _("Sitio"), 5);
     P.code = entry_with("", 4); P.lon = spin(-180, 180, 0.0001, 4, 0); P.lat = spin(-90, 90, 0.0001, 4, 0); P.alt = spin(-500, 9000, 1, 0, 0);
+    P.obsname = entry_with("", 30);
+    table_row(t, 0, _("Código MPC"), P.code, _("del observatorio, código IAU (500 = geocéntrico)"));
+    table_row(t, 1, _("Observatorio"), P.obsname, _("nombre"));
+    table_row(t, 2, _("Longitud"), P.lon, _("° (este positiva; Uruguay es negativa)"));
+    table_row(t, 3, _("Latitud"), P.lat, "°");
+    table_row(t, 4, _("Altura"), P.alt, "m");
+
+    /* what the MPC asks for in the head of a report */
+    t = page(nb, _("Reporte"), 12);
     P.observer = entry_with("", 30); P.measurer = entry_with("", 30); P.contact1 = entry_with("", 30);
     P.contact2 = entry_with("", 30); P.email = entry_with("", 30); P.telescope = entry_with("", 30);
-    table_row(t, 0, _("Código MPC"), P.code, _("del observatorio (500 = geocéntrico)"));
-    table_row(t, 1, _("Longitud"), P.lon, _("° (este positiva; Uruguay es negativa)"));
-    table_row(t, 2, _("Latitud"), P.lat, "°");
-    table_row(t, 3, _("Altura"), P.alt, "m");
-    table_row(t, 4, _("Observador"), P.observer, "OBS");
-    table_row(t, 5, _("Medidor"), P.measurer, "MEA");
-    table_row(t, 6, _("Contacto"), P.contact1, "CON");
-    table_row(t, 7, _("Institución"), P.contact2, NULL);
-    table_row(t, 8, _("Correo"), P.email, NULL);
-    table_row(t, 9, _("Telescopio"), P.telescope, _("TEL, p. ej. 0.35-m Reflector + CCD"));
+    P.ack = entry_with("", 30); P.comment = entry_with("", 30);
+    P.aperture_m = spin(0, 20, 0.01, 2, 0); P.fratio = spin(0, 100, 0.1, 1, 0);
+    static const char *const DES[] = { N_("Reflector"), N_("Refractor"), N_("Schmidt"), NULL };
+    static const char *const DET[] = { "CCD", "CMOS", NULL };
+    P.design = combo(DES, 0); P.detector = combo(DET, 0);
+    table_row(t, 0, _("Observadores"), P.observer, _("OBS: iniciales y apellido, separados por comas"));
+    table_row(t, 1, _("Medidores"), P.measurer, "MEA");
+    table_row(t, 2, _("Contacto"), P.contact1, _("CON: nombre de quien manda el reporte"));
+    table_row(t, 3, _("Institución o dirección"), P.contact2, "CON");
+    table_row(t, 4, _("Correo"), P.email, _("AC2: ahí llega el acuse de recibo"));
+    table_row(t, 5, _("Apertura"), P.aperture_m, _("m"));
+    table_row(t, 6, _("Relación focal"), P.fratio, _("f/ (0 = no se informa)"));
+    table_row(t, 7, _("Tipo"), P.design, NULL);
+    table_row(t, 8, _("Detector"), P.detector, NULL);
+    table_row(t, 9, _("Telescopio (TEL)"), P.telescope, _("vacío = se arma con lo de arriba"));
+    table_row(t, 10, _("Acuse (ACK)"), P.ack, _("vacío = objeto y fecha"));
+    table_row(t, 11, _("Comentario (COM)"), P.comment, NULL);
 
     t = page(nb, _("Instrumento"), 9);
     P.focal = spin(0, 100000, 1, 1, 0); P.pixw = spin(0, 100, 0.01, 2, 0); P.pixh = spin(0, 100, 0.01, 2, 0);

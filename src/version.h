@@ -1,4 +1,4 @@
 #ifndef AG_VERSION_H
 #define AG_VERSION_H
-#define AG_VERSION "0.7"
+#define AG_VERSION "0.8"
 #endif
