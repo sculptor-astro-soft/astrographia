@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <unistd.h>
 
 static char *dupstr(const char *s) { size_t l = strlen(s) + 1; char *d = malloc(l); if (d) memcpy(d, s, l); return d; }
 
@@ -205,6 +206,7 @@ int frame_pix2sky(const Frame *f, double x, double y, double *ra, double *dec) {
 int frame_fix_header(Frame *f, const HfList *l, const char *software, int start_is_mid, double offset_s, char *err, size_t errlen) {
     const char *keys[128];
     if (hf_keys(l->it, l->n, keys, 128) == 0) return 0;
+    if (access(f->path, W_OK)) { snprintf(err, errlen, _("el archivo es de solo lectura: no se toca")); return -1; }
     Header add; hdr_init(&add);
     for (int i = 0; i < l->n; i++) {
         const HfItem *it = &l->it[i];

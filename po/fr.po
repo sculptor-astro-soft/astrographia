@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: Astrographia\n"
 "Report-Msgid-Bugs-To: https://github.com/sculptor-astro-soft/astrographia/"
 "issues\n"
-"POT-Creation-Date: 2026-12-04 13:55-0300\n"
+"POT-Creation-Date: 2026-12-04 14:10-0300\n"
 "PO-Revision-Date: 2026-12-01\n"
 "Last-Translator: Sculptor Astro Soft\n"
 "Language-Team: French\n"
@@ -67,7 +67,7 @@ msgid "caracteres no válidos en la cabecera"
 msgstr "caractères invalides dans l'en-tête"
 
 #: core/fits.c:255 core/fits.c:353 core/plate.c:303 core/plate.c:317
-#: src/frame.c:33 src/obsparse.c:259
+#: src/frame.c:34 src/obsparse.c:259
 #, c-format
 msgid "sin memoria"
 msgstr "mémoire insuffisante"
@@ -1198,30 +1198,35 @@ msgstr ""
 "Le seuil de détection s'applique à l'image lissée : avec 3σ il peut "
 "apparaître plus de détections faibles que dans Astrometrica.\n"
 
-#: src/frame.c:93
+#: src/frame.c:94
 #, c-format
 msgid "sin calibrar"
 msgstr "non étalonnée"
 
-#: src/frame.c:98
+#: src/frame.c:99
 #, c-format
 msgid "calibrada (%s)"
 msgstr "étalonnée (%s)"
 
-#: src/frame.c:99
+#: src/frame.c:100
 #, c-format
 msgid "sin flat (%s)"
 msgstr "sans flat (%s)"
 
-#: src/frame.c:100
+#: src/frame.c:101
 #, c-format
 msgid "sin dark ni bias (%s)"
 msgstr "sans dark ni bias (%s)"
 
-#: src/frame.c:122
+#: src/frame.c:123
 #, c-format
 msgid "%s cambió en el disco"
 msgstr "%s a changé sur le disque"
+
+#: src/frame.c:209
+#, c-format
+msgid "el archivo es de solo lectura: no se toca"
+msgstr "le fichier est en lecture seule : on n'y touche pas"
 
 #: src/hdrfixui.c:35
 #, c-format
