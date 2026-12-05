@@ -11,6 +11,7 @@
 #include "../core/plate.h"
 #include "../core/photband.h"
 #include "../core/track.h"
+#include "../core/hdrfix.h"
 
 #include <math.h>
 #include <stdint.h>
@@ -105,6 +106,22 @@ static int write_u16(const char *path, const Image *im) {
 }
 
 static int cmpf(const void *a, const void *b) { float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
+
+/* ---- header sanitization */
+static void mkhdr(Header *h, const char *const *lines) {
+    hdr_init(h);
+    for (int i = 0; lines[i]; i++) {
+        char c[81];
+        memset(c, ' ', 80); c[80] = 0;
+        memcpy(c, lines[i], strlen(lines[i]) > 80 ? 80 : strlen(lines[i]));
+        hdr_append_raw(h, c);
+    }
+}
+static const HfItem *hf_get(const HfList *l, int kind, const char *key) {
+    for (int i = 0; i < l->n; i++) if (l->it[i].kind == kind && !strcmp(l->it[i].key, key)) return &l->it[i];
+    return NULL;
+}
+static int hf_count(const HfList *l, int kind) { int n = 0; for (int i = 0; i < l->n; i++) n += l->it[i].kind == kind; return n; }
 
 int main(void) {
     char err[256], warn[256];
@@ -445,6 +462,109 @@ int main(void) {
         CHECK(np == 7 && fabs(fr[np - 1] - 1) < 1e-12 && hypot(px[3] - tr0.xc, py[3] - tr0.yc) < 0.2,
               "puntos sobre la traza: %d (cada %.1f px)", np, tr.len / (np - 1));
         free(im.data);
+    }
+
+    printf("Cabeceras (saneamiento)\n");
+    {
+        HfConfig cf; hf_config_init(&cf);
+        snprintf(cf.software, sizeof cf.software, "Astrographia 0.9");
+        cf.lat = -34.7556; cf.lon = -56.1897; cf.elev = 130;
+        snprintf(cf.observer, sizeof cf.observer, "R. Salvo");
+        /* MaxIm DL 5 as written at Los Molinos (596 Scheila) */
+        static const char *const maxim[] = {
+            "DATE-OBS= '2010-12-14T07:01:58' /YYYY-MM-DDThh:mm:ss observation start, UT",
+            "EXPTIME =   60.000000000000000 /Exposure time in seconds",
+            "OBJCTRA = '09 58 53' /          Nominal Right Ascension of center of image",
+            "OBJCTDEC= '+28 21 35' /         Nominal Declination of center of image",
+            "OBJCTALT= ' 24.8101' /          Nominal altitude of center of image",
+            "SITELAT = '-34 45 20' /         Latitude of the imaging location",
+            "SITELONG= '-56 11 23' /         Longitude of the imaging location",
+            "AIRMASS =   2.3735266948171319 /Relative optical path length through atmosphere",
+            "FILTER  = 'Clear   ' /          Filter used when taking image",
+            "OBSERVER= '        '",
+            "OBJECT  = '596     '", NULL };
+        Header h; mkhdr(&h, maxim);
+        HfList L = {0};
+        hf_analyze(&h, 1530, 1020, &cf, &L);
+        const HfItem *ut = hf_get(&L, HF_ADD, "UT"), *jd = hf_get(&L, HF_ADD, "JD"), *X = hf_get(&L, HF_ADD, "AIRMASS");
+        CHECK(ut && !strcmp(ut->value, "07:01:58") && jd && !strcmp(jd->value, "2455544.793032"), "MaxIm: UT %s y JD %s desde DATE-OBS", ut ? ut->value : "-", jd ? jd->value : "-");
+        CHECK(!X && !hf_get(&L, HF_NOTE, "AIRMASS") && !hf_get(&L, HF_NOTE, "OBJCTALT"), "MaxIm: AIRMASS y OBJCTALT de la cabecera coinciden con el cálculo");
+        const HfItem *az = hf_get(&L, HF_ADD, "OBJCTAZ"), *hj = hf_get(&L, HF_ADD, "JD-HELIO");
+        CHECK(az && fabs(atof(az->value) - 17.3) < 0.3 && hj && fabs(atof(hj->value) - 2455544.796136) < 2e-6, "MaxIm: acimut %s°, JD-HELIO %s", az ? az->value : "-", hj ? hj->value : "-");
+        CHECK(hf_get(&L, HF_FIX, "OBSERVER") && !hf_get(&L, HF_ADD, "SITELAT"), "MaxIm: OBSERVER vacío se completa; el sitio ya estaba");
+        /* applying it leaves nothing more to do */
+        int nchg = hf_apply(&h, L.it, L.n, cf.software);
+        HfList L2 = {0};
+        hf_analyze(&h, 1530, 1020, &cf, &L2);
+        CHECK(nchg > 8 && hf_count(&L2, HF_ADD) == 0 && hf_count(&L2, HF_FIX) == 0, "aplicado (%d palabras): la segunda pasada no propone nada (%d, %d)", nchg, hf_count(&L2, HF_ADD), hf_count(&L2, HF_FIX));
+        char v[80]; int hist = 0;
+        for (int i = 0; i < h.n; i++) if (!strncmp(h.card[i], "HISTORY Astrographia 0.9", 24)) hist++;
+        CHECK(hist == nchg && hdr_get_str(&h, "UT", v, sizeof v) && !strcmp(v, "07:01:58"), "una línea HISTORY por palabra agregada (%d)", hist);
+        hf_list_free(&L); hf_list_free(&L2); hdr_free(&h);
+
+        /* old style: date apart, exposure quoted, no site in the header */
+        static const char *const old[] = {
+            "DATE-OBS= '14/12/10'",
+            "TIME-OBS= '07:01:58.25'",
+            "EXPOSURE= '60,0    '",
+            "RA      = '09:58:53.0'",
+            "DEC     = '+28:21:35'",
+            "EPOCH   =               2000.0",
+            "BINX    =                    2",
+            "CCD_TEMP=                -20.5",
+            "GAIN    =                  1.4", NULL };
+        mkhdr(&h, old);
+        hf_analyze(&h, 765, 510, &cf, &L);
+        const HfItem *d = hf_get(&L, HF_FIX, "DATE-OBS"), *e = hf_get(&L, HF_ADD, "EXPTIME"), *ex = hf_get(&L, HF_FIX, "EXPOSURE");
+        CHECK(d && !strcmp(d->value, "2010-12-14T07:01:58.25") && !strcmp(d->old, "14/12/10"), "fecha vieja DD/MM/AA + TIME-OBS → %s", d ? d->value : "-");
+        CHECK(e && !strcmp(e->value, "60") && ex && !strcmp(ex->value, "60"), "EXPOSURE '60,0' → número; EXPTIME agregado");
+        const HfItem *sl = hf_get(&L, HF_ADD, "SITELONG"), *oa = hf_get(&L, HF_ADD, "OBJCTRA");
+        CHECK(sl && !strcmp(sl->value, "-56 11 23") && !strcmp(sl->src, "preferences") && oa && !strcmp(oa->value, "09 58 53.00"),
+              "sitio de Preferencias (%s) y OBJCTRA de RA en horas (%s)", sl ? sl->value : "-", oa ? oa->value : "-");
+        CHECK(hf_get(&L, HF_ADD, "EQUINOX") && hf_get(&L, HF_ADD, "XBINNING") && hf_get(&L, HF_ADD, "CCD-TEMP") && hf_get(&L, HF_ADD, "EGAIN"),
+              "EQUINOX de EPOCH, XBINNING de BINX, CCD-TEMP de CCD_TEMP, EGAIN de GAIN 1.4");
+        hf_list_free(&L); hdr_free(&h);
+
+        /* local time instead of UT: the field is under the horizon at 04 UT (01 local) ... at 16 UT */
+        static const char *const local[] = {
+            "DATE-OBS= '2010-12-14T16:01:58'", "EXPTIME =                   60",
+            "OBJCTRA = '09 58 53'", "OBJCTDEC= '+28 21 35'", NULL };
+        mkhdr(&h, local);
+        hf_analyze(&h, 0, 0, &cf, &L);
+        CHECK(hf_get(&L, HF_NOTE, "OBJCTALT") && !hf_get(&L, HF_ADD, "AIRMASS"), "campo bajo el horizonte: aviso de hora local, sin masa de aire");
+        hf_list_free(&L); hdr_free(&h);
+
+        /* MaxIm with the site not set (0, 0) and NOAO longitude west positive */
+        static const char *const unset[] = {
+            "DATE-OBS= '2010-12-14T07:01:58'", "EXPTIME = 60", "OBJCTRA = '09 58 53'", "OBJCTDEC= '+28 21 35'",
+            "SITELAT = '0 00 00'", "SITELONG= '0 00 00'", "AIRMASS = 1.2", NULL };
+        mkhdr(&h, unset);
+        hf_analyze(&h, 0, 0, &cf, &L);
+        const HfItem *am = hf_get(&L, HF_FIX, "AIRMASS");
+        CHECK(hf_get(&L, HF_FIX, "SITELAT") && am && fabs(atof(am->value) - 2.37) < 0.02, "sitio en 0 → Preferencias; AIRMASS corregida a %s", am ? am->value : "-");
+        hf_list_free(&L); hdr_free(&h);
+        static const char *const noao[] = {
+            "DATE-OBS= '2010-12-14'", "UT      = '07:01:58'", "EXPTIME = 60", "RA      = '09:58:53'", "DEC     = '+28:21:35'",
+            "LATITUDE=             -34.7556", "LONGITUD=              56.1897", NULL };
+        mkhdr(&h, noao);
+        hf_analyze(&h, 0, 0, &cf, &L);
+        sl = hf_get(&L, HF_ADD, "SITELONG");
+        const HfItem *dob = hf_get(&L, HF_FIX, "DATE-OBS");
+        CHECK(sl && !strcmp(sl->value, "-56 11 23") && dob && !strcmp(dob->value, "2010-12-14T07:01:58"), "IRAF: LONGITUD positiva al oeste → SITELONG %s; DATE-OBS %s", sl ? sl->value : "-", dob ? dob->value : "-");
+        hf_list_free(&L); hdr_free(&h);
+
+        /* WCS centre */
+        static const char *const wcs[] = {
+            "DATE-OBS= '2010-12-14T07:01:58'", "EXPTIME = 60", "CTYPE1  = 'RA---TAN'", "CTYPE2  = 'DEC--TAN'",
+            "CRVAL1  =             149.7208", "CRVAL2  =              28.3597", "CRPIX1  = 100.5", "CRPIX2  = 200.5",
+            "CD1_1   = -0.0003", "CD1_2 = 0", "CD2_1 = 0", "CD2_2   = 0.0003", NULL };
+        mkhdr(&h, wcs);
+        hf_analyze(&h, 1001, 801, &cf, &L);
+        const HfItem *rr = hf_get(&L, HF_ADD, "RA"), *dd = hf_get(&L, HF_ADD, "DEC");
+        /* centre is 400.5 px right and 200.5 up of CRPIX: 0.12° west and 0.06° north */
+        CHECK(rr && dd && fabs(atof(rr->value) - (149.7208 - 0.12015 / cos(28.42 * M_PI / 180))) < 0.002 && fabs(atof(dd->value) - 28.4199) < 0.002,
+              "centro por el WCS: RA %s DEC %s", rr ? rr->value : "-", dd ? dd->value : "-");
+        hf_list_free(&L); hdr_free(&h);
     }
 
     printf("\n%s (%d fallas)\n", fails ? "HAY FALLAS" : "Todo bien", fails);

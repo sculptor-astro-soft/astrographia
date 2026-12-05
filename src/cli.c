@@ -24,7 +24,12 @@ static void usage(FILE *o) {
         "  astrographia --info IMAGEN.fits ...     datos de cada imagen (sin ventana)\n"
         "  astrographia --detect IMAGEN.fits ...   detecta y mide las estrellas (sin ventana)\n"
         "  astrographia --solve IMAGEN.fits ...    reduce la placa contra el catálogo (sin ventana)\n"
-        "  astrographia --import-cfg ARCHIVO.cfg   toma la configuración de Astrometrica\n\n"
+        "  astrographia --import-cfg ARCHIVO.cfg   toma la configuración de Astrometrica\n"
+        "  astrographia --fix-header IMAGEN.fits ...  lista lo que se puede completar o corregir en la cabecera\n\n"
+        "Opciones de --fix-header (el sitio, el observador y el equipo salen de la configuración):\n"
+        "  --apply         escribe los cambios en las cabeceras (los píxeles no se tocan)\n"
+        "  --backup        antes guarda una copia de cada archivo (.bak)\n"
+        "  --only K1,K2    solo esas palabras clave (\"AIRMASS,JD-HELIO\")\n\n"
         "Opciones de --detect:\n"
         "  --sigma K       umbral en sigmas del fondo (5)\n"
         "  --minpix N      píxeles conectados mínimos (5)\n"
@@ -161,6 +166,69 @@ static int cli_orbit(int argc, char **argv, const Config *cfg) {
     return rc ? 1 : 0;
 }
 
+static int hdrfix_file_backup(const char *path, char *err, size_t errlen) {
+    char *bak = g_strconcat(path, ".bak", NULL);
+    int rc = 0;
+    if (!g_file_test(bak, G_FILE_TEST_EXISTS)) {
+        gchar *buf = NULL; gsize len = 0; GError *e = NULL;
+        if (!g_file_get_contents(path, &buf, &len, &e) || !g_file_set_contents(bak, buf, (gssize)len, &e)) {
+            snprintf(err, errlen, "%s", e ? e->message : path);
+            if (e) g_error_free(e);
+            rc = -1;
+        }
+        g_free(buf);
+    }
+    g_free(bak);
+    return rc;
+}
+
+/* --fix-header: the header sanitization without a window */
+static int cli_fix_header(int argc, char **argv, const Config *cfg) {
+    int apply = 0, backup = 0, bad = 0;
+    const char *only = NULL;
+    HfConfig hc;
+    config_hfconfig(cfg, &hc);
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "--fix-header")) continue;
+        if (!strcmp(a, "--apply")) { apply = 1; continue; }
+        if (!strcmp(a, "--backup")) { backup = 1; continue; }
+        if (!strcmp(a, "--only") && i + 1 < argc) { only = argv[++i]; continue; }
+        if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); return 2; }
+        char err[512], warn[512];
+        Frame *f = frame_open(a, cfg->date_is_mid, err, sizeof err, warn, sizeof warn);
+        if (!f) { fprintf(stderr, "astrographia: %s: %s\n", a, err); bad++; continue; }
+        HfList l = {0};
+        hf_analyze(&f->im.hdr, f->w, f->h, &hc, &l);
+        int nchg = 0;
+        printf("%s\n", f->path);
+        for (int j = 0; j < l.n; j++) {
+            HfItem *it = &l.it[j];
+            if (only && it->kind != HF_NOTE) {
+                char want[200]; snprintf(want, sizeof want, ",%s,", only);
+                char k[16]; snprintf(k, sizeof k, ",%s,", it->key);
+                if (!strstr(want, k)) it->on = 0;
+            }
+            if (it->kind == HF_NOTE) { printf("  !  %s\n", it->reason); continue; }
+            if (!it->on) continue;
+            char card[81]; hf_card(it, hc.software, card);
+            for (int c = 79; c > 0 && card[c] == ' '; c--) card[c] = 0;
+            printf("  %s  %s\n       %s\n", it->kind == HF_ADD ? "+" : "~", card, it->reason);
+            nchg++;
+        }
+        if (!nchg) printf(_("  nada que agregar ni corregir\n"));
+        else if (apply) {
+            if (backup && hdrfix_file_backup(f->path, err, sizeof err)) { fprintf(stderr, "astrographia: %s: %s\n", f->name, err); bad++; }
+            else if (frame_fix_header(f, &l, hc.software, cfg->date_is_mid, cfg->time_offset, err, sizeof err)) { fprintf(stderr, "astrographia: %s: %s\n", f->name, err); bad++; }
+            else printf(_("  escritos %d cambios\n"), nchg);
+        }
+        hf_list_free(&l);
+        frame_free(f);
+    }
+    if (!apply) printf(_("\n(con --apply se escriben)\n"));
+    return bad ? 1 : 0;
+}
+
 int cli_main(int argc, char **argv) {
     int mode = 0;   /* 1 info, 2 detect */
     for (int i = 1; i < argc; i++) {
@@ -171,6 +239,7 @@ int cli_main(int argc, char **argv) {
         if (!strcmp(argv[i], "--solve")) mode = 3;
         if (!strcmp(argv[i], "--import-cfg")) mode = 4;
         if (!strcmp(argv[i], "--orbit")) mode = 5;
+        if (!strcmp(argv[i], "--fix-header")) mode = 6;
     }
     if (!mode) return -1;   /* not a command line call: open the window */
 
@@ -179,6 +248,7 @@ int cli_main(int argc, char **argv) {
     snprintf(cfgpath, sizeof cfgpath, "%s/astrographia/astrographia.ini", g_get_user_config_dir());
     config_load(&cfg, cfgpath);
     if (mode == 5) return cli_orbit(argc, argv, &cfg);
+    if (mode == 6) return cli_fix_header(argc, argv, &cfg);
     DetectParams dp;
     if (mode >= 3) config_detect_params(&cfg, &dp); else detect_defaults(&dp);
     const char *csv = NULL, *center = NULL, *logpath = NULL;

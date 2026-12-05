@@ -9,7 +9,7 @@ astrometría fotográfica que empezó en 1887.
 Está escrito en C con GTK2 y Cairo, sin otras dependencias. Compila tal cual en Slackware 15.0 (GTK 2.24) y en cualquier
 Linux o BSD que tenga GTK 2.24. Funciona bien en una PC con 4 GB de RAM.
 
-## Qué hace (versión 0.8)
+## Qué hace (versión 0.9)
 
 Se puede hacer la astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3, alinear y animar la
 serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC. Desde la 0.4 también calcula la órbita: una
@@ -140,6 +140,38 @@ La lista muestra para cada posición su O−C respecto del movimiento uniforme y
 **Incluir** se saca o se vuelve a poner una posición y los controles y el texto se rehacen al instante. Si quedan
 errores, al guardar pide confirmación.
 
+### Sanear las cabeceras (Imagen → Sanear las cabeceras…)
+Cada programa de captura escribe la cabecera FITS a su manera, y a muchas les falta algo que otro programa necesita.
+Astrographia revisa las cabeceras de toda la serie y propone qué **agregar** (lo que falta y se puede deducir), qué
+**corregir** (lo que está en una forma vieja o rota) y qué **avisos** revisar a mano (lo que no se arregla solo). Al
+abrir la serie, la línea de estado dice si hay algo para completar.
+
+- **Fecha y hora**: DATE-OBS en la forma de la norma (`2010-12-14T07:01:58`), armada desde la fecha vieja `DD/MM/AA`,
+  desde la fecha sola más TIME-OBS/UT/UTSTART, o desde DATE-BEG, DATE-AVG, MJD-OBS o JD; y a partir de ella **UT**,
+  **JD** y **MJD-OBS** (comienzo), **DATE-AVG** (mitad de la exposición) y **TIMESYS**. EXPTIME desde EXPOSURE,
+  XPOSURE o ITIME.
+- **Sitio**: SITELAT, SITELONG (este positiva) y SITEELEV desde OBSGEO-B/L/H, LAT-OBS/LONG-OBS, LATITUDE/LONGITUD
+  (la longitud de NOAO, positiva al oeste, se reconoce con el sitio de Preferencias) o desde Preferencias. Si MaxIm
+  dejó el sitio en 0, se corrige también AIRMASS.
+- **Coordenadas**: OBJCTRA/OBJCTDEC (las de Astrometrica y MaxIm) y RA/DEC en grados (N.I.N.A., Siril, ASTAP), una
+  desde la otra o desde el centro del WCS. EQUINOX desde EPOCH.
+- **Con hora, sitio y coordenadas**: altura y acimut del centro (OBJCTALT, OBJCTAZ), ángulo horario (OBJCTHA),
+  tiempo sidéreo (LST), **masa de aire** (AIRMASS, Hardie) y **JD-HELIO**, todo a mitad de la exposición.
+  Comparado con astropy: altura y acimut a menos de 0.01°, tiempo sidéreo a menos de 1 s, JD heliocéntrico a 0.05 s.
+- **Cámara y telescopio**: XBINNING (BINX, CCDSUM), XPIXSZ (PIXSIZE1), EGAIN (GAIN cuando está en e⁻/ADU, o
+  Preferencias), CCD-TEMP (CCD_TEMP, CCDTEMP…), FOCALLEN y APTDIA (en mm; si vienen en metros se corrigen),
+  INSTRUME, FILTER (FILTNAM, FILTER1…), IMAGETYP (OBSTYPE, FRAMETYP), OBSERVER y TELESCOP vacíos desde Preferencias.
+- **Formato**: números escritos entre comillas o con coma decimal (`'60,0'`) pasan a número.
+- **Avisos**: palabras repetidas con valores distintos, fechas futuras o de antes de 1995, el campo bajo el
+  horizonte (casi siempre una hora local en lugar de UT, o la longitud con el signo cambiado), AIRMASS u OBJCTALT
+  que no coinciden con el cálculo, GAIN que es un ajuste de la cámara y no e⁻/ADU, OBJECT vacío, sin EQUINOX…
+
+La lista agrupa cada cambio por palabra clave, con las imágenes adentro, para tildar o destildar todo junto o
+imagen por imagen. Al escribir, **solo se reescribe la cabecera** (los píxeles quedan iguales byte por byte, por un
+archivo temporal), cada palabra lleva `[Astrographia]` al final del comentario si entra, y una línea HISTORY dice de
+dónde salió: `HISTORY Astrographia 0.9 2026-12-04: AIRMASS added from OBJCTRA, OBJCTDEC, SITELAT, SITELONG, DATE-OBS`.
+Opcionalmente guarda antes una copia `.bak` de cada archivo.
+
 ### Vista
 - Panel izquierdo angosto: imagen, hora UT a mitad de exposición y exposición.
 - **Histograma de Photometria** a la derecha: manijas de negro y blanco, rueda para hacer zoom en el histograma, botón
@@ -209,6 +241,8 @@ astrographia --detect imagen.fits                # lista de estrellas en la term
 astrographia --detect --csv estrellas.csv *.fits # tablas CSV (estrellas.csv.1, .2, … con varias imágenes)
 astrographia --solve --refs imagen.fits          # reducción de placa y residuos de las estrellas de referencia
 astrographia --import-cfg Astrometrica.cfg       # toma sitio, instrumento y parámetros de Astrometrica
+astrographia --fix-header *.fits                 # lista lo que se puede completar o corregir en las cabeceras
+astrographia --fix-header --apply --backup *.fits  # y lo escribe (solo la cabecera), con copia .bak
 astrographia --solve --wcs --log red.log *.fits  # reduce, guarda el WCS en cada imagen y escribe el registro
 astrographia --orbit noche1.txt noche2.psv       # órbita y efemérides a partir de reportes al MPC
 astrographia --orbit reportes.txt --list         # los objetos que hay en los reportes
@@ -225,6 +259,9 @@ Preferencias → Catálogo.
 
 Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (centroide sin ajuste gaussiano),
 `--gain G` (e⁻/ADU si la cabecera no trae EGAIN ni GAIN) y `--mid` (DATE-OBS marca la mitad de la exposición).
+
+Opciones de `--fix-header`: `--apply` (escribe), `--backup` (copia `.bak` antes) y `--only AIRMASS,JD-HELIO` (solo
+esas palabras). El sitio, el observador y el equipo salen de la configuración.
 
 ## Convenciones
 
@@ -247,15 +284,16 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 | 0.5 | Fotometría en la banda del filtro (G, V, R, I, g, r, i desde Gaia G y BP−RP), estrellas de color solar para el punto cero, aviso de filtros mezclados |
 | 0.6 | Velocidad del blink, aviso de imágenes sin calibrar, panel derecho más angosto |
 | 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
-| **0.8** | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
-| 0.9 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
-| 0.10 | Objetos móviles: *track & stack* y búsqueda automática de objetos nuevos |
+| 0.8 | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
+| **0.9** | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
+| 0.10 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
+| 0.11 | Objetos móviles: *track & stack* y búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
 
 ## Núcleo común
 
 La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS, tiempos, catálogos, emparejado
-por triángulos y alineado, reducción de placa, órbitas) es C99 con libm, sin GTK, y se comparte con Photometria. Se
+por triángulos y alineado, reducción de placa, órbitas, saneamiento de cabeceras) es C99 con libm, sin GTK, y se comparte con Photometria. Se
 prueba sola con `make check`. `core/erfa/` trae dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y
 los planetas), con su licencia BSD.
 
