@@ -1,5 +1,6 @@
 /* Astrographia — configuration. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "config.h"
+#include "version.h"
 #include "../core/photband.h"
 #include "i18n.h"
 
@@ -258,4 +259,19 @@ void config_tel_line(const Config *c, char *out, size_t len) {
     snprintf(d, sizeof d, "%s", c->tel_design[0] ? c->tel_design : "Reflector");
     for (char *p = d; *p; p++) *p = (char)tolower((unsigned char)*p);
     snprintf(out, len, "%.2f-m%s %s + %s", c->tel_aperture, fr, d, c->detector[0] ? c->detector : "CCD");
+}
+
+void config_hfconfig(const Config *c, HfConfig *h) {
+    hf_config_init(h);
+    if (c->lat != 0 || c->lon != 0) { h->lat = c->lat; h->lon = c->lon; h->elev = c->alt; }
+    snprintf(h->observer, sizeof h->observer, "%s", c->observer);
+    char tel[200];
+    config_tel_line(c, tel, sizeof tel);
+    snprintf(h->telescope, sizeof h->telescope, "%s", tel);
+    h->focal_mm = c->focal_mm;
+    h->pixel_um = c->pix_w_um;
+    h->gain = c->dp.gain > 0 && c->dp.gain != 1 ? c->dp.gain : 0;
+    h->aperture_mm = c->tel_aperture * 1000;
+    h->date_is_mid = c->date_is_mid;
+    snprintf(h->software, sizeof h->software, "Astrographia %s", AG_VERSION);
 }
