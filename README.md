@@ -144,9 +144,9 @@ La lista muestra para cada posición su O−C respecto del movimiento uniforme y
 **Incluir** se saca o se vuelve a poner una posición y los controles y el texto se rehacen al instante. Si quedan
 errores, al guardar pide confirmación.
 
-### Sanear las cabeceras (Imagen → Sanear las cabeceras…)
+### Sanear las cabeceras (desde la 0.9)
 Cada programa de captura escribe la cabecera FITS a su manera, y a muchas les falta algo que otro programa necesita.
-Astrographia revisa las cabeceras de toda la serie y propone qué **agregar** (lo que falta y se puede deducir), qué
+**Imagen → Sanear las cabeceras…** revisa las cabeceras de toda la serie y propone qué **agregar** (lo que falta y se puede deducir), qué
 **corregir** (lo que está en una forma vieja o rota) y qué **avisos** revisar a mano (lo que no se arregla solo). Al
 abrir la serie, la línea de estado dice si hay algo para completar.
 
@@ -323,6 +323,9 @@ los planetas), con su licencia BSD.
   `app_icon` (el ícono) y `sculptor_icons` (la barra de herramientas).
 - Dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y los planetas), en `core/erfa/`, con su licencia BSD.
 - El núcleo (`core/`) se comparte con Photometria.
+- El saneamiento de cabeceras (`core/hdrfix` y la ventana `src/hdrfixui`) es el mismo archivo en Photometria. Usa la
+  precesión y el Sol de Meeus (*Astronomical Algorithms*), la masa de aire de Hardie (1962) y de Kasten y Young
+  (1989), y las palabras clave de la norma FITS 4.0, de la convención SBFITSEXT (SBIG, MaxIm DL) y de NOAO/IRAF.
 
 ## Autor
 
