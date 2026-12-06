@@ -130,10 +130,16 @@ install-icon:
 icon:
 	python3 tools/app_icon.py art/splash/astrographia-cielo.svg astrographia art/icon && mv art/icon/app_icon_img.h src/
 
+# lo que puso install, sin preguntar (para paquetes); ./uninstall.sh además ofrece borrar los archivos del usuario
 uninstall:
 	rm -f $(DESTDIR)$(PREFIX)/bin/$(APP) $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
 	for l in $(LINGUAS); do rm -f $(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/astrographia.mo; done
 	rm -rf $(DESTDIR)$(DATADIR)
+	for s in $(ICON_SIZES); do rm -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps/astrographia.png; done
+	rm -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/astrographia.svg
+	if [ -z "$(DESTDIR)" ] && { [ -f $(PREFIX)/share/icons/hicolor/index.theme ] || \
+	     [ -f $(PREFIX)/share/icons/hicolor/icon-theme.cache ]; }; then \
+	  gtk-update-icon-cache -q -f -t $(PREFIX)/share/icons/hicolor || true; fi
 
 clean:
 	rm -rf locale

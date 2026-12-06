@@ -249,6 +249,24 @@ msgfmt --version                      # viene con gettext
 
 Las pruebas (`make test`) no necesitan GTK: alcanza con un compilador de C. `make check` sigue andando: es lo mismo que `make test`.
 
+### Desinstalar
+
+```sh
+./uninstall.sh              # desde la carpeta del código; con sudo si hace falta
+./uninstall.sh --dry-run    # muestra lo que borraría, sin borrar nada
+```
+
+Busca dónde quedó instalado el programa (o se le indica con `--prefix /usr`) y borra todo lo que puso
+`make install` o el instalador de la suite: el programa, sus datos en `PREFIX/share/astrographia`, las traducciones,
+la entrada del menú y los íconos. Después **pregunta si se borran también los archivos del usuario** de Astrographia:
+la configuración (`~/.config/astrographia`), la lista de observatorios del MPC (`~/.local/share/astrographia`) y los
+catálogos de VizieR guardados (`~/.cache/astrographia`). Con `--purge` los borra sin preguntar y con `--keep-data` los
+deja.
+
+Lo que Astrographia comparte con otras apps **no se borra nunca**: el idioma y el perfil del observador
+(`~/.config/sculptor-astro-soft/`) y los paquetes de catálogos de Uranographia. `make uninstall` borra solo lo
+instalado, sin preguntar (sirve para armar paquetes, con `DESTDIR`).
+
 ## Uso
 
 ### Línea de comandos
