@@ -121,8 +121,10 @@ install-icon:
 	  install -m 644 art/icon/astrographia-$$s.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps/astrographia.png; done
 	install -d $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps
 	install -m 644 art/icon/astrographia.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/
-	if [ -z "$(DESTDIR)" ] && [ -f $(PREFIX)/share/icons/hicolor/index.theme ]; then \
-	  gtk-update-icon-cache -q $(PREFIX)/share/icons/hicolor || true; fi
+# si ya hay una caché de íconos en este PREFIX, se rehace: con una caché vieja el menú no ve el ícono nuevo
+	if [ -z "$(DESTDIR)" ] && { [ -f $(PREFIX)/share/icons/hicolor/index.theme ] || \
+	     [ -f $(PREFIX)/share/icons/hicolor/icon-theme.cache ]; }; then \
+	  gtk-update-icon-cache -q -f -t $(PREFIX)/share/icons/hicolor || true; fi
 
 # Redraws art/icon and src/app_icon_img.h (needs rsvg-convert)
 icon:
