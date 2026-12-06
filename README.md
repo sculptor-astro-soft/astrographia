@@ -252,20 +252,21 @@ Las pruebas (`make test`) no necesitan GTK: alcanza con un compilador de C. `mak
 ### Desinstalar
 
 ```sh
-./uninstall.sh              # desde la carpeta del código; con sudo si hace falta
-./uninstall.sh --dry-run    # muestra lo que borraría, sin borrar nada
+./uninstall.sh                                   # desde el código fuente
+/usr/local/share/astrographia/uninstall.sh   # sin el código: make install deja una copia
 ```
 
-Busca dónde quedó instalado el programa (o se le indica con `--prefix /usr`) y borra todo lo que puso
-`make install` o el instalador de la suite: el programa, sus datos en `PREFIX/share/astrographia`, las traducciones,
-la entrada del menú y los íconos. Después **pregunta si se borran también los archivos del usuario** de Astrographia:
-la configuración (`~/.config/astrographia`), la lista de observatorios del MPC (`~/.local/share/astrographia`) y los
-catálogos de VizieR guardados (`~/.cache/astrographia`). Con `--purge` los borra sin preguntar y con `--keep-data` los
-deja.
+Borra **solo Astrographia**: el programa, sus datos, las traducciones, la entrada del menú, el ícono y la documentación.
+Después **pregunta si se borran también tus archivos de Astrographia** (`~/.local/share/astrographia`, `~/.config/astrographia`,
+`~/.cache/astrographia`); por omisión se conservan. Si hace falta, pide `sudo` solo; los archivos que borra son los del
+usuario que lo llamó.
 
-Lo que Astrographia comparte con otras apps **no se borra nunca**: el idioma y el perfil del observador
-(`~/.config/sculptor-astro-soft/`) y los paquetes de catálogos de Uranographia. `make uninstall` borra solo lo
-instalado, sin preguntar (sirve para armar paquetes, con `DESTDIR`).
+**Nunca toca lo que comparten todas las apps** (`~/.config/sculptor-astro-soft`: el idioma y el perfil del
+observador). Eso se ofrece borrar solo al desinstalar la suite entera, con `observatorium/uninstall.sh`.
+
+Busca solo dónde está instalada (si no, en `/usr/local`); para otro lugar, `--prefix`. Sin preguntas: `--purge` borra
+también tus archivos y `--keep-data` los conserva; `--dry-run` muestra lo que borraría. `make uninstall` borra solo
+lo instalado.
 
 ## Uso
 

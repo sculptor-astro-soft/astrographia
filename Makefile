@@ -113,6 +113,7 @@ install: $(APP) $(MO)
 	sed "s|@DATADIR@|$(DATADIR)|" astrographia.desktop > $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
 	chmod 644 $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
 	$(MAKE) install-icon
+	install -m 755 uninstall.sh $(DESTDIR)$(DATADIR)/uninstall.sh
 
 # The icon of Astrographia: the drawing of its splash medallion (art/icon, made by `make icon`)
 ICON_SIZES = 16 22 24 32 48 64 128 256
@@ -130,16 +131,10 @@ install-icon:
 icon:
 	python3 tools/app_icon.py art/splash/astrographia-cielo.svg astrographia art/icon && mv art/icon/app_icon_img.h src/
 
-# lo que puso install, sin preguntar (para paquetes); ./uninstall.sh además ofrece borrar los archivos del usuario
+# Lo instalado, sin preguntar y sin tocar los archivos del usuario (para eso, ./uninstall.sh).
+# Con un PREFIX en la carpeta personal, deja la carpeta de datos si también tiene archivos del usuario.
 uninstall:
-	rm -f $(DESTDIR)$(PREFIX)/bin/$(APP) $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
-	for l in $(LINGUAS); do rm -f $(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/astrographia.mo; done
-	rm -rf $(DESTDIR)$(DATADIR)
-	for s in $(ICON_SIZES); do rm -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps/astrographia.png; done
-	rm -f $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/astrographia.svg
-	if [ -z "$(DESTDIR)" ] && { [ -f $(PREFIX)/share/icons/hicolor/index.theme ] || \
-	     [ -f $(PREFIX)/share/icons/hicolor/icon-theme.cache ]; }; then \
-	  gtk-update-icon-cache -q -f -t $(PREFIX)/share/icons/hicolor || true; fi
+	sh uninstall.sh --prefix $(DESTDIR)$(PREFIX) --keep-data --yes
 
 clean:
 	rm -rf locale
