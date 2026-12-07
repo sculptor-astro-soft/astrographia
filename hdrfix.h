@@ -15,9 +15,9 @@
  * Keywords of other programs that mean the same are read too (EXPOSURE, XPOSURE, ITIME, TIME-OBS, UTSTART, BINX,
  * CCDSUM, PIXSIZE1, CCDTEMP, FILTNAM, OBSTYPE, OBSGEO-B/L/H, LAT-OBS/LONG-OBS, LATITUDE/LONGITUD...).
  *
- * The same file lives in Astrographia (core/) and Photometria (core/ag/), on top of the Header of each one; it only
- * needs from fits.h: Header with its count n, HDR_CARD(h, i) (the 80 columns of card i), hdr_append_raw and
- * hdr_add_history. C99 + libm.
+ * Shared by Astrographia and Photometria, on top of the Header of each one (fitshdr.h, SAC_HOST_HEADER): it only
+ * needs Header with its count n, HDR_CARD(h, i) (the 80 columns of card i), hdr_append_raw and hdr_add_history.
+ * C99 + libm.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef HDRFIX_H
 #define HDRFIX_H
