@@ -11,6 +11,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
 
 #include "about.h"
 #include "cli.h"
@@ -22,6 +24,9 @@
 #include "orbreport.h"
 #include "repcheck.h"
 #include "hdrfixui.h"
+#include "astfield.h"
+#include "tasks.h"
+#include "../core/timeconv.h"
 #include "../core/photband.h"
 #include "../core/track.h"
 #include "../core/profile.h"
@@ -105,9 +110,22 @@ static struct {
     int have_orb;
     struct { const Frame *f; int ver; double x, y, r; int ok; } pred[128];
     int npred;
+
+    /* known asteroids (MPCORB / astorb) and own orbits on the images */
+    MpcDb astdb;
+    int astdb_ok;
+    AstField af;
+    int af_ok, af_stale, show_ast, ast_busy, ast_pending, ast_req_ver, ast_reopen_pending, ast_identify_after, ast_updating;
+    int ast_sel, astc_ver;
+    struct { const Frame *f; int ver; double *xy; } astc[16];
+    OrbitJob *own;
+    int nown;
+    GtkWidget *ast_scale, *ast_view, *ast_info;
+    GtkListStore *ast_store;
 } A;
 
 static void detect_params(DetectParams *dp) { config_detect_params(&A.cfg, dp); }
+static void ast_series_changed(void);
 
 static void fill_refs(void);
 static void fill_meas(void);
@@ -456,6 +474,7 @@ static void draw_prediction(cairo_t *cr, const Frame *f) {
     cairo_move_to(cr, sx + 14, sy + 14); cairo_show_text(cr, t);
 }
 
+static void draw_asteroids(cairo_t *cr, const Frame *f, int w, int h);
 static void draw_all(cairo_t *cr, int w, int h) {
     if (A.dirty || !A.surf || A.surf_w != w || A.surf_h != h) { render_image(w, h); A.dirty = 0; }
     cairo_set_source_surface(cr, A.surf, 0, 0);
@@ -556,6 +575,7 @@ static void draw_all(cairo_t *cr, int w, int h) {
         }
     }
     draw_prediction(cr, f);
+    draw_asteroids(cr, f, w, h);
     if (A.tr_drag) {   /* the trail being drawn */
         if (A.night) cairo_set_source_rgb(cr, 1, 0.2, 0.2); else cairo_set_source_rgb(cr, 0.3, 1, 0.4);
         cairo_set_line_width(cr, 1.5);
@@ -756,6 +776,7 @@ static void update_sensitivity(void) {
     gtk_action_set_sensitive(gtk_action_group_get_action(A.actions, "Align"), A.nfr > 1);
     gtk_action_set_sensitive(gtk_action_group_get_action(A.actions, "Catalog"), f && f->solved);
     gtk_action_set_sensitive(gtk_action_group_get_action(A.actions, "Report"), A.nmeas > 0);
+    gtk_action_set_sensitive(gtk_action_group_get_action(A.actions, "Identify"), A.nmeas > 0);
 }
 
 /* Shows frame i. The view (centre and zoom) is kept, so the series can be compared. */
@@ -943,6 +964,7 @@ static void open_files(char **paths, int n) {
         if (nfix) g_snprintf(fixmsg, sizeof fixmsg, ngettext(" · a las cabeceras les falta %d dato que se puede deducir (Imagen → Sanear las cabeceras)",
                                                              " · a las cabeceras les faltan %d datos que se pueden deducir (Imagen → Sanear las cabeceras)", nfix), nfix);
         say(ngettext("%d imagen en la serie%s%s", "%d imágenes en la serie%s%s", A.nfr), A.nfr, bandmsg, fixmsg);
+        ast_series_changed();
         check_calibration();
         auto_align();
     } else say(" ");
@@ -1000,6 +1022,7 @@ static void close_frame(int i) {
     if (i < 0 || i >= A.nfr) return;
     remove_meas_of(A.fr[i]);
     if (A.ref_frame == A.fr[i]) { A.aligned = 0; A.ref_frame = NULL; }
+    for (int k = 0; k < 16; k++) if (A.astc[k].f == A.fr[i]) A.astc[k].f = NULL;
     frame_free(A.fr[i]);
     memmove(A.fr + i, A.fr + i + 1, (size_t)(A.nfr - i - 1) * sizeof(Frame *));
     A.nfr--;
@@ -1205,6 +1228,7 @@ static void on_flipx(GtkToggleAction *t, gpointer d) { (void)d; A.flipx = gtk_to
 static void on_flipy(GtkToggleAction *t, gpointer d) { (void)d; A.flipy = gtk_toggle_action_get_active(t); rerender(); save_settings(); }
 
 static void on_night(GtkToggleAction *t, gpointer d) {
+    tasks_set_night(gtk_toggle_action_get_active(t));
     (void)d;
     A.night = gtk_toggle_action_get_active(t);
     apply_theme();
@@ -1320,6 +1344,7 @@ static int ask_center(const char *why);
 
 static int reduce_one(int i, const double *hint, char *msg, size_t len) {
     A.orb_ver++;                  /* the plate changes: the predicted places of the orbit too */
+    ast_series_changed();
     Frame *f = A.fr[i];
     if (!frame_ready(f)) { g_snprintf(msg, len, _("no se pudo leer la imagen")); return -1; }
     const double *h = hint ? hint : (A.have_hint ? A.hint : NULL);
@@ -2879,6 +2904,870 @@ static void orb_download(GtkButton *b, gpointer p) {
     sites_free(&l);
 }
 
+/* ------------------------------------------------------------------ known asteroids and own orbits */
+
+enum { AC_NAME, AC_MAG, AC_RATE, AC_PA, AC_FAM, AC_IDX, AC_N };
+
+/* the colour of a family; at night only shades of red */
+static void fam_color(cairo_t *cr, int fam, double a) {
+    static const double C[FAM_N + 1][3] = {
+        { 1.00, 0.30, 0.30 },   /* NEA */
+        { 1.00, 0.60, 0.20 },   /* Mars-crosser */
+        { 0.35, 0.85, 1.00 },   /* main belt */
+        { 0.70, 1.00, 0.40 },   /* Hungaria */
+        { 1.00, 0.90, 0.30 },   /* Hilda */
+        { 0.75, 0.55, 1.00 },   /* Jupiter trojan */
+        { 0.85, 0.85, 1.00 },   /* Centaur */
+        { 0.85, 0.85, 1.00 },   /* TNO */
+        { 0.80, 0.80, 0.80 },   /* other */
+        { 0.95, 0.35, 0.95 },   /* own orbit */
+    };
+    int k = fam < 0 || fam > FAM_N ? FAM_OTHER : fam;
+    if (A.night) { double v = k == FAM_NEA || k == FAM_OWN ? 1.0 : 0.7; cairo_set_source_rgba(cr, v, 0, 0, a); return; }
+    cairo_set_source_rgba(cr, C[k][0], C[k][1], C[k][2], a);
+}
+
+static const char *fam_label(int fam) {
+    switch (fam) {
+    case FAM_NEA: return _("NEA");
+    case FAM_MARS: return _("cruza Marte");
+    case FAM_MBA: return _("cinturón");
+    case FAM_HUNGARIA: return "Hungaria";
+    case FAM_HILDA: return "Hilda";
+    case FAM_TROJAN: return _("troyano");
+    case FAM_CENTAUR: return _("centauro");
+    case FAM_TNO: return "TNO";
+    case FAM_OWN: return _("órbita propia");
+    default: return "";
+    }
+}
+
+/* the minutes the arrow shows: the setting, or the span of the series (half an hour for a single image) */
+static double arrow_minutes(void) {
+    if (A.cfg.ast_arrow_min > 0) return A.cfg.ast_arrow_min;
+    double t0 = 1e18, t1 = -1e18;
+    for (int i = 0; i < A.nfr; i++) if (A.fr[i]->have_time) { t0 = fmin(t0, A.fr[i]->et.jd_mid); t1 = fmax(t1, A.fr[i]->et.jd_mid); }
+    double span = t1 > t0 ? (t1 - t0) * 1440 : 0;
+    return span > 5 ? span : 30;
+}
+
+static int ast_visible(const AstObj *o) {
+    if (o->fam == FAM_OWN) return 1;
+    return isfinite(o->mag) && o->mag <= A.cfg.ast_mag;
+}
+
+/* places on one image, cached: x, y now and at the end of the arrow (image pixels from 0) */
+static const double *ast_xy(const Frame *f) {
+    if (!A.af_ok || !f->have_time || (!f->solved && !f->wcs.valid)) return NULL;
+    for (int i = 0; i < 16; i++)
+        if (A.astc[i].f == f && A.astc[i].ver == A.astc_ver && A.astc[i].xy) return A.astc[i].xy;
+    int k = (int)(A.tick++ % 16);
+    g_free(A.astc[k].xy);
+    double *xy = g_new(double, 4 * (A.af.n ? A.af.n : 1));
+    double am = arrow_minutes();
+    for (int i = 0; i < A.af.n; i++) {
+        const AstObj *o = &A.af.o[i];
+        double ra, dec, x, y;
+        xy[4 * i] = xy[4 * i + 1] = xy[4 * i + 2] = xy[4 * i + 3] = NAN;
+        astfield_place(&A.af, o, A.own, f->et.jd_mid, &ra, &dec, NULL);
+        if (isfinite(ra) && sky2pix_any(f, ra, dec, &x, &y)) { xy[4 * i] = x; xy[4 * i + 1] = y; }
+        astfield_place(&A.af, o, A.own, f->et.jd_mid + am / 1440, &ra, &dec, NULL);
+        if (isfinite(ra) && sky2pix_any(f, ra, dec, &x, &y)) { xy[4 * i + 2] = x; xy[4 * i + 3] = y; }
+    }
+    A.astc[k].f = f; A.astc[k].ver = A.astc_ver; A.astc[k].xy = xy;
+    return xy;
+}
+
+static void draw_asteroids(cairo_t *cr, const Frame *f, int w, int h) {
+    if (!A.show_ast) return;
+    const double *xy = ast_xy(f);
+    if (!xy) return;
+    double scale = f->solved ? f->plate.scale : f->wcs.valid ? wcs_scale(&f->wcs) : 1;
+    int nvis = 0;
+    for (int i = 0; i < A.af.n; i++) if (ast_visible(&A.af.o[i])) nvis++;
+    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_NORMAL);
+    cairo_set_font_size(cr, 10);
+    double lab[64][4]; int nlab = 0;      /* the names already written, so as not to write one over another */
+    for (int i = 0; i < A.af.n; i++) {
+        const AstObj *o = &A.af.o[i];
+        if (!ast_visible(o) || !isfinite(xy[4 * i])) continue;
+        double sx, sy; f2s(f, xy[4 * i], xy[4 * i + 1], &sx, &sy);
+        if (sx < -60 || sy < -60 || sx > w + 60 || sy > h + 60) continue;
+        int sel = i == A.ast_sel;
+        fam_color(cr, o->fam, 1);
+        cairo_set_line_width(cr, sel ? 2.2 : 1.3);
+        double r = sel ? 10 : 7;
+        cairo_new_path(cr);
+        cairo_arc(cr, sx, sy, r, 0, 2 * M_PI);
+        cairo_stroke(cr);
+        /* own orbits: how far it may be */
+        if (o->fam == FAM_OWN && o->unc > 0 && scale > 0) {
+            double ru = o->unc / scale * A.zoom;
+            if (ru > r + 3 && ru < 20000) {
+                double dash[] = { 5, 4 };
+                cairo_set_dash(cr, dash, 2, 0);
+                cairo_set_line_width(cr, 1.0);
+                cairo_new_path(cr); cairo_arc(cr, sx, sy, ru, 0, 2 * M_PI); cairo_stroke(cr);
+                cairo_set_dash(cr, NULL, 0, 0);
+            }
+        }
+        /* the motion: an arrow to where it will be */
+        if (isfinite(xy[4 * i + 2])) {
+            double ex, ey; f2s(f, xy[4 * i + 2], xy[4 * i + 3], &ex, &ey);
+            double dx = ex - sx, dy = ey - sy, L = hypot(dx, dy);
+            if (L > 1e-6) {
+                double ux = dx / L, uy = dy / L;
+                if (L < r + 14) { ex = sx + ux * (r + 14); ey = sy + uy * (r + 14); L = r + 14; }
+                cairo_set_line_width(cr, sel ? 1.8 : 1.1);
+                cairo_move_to(cr, sx + ux * r, sy + uy * r);
+                cairo_line_to(cr, ex, ey);
+                cairo_stroke(cr);
+                cairo_move_to(cr, ex, ey);
+                cairo_line_to(cr, ex - 7 * ux + 3.5 * uy, ey - 7 * uy - 3.5 * ux);
+                cairo_line_to(cr, ex - 7 * ux - 3.5 * uy, ey - 7 * uy + 3.5 * ux);
+                cairo_close_path(cr);
+                cairo_fill(cr);
+            }
+        }
+        /* the name, unless there are too many and this one is faint */
+        if (sel || nvis <= 60 || i < 60 || o->fam == FAM_OWN) {
+            char t[80];
+            if (isfinite(o->mag)) g_snprintf(t, sizeof t, "%s  %.1f", o->name, o->mag);
+            else g_snprintf(t, sizeof t, "%s", o->name);
+            cairo_text_extents_t te; cairo_text_extents(cr, t, &te);
+            double lx = sx + r + 3, ly = sy - r - 1;
+            for (int tries = 0; tries < 6; tries++) {
+                int hit = 0;
+                for (int k = 0; k < nlab && !hit; k++)
+                    hit = lx < lab[k][2] && lx + te.x_advance > lab[k][0] && ly - 10 < lab[k][3] && ly > lab[k][1];
+                if (!hit) break;
+                ly += 12;
+            }
+            if (nlab < 64) { lab[nlab][0] = lx; lab[nlab][1] = ly - 10; lab[nlab][2] = lx + te.x_advance; lab[nlab][3] = ly; nlab++; }
+            cairo_move_to(cr, lx, ly);
+            cairo_show_text(cr, t);
+        }
+    }
+}
+
+static void ast_fill_list(void) {
+    if (!A.ast_store) return;
+    gtk_list_store_clear(A.ast_store);
+    if (!A.af_ok) return;
+    for (int i = 0; i < A.af.n; i++) {
+        const AstObj *o = &A.af.o[i];
+        if (!ast_visible(o)) continue;
+        GtkTreeIter it;
+        gtk_list_store_append(A.ast_store, &it);
+        char m[16] = "", r[16], p[16];
+        if (isfinite(o->mag)) g_snprintf(m, sizeof m, "%.1f", o->mag);
+        g_snprintf(r, sizeof r, "%.2f", o->rate);
+        g_snprintf(p, sizeof p, "%.0f°", o->pa);
+        gtk_list_store_set(A.ast_store, &it, AC_NAME, o->name, AC_MAG, m, AC_RATE, r, AC_PA, p, AC_FAM, fam_label(o->fam), AC_IDX, i, -1);
+    }
+    char t[160];
+    int n = gtk_tree_model_iter_n_children(GTK_TREE_MODEL(A.ast_store), NULL);
+    if (A.af.db_epoch > 0) {
+        int y, mo, d, hh, mi; double s;
+        cal_from_jd(A.af.db_epoch, &y, &mo, &d, &hh, &mi, &s);
+        g_snprintf(t, sizeof t, _("%d en el campo hasta V %.1f · %s, época %04d-%02d-%02d"), n, A.cfg.ast_mag, A.af.source, y, mo, d);
+    } else g_snprintf(t, sizeof t, _("%d en el campo (solo órbitas propias)"), n);
+    if (A.ast_info) gtk_label_set_text(GTK_LABEL(A.ast_info), t);
+}
+
+/* the circle that holds every image of the series, and the middle of its times */
+static int ast_geometry(double *ra0, double *dec0, double *rad, double *jd) {
+    double ux = 0, uy = 0, uz = 0, t = 0;
+    int n = 0;
+    for (int i = 0; i < A.nfr; i++) {
+        const Frame *f = A.fr[i];
+        double ra, dec;
+        if (!f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra, &dec)) continue;
+        ux += cos(dec * M_PI / 180) * cos(ra * M_PI / 180); uy += cos(dec * M_PI / 180) * sin(ra * M_PI / 180); uz += sin(dec * M_PI / 180);
+        t += f->et.jd_mid; n++;
+    }
+    if (!n) return 0;
+    double L = sqrt(ux * ux + uy * uy + uz * uz);
+    *ra0 = fmod(atan2(uy, ux) * 180 / M_PI + 360, 360); *dec0 = asin(uz / L) * 180 / M_PI;
+    *jd = t / n;
+    double rmax = 0;
+    for (int i = 0; i < A.nfr; i++) {
+        const Frame *f = A.fr[i];
+        double cx[4] = { 0, f->w, 0, f->w }, cy[4] = { 0, 0, f->h, f->h };
+        for (int k = 0; k < 4; k++) {
+            double ra, dec;
+            if (!f->have_time || !frame_pix2sky(f, cx[k], cy[k], &ra, &dec)) continue;
+            double c = sin(dec * M_PI / 180) * sin(*dec0 * M_PI / 180) + cos(dec * M_PI / 180) * cos(*dec0 * M_PI / 180) * cos((ra - *ra0) * M_PI / 180);
+            rmax = fmax(rmax, acos(c > 1 ? 1 : c) * 180 / M_PI);
+        }
+    }
+    *rad = rmax + 0.03;
+    return 1;
+}
+
+typedef struct {
+    AstField f;
+    OrbitJob *own;
+    int nown, ver;
+    const MpcDb *db;
+    Site site;
+    int site_ok;
+    double jd, ra0, dec0, rad, mag;
+} AstJob;
+
+static int ast_job_progress(void *ud, double fr) { Task *t = ud; task_progress(t, fr, NULL); return task_cancelled(t); }
+
+static int ast_job_run(Task *t, gpointer ud, char *err, size_t errlen) {
+    AstJob *j = ud;
+    int n = astfield_search(&j->f, j->db, j->own, j->nown, &j->site, j->site_ok, j->jd, j->ra0, j->dec0, j->rad, j->mag, ast_job_progress, t);
+    if (n < 0) { g_snprintf(err, errlen, "%s", _("cancelado")); return -1; }
+    return 0;
+}
+
+static void own_copy_free(OrbitJob *o, int n) { for (int i = 0; i < n; i++) free(o[i].o); g_free(o); }
+
+static void ast_request(void);
+static void act_identify(GtkAction *a, gpointer d);
+static void ast_reopen_db(void);
+
+static void ast_job_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t; (void)err;
+    AstJob *j = ud;
+    A.ast_busy = 0;
+    if (ok && j->ver == A.ast_req_ver) {
+        astfield_free(&A.af);
+        A.af = j->f;
+        A.af_ok = 1;
+        A.astc_ver++;
+        ast_fill_list();
+        redraw();
+        int nv = 0;
+        for (int i = 0; i < A.af.n; i++) if (ast_visible(&A.af.o[i])) nv++;
+        if (!A.af.site_ok) say(_("%d asteroides en el campo (geocéntrico: falta el sitio en Preferencias)"), nv);
+        else if (A.af.db_epoch > 0 && fabs(A.af.jd_ref - A.af.db_epoch) > 730)
+            say(_("%d asteroides en el campo; las órbitas son de otra época (%.0f años): pueden faltar algunos"), nv, fabs(A.af.jd_ref - A.af.db_epoch) / 365.25);
+        else say(_("%d asteroides en el campo hasta V %.1f"), nv, A.cfg.ast_mag);
+    } else astfield_free(&j->f);
+    own_copy_free(j->own, j->nown);
+    g_free(j);
+    if (A.ast_reopen_pending) { A.ast_reopen_pending = 0; ast_reopen_db(); return; }
+    if (A.ast_pending) { A.ast_pending = 0; ast_request(); return; }
+    if (A.ast_identify_after && A.af_ok) { A.ast_identify_after = 0; act_identify(NULL, NULL); }
+}
+
+static void ast_offer_download(void);
+
+/* look for the asteroids of the series again (in the background) */
+static void ast_request(void) {
+    if (!A.show_ast && !A.ast_identify_after) return;
+    if (A.ast_busy) { A.ast_pending = 1; return; }
+    double ra0, dec0, rad, jd;
+    if (!ast_geometry(&ra0, &dec0, &rad, &jd)) {
+        if (A.nfr) say(_("Para mostrar los asteroides hace falta la placa (R) o un WCS en la cabecera, y la hora de las imágenes"));
+        return;
+    }
+    if (!A.astdb_ok && !A.nown) { ast_offer_download(); return; }
+    AstJob *j = g_new0(AstJob, 1);
+    j->db = A.astdb_ok ? &A.astdb : NULL;
+    j->nown = A.nown;
+    j->own = g_new0(OrbitJob, A.nown ? A.nown : 1);
+    for (int i = 0; i < A.nown; i++) {
+        j->own[i] = A.own[i];
+        j->own[i].o = malloc((size_t)(A.own[i].n ? A.own[i].n : 1) * sizeof(Obs));
+        memcpy(j->own[i].o, A.own[i].o, (size_t)A.own[i].n * sizeof(Obs));
+    }
+    j->site_ok = site_from_config(&A.cfg, &j->site);
+    j->jd = jd; j->ra0 = ra0; j->dec0 = dec0; j->rad = rad;
+    j->mag = fmax(A.cfg.ast_mag, 18) + 1;
+    j->ver = ++A.ast_req_ver;
+    A.ast_busy = 1;
+    task_thread(_("Asteroides del campo"), ast_job_run, ast_job_done, j);
+}
+
+static void on_ast_toggle(GtkToggleAction *t, gpointer d) {
+    (void)d;
+    A.show_ast = gtk_toggle_action_get_active(t);
+    if (A.show_ast && (!A.af_ok || A.af_stale)) { A.af_stale = 0; ast_request(); }
+    redraw();
+}
+
+static void on_ast_mag(GtkRange *r, gpointer d) {
+    (void)d;
+    A.cfg.ast_mag = gtk_range_get_value(r);
+    if (A.af_ok && A.cfg.ast_mag > A.af.mag_lim && A.show_ast) ast_request();
+    ast_fill_list();
+    redraw();
+}
+
+/* the series changed (images opened or closed, plates reduced): the field has to be looked for again */
+static void ast_series_changed(void) {
+    A.astc_ver++;
+    if (A.show_ast) ast_request(); else A.af_stale = 1;
+}
+
+static void on_ast_row(GtkTreeView *tv, GtkTreePath *path, GtkTreeViewColumn *c, gpointer d) {
+    (void)c; (void)d;
+    GtkTreeIter it;
+    if (!gtk_tree_model_get_iter(gtk_tree_view_get_model(tv), &it, path)) return;
+    int k; gtk_tree_model_get(gtk_tree_view_get_model(tv), &it, AC_IDX, &k, -1);
+    A.ast_sel = k;
+    Frame *f = cur_frame();
+    const double *xy = f ? ast_xy(f) : NULL;
+    if (xy && isfinite(xy[4 * k])) { A.cx = xy[4 * k]; A.cy = xy[4 * k + 1]; A.dirty = 1; }
+    redraw();
+}
+
+static void on_ast_cursor(GtkTreeView *tv, gpointer d) {
+    (void)d;
+    GtkTreePath *p = NULL;
+    gtk_tree_view_get_cursor(tv, &p, NULL);
+    if (!p) return;
+    GtkTreeIter it;
+    if (gtk_tree_model_get_iter(gtk_tree_view_get_model(tv), &it, p)) { int k; gtk_tree_model_get(gtk_tree_view_get_model(tv), &it, AC_IDX, &k, -1); A.ast_sel = k; redraw(); }
+    gtk_tree_path_free(p);
+}
+
+/* ---- the catalogue: open, update, import */
+
+static void ast_reopen_db(void) {
+    if (A.ast_busy) { A.ast_reopen_pending = 1; return; }
+    if (A.astdb_ok) mpcorb_close(&A.astdb);
+    char err[512] = "";
+    A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+    A.af_ok = 0; A.astc_ver++;
+    if (A.show_ast) ast_request(); else A.af_stale = 1;
+}
+
+static int ast_db_age_days(void) {
+    if (!A.astdb_ok) return -1;
+    return (int)((time(NULL) - (time_t)A.astdb.created) / 86400);
+}
+
+typedef struct { char *src; int source; int del; } ConvJob;
+
+static int conv_progress(void *ud, long lines) {
+    Task *t = ud;
+    double expected = 1.5e6;
+    char d[64]; g_snprintf(d, sizeof d, _("%ld líneas"), lines);
+    task_progress(t, fmin(0.99, lines / expected), d);
+    return task_cancelled(t);
+}
+
+static int conv_run(Task *t, gpointer ud, char *err, size_t errlen) {
+    ConvJob *c = ud;
+    char *dir = g_path_get_dirname(config_ast_path());
+    g_mkdir_with_parents(dir, 0755);
+    g_free(dir);
+    long n = mpcorb_convert(c->src, config_ast_path(), conv_progress, t, err, errlen);
+    return n > 0 ? 0 : -1;
+}
+
+static void conv_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t;
+    ConvJob *c = ud;
+    A.ast_updating = 0;
+    if (c->del) unlink(c->src);
+    if (ok) { ast_reopen_db(); say(_("Órbitas de asteroides al día: %zu"), A.astdb.n); }
+    else say(_("No se pudieron preparar las órbitas: %s"), err);
+    g_free(c->src); g_free(c);
+}
+
+static void ast_convert(const char *path, int del) {
+    if (!path || !*path) return;
+    ConvJob *c = g_new0(ConvJob, 1);
+    c->src = g_strdup(path); c->del = del;
+    char *base = g_path_get_basename(path);
+    char lab[96]; g_snprintf(lab, sizeof lab, _("Preparando %s"), base);
+    g_free(base);
+    task_thread(lab, conv_run, conv_done, c);
+}
+
+static void dl_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t;
+    char *dest = ud;
+    if (ok) ast_convert(dest, 1);
+    else { A.ast_updating = 0; say(_("No se pudo descargar el catálogo de órbitas: %s"), err); }
+    g_free(dest);
+}
+
+static void obscodes_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t; (void)ud;
+    if (!ok) say(_("No se pudo descargar la lista de observatorios: %s"), err);
+}
+
+static int file_age_days(const char *path) {
+    struct stat st;
+    if (stat(path, &st)) return -1;
+    return (int)((time(NULL) - st.st_mtime) / 86400);
+}
+
+/* downloads the orbits of the chosen source (and the list of observatories, if old) */
+static void ast_update(void) {
+    if (A.ast_updating) { say(_("Las órbitas ya se están descargando")); return; }
+    int src = A.cfg.ast_source;
+    char *dest = g_build_filename(g_get_user_data_dir(), "astrographia", config_ast_name(src), NULL);
+    char lab[64]; g_snprintf(lab, sizeof lab, "%s", src == 1 ? "NEA.txt" : src == 2 ? "astorb" : "MPCORB");
+    A.ast_updating = 1;
+    task_download(lab, config_ast_url(src), dest, dl_done, dest);
+    int oa = file_age_days(obscodes_path());
+    if (oa < 0 || oa > 180) task_download(_("Observatorios"), "https://minorplanetcenter.net/iau/lists/ObsCodes.html", obscodes_path(), obscodes_done, NULL);
+}
+
+static void ast_offer_download(void) {
+    GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s",
+                                          _("No hay órbitas de asteroides"));
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s",
+        _("Para mostrar los asteroides conocidos hace falta el catálogo de órbitas del MPC (MPCORB, unos 90 MB). "
+          "Se descarga en segundo plano: el avance se ve arriba a la derecha. También se puede elegir otro en "
+          "Imagen → Asteroides → Órbitas de asteroides…"));
+    gtk_dialog_add_buttons(GTK_DIALOG(q), _("Más _tarde"), GTK_RESPONSE_CANCEL, _("_Descargar ahora"), GTK_RESPONSE_OK, NULL);
+    int r = gtk_dialog_run(GTK_DIALOG(q));
+    gtk_widget_destroy(q);
+    if (r == GTK_RESPONSE_OK) ast_update();
+}
+
+/* at start: if the orbits are older than the setting, offer to update them */
+static gboolean ast_startup_check(gpointer d) {
+    (void)d;
+    if (A.cfg.ast_ask_days <= 0) return FALSE;
+    int age = ast_db_age_days();
+    if (age >= 0 && age <= A.cfg.ast_ask_days) return FALSE;
+    GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s",
+                                          age < 0 ? _("¿Descargar las órbitas de los asteroides?") : _("¿Actualizar las órbitas de los asteroides?"));
+    char t[400];
+    if (age < 0) g_snprintf(t, sizeof t, "%s", _("Con el catálogo de órbitas del MPC Astrographia muestra los asteroides conocidos sobre las imágenes "
+                                                  "e identifica los objetos medidos. Son unos 90 MB; se descargan en segundo plano."));
+    else g_snprintf(t, sizeof t, _("Las órbitas (%s) tienen %d días. El MPC las actualiza todos los días; se descargan en segundo plano y "
+                                   "el avance se ve arriba a la derecha."), A.astdb.source, age);
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s", t);
+    GtkWidget *never = gtk_check_button_new_with_mnemonic(_("_No volver a preguntar (se cambia en Órbitas de asteroides…)"));
+    gtk_box_pack_end(GTK_BOX(GTK_DIALOG(q)->vbox), never, FALSE, FALSE, 4);
+    gtk_widget_show(never);
+    gtk_dialog_add_buttons(GTK_DIALOG(q), _("Más _tarde"), GTK_RESPONSE_CANCEL, age < 0 ? _("_Descargar") : _("_Actualizar"), GTK_RESPONSE_OK, NULL);
+    int r = gtk_dialog_run(GTK_DIALOG(q));
+    if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(never))) { A.cfg.ast_ask_days = 0; save_settings(); }
+    gtk_widget_destroy(q);
+    if (r == GTK_RESPONSE_OK) ast_update();
+    return FALSE;
+}
+
+/* ---- own orbits */
+
+static const char *orbits_dir(void) {
+    static char d[1024];
+    if (!d[0]) g_snprintf(d, sizeof d, "%s/astrographia/orbitas", g_get_user_data_dir());
+    g_mkdir_with_parents(d, 0755);
+    return d;
+}
+
+/* when the orbit is used: the time of the images if there are, else now */
+static double eval_time(void) {
+    double t = 0; int n = 0;
+    for (int i = 0; i < A.nfr; i++) if (A.fr[i]->have_time) { t += A.fr[i]->et.jd_mid; n++; }
+    return n ? t / n : 2440587.5 + (double)time(NULL) / 86400.0;
+}
+
+/* a preliminary orbit is good for a few days: say how many, and whether they are gone */
+static void own_warn(const OrbitJob *j) {
+    Site s; int ok = site_from_config(&A.cfg, &s);
+    if (!ok) memset(&s, 0, sizeof s);
+    double first, last;
+    astfield_own_arc(j, &first, &last);
+    double valid = astfield_own_validity(j, &s, 1800);
+    double t = eval_time(), since = t - last;
+    int y, mo, d, h, mi; double sec;
+    cal_from_jd(last, &y, &mo, &d, &h, &mi, &sec);
+    char arc[32];
+    if (last - first < 1) g_snprintf(arc, sizeof arc, _("%.1f horas"), (last - first) * 24); else g_snprintf(arc, sizeof arc, _("%.1f días"), last - first);
+    const char *meth = j->orb.method == ORB_VAISALA ? _("Väisälä, de una sola noche") : _("ajustada por mínimos cuadrados");
+    char head[200], body[900];
+    g_snprintf(head, sizeof head, _("Órbita preliminar de %s"), j->n ? j->o[0].desig : "?");
+    GString *b = g_string_new(NULL);
+    g_string_append_printf(b, _("Es una órbita %s, con %d observaciones en un arco de %s (la última, el %04d-%02d-%02d). "), meth, j->n, arc, y, mo, d);
+    if (valid < 1) g_string_append(b, _("Con tan pocos datos la posición prevista se aleja más de 30′ ya al día siguiente: sirve solo como orientación. "));
+    else {
+        int nv = (int)floor(valid + 0.5);
+        g_string_append_printf(b, ngettext("La posición prevista se mantiene dentro de 30′ hasta %d día después de la última observación. ",
+                                           "La posición prevista se mantiene dentro de 30′ unos %d días después de la última observación. ", nv), nv);
+    }
+    int bad = since > fmax(valid, 1);
+    if (since >= 1) {
+        int nd = (int)floor(since + 0.5);
+        if (A.nfr) g_string_append_printf(b, ngettext("Las imágenes abiertas son de %d día después.", "Las imágenes abiertas son de %d días después.", nd), nd);
+        else g_string_append_printf(b, ngettext("Pasó %d día.", "Pasaron %d días.", nd), nd);
+        g_string_append(b, bad ? _(" Ya no es confiable: el objeto puede estar lejos de donde se marca; buscalo en un radio mucho mayor.")
+                               : _(" Todavía sirve para buscarlo: se marca con su radio de búsqueda."));
+    }
+    g_snprintf(body, sizeof body, "%s", b->str);
+    g_string_free(b, TRUE);
+    GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, bad || valid < 1 ? GTK_MESSAGE_WARNING : GTK_MESSAGE_INFO,
+                                          GTK_BUTTONS_OK, "%s", head);
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s", body);
+    gtk_dialog_run(GTK_DIALOG(q));
+    gtk_widget_destroy(q);
+}
+
+static int own_add(const char *path, int remember, char *err, size_t errlen) {
+    SiteList sites = { 0 };
+    char e2[256];
+    if (g_file_test(obscodes_path(), G_FILE_TEST_EXISTS)) obscodes_load(&sites, 0, e2, sizeof e2);
+    Site own; int own_ok = site_from_config(&A.cfg, &own);
+    OrbitJob j;
+    int r = orbit_job_load(path, &j, &sites, &own, own_ok, err, errlen);
+    sites_free(&sites);
+    if (r) return -1;
+    snprintf(j.msg, sizeof j.msg, "%s", path);
+    /* the same file again replaces the old one */
+    for (int i = 0; i < A.nown; i++) if (!strcmp(A.own[i].msg, path)) { orbit_job_free(&A.own[i]); A.own[i] = j; goto done; }
+    A.own = g_renew(OrbitJob, A.own, A.nown + 1);
+    A.own[A.nown++] = j;
+    if (remember && !strstr(A.cfg.own_orbits, path)) {
+        size_t l = strlen(A.cfg.own_orbits);
+        g_snprintf(A.cfg.own_orbits + l, sizeof A.cfg.own_orbits - l, "%s%s", l ? "\n" : "", path);
+        save_settings();
+    }
+done:
+    if (A.ast_busy) A.ast_pending = 1; else ast_series_changed();
+    if (remember == 1) for (int i = 0; i < A.nown; i++) if (!strcmp(A.own[i].msg, path)) own_warn(&A.own[i]);
+    return 0;
+}
+
+static void own_remove(int i) {
+    if (i < 0 || i >= A.nown) return;
+    /* forget it in the settings */
+    GString *s = g_string_new(NULL);
+    char **v = g_strsplit(A.cfg.own_orbits, "\n", -1);
+    for (int k = 0; v[k]; k++) if (v[k][0] && strcmp(v[k], A.own[i].msg)) g_string_append_printf(s, "%s%s", s->len ? "\n" : "", v[k]);
+    g_strfreev(v);
+    g_snprintf(A.cfg.own_orbits, sizeof A.cfg.own_orbits, "%s", s->str);
+    g_string_free(s, TRUE);
+    save_settings();
+    orbit_job_free(&A.own[i]);
+    memmove(A.own + i, A.own + i + 1, (size_t)(A.nown - i - 1) * sizeof(OrbitJob));
+    A.nown--;
+    A.af_ok = 0;
+    ast_series_changed();
+}
+
+static void own_load_saved(void) {
+    char **v = g_strsplit(A.cfg.own_orbits, "\n", -1);
+    for (int k = 0; v[k]; k++) {
+        if (!v[k][0]) continue;
+        char err[512];
+        if (own_add(v[k], 0, err, sizeof err)) say("%s", err);
+    }
+    g_strfreev(v);
+}
+
+static void act_load_orbit(GtkAction *a, gpointer d) {
+    (void)a; (void)d;
+    GtkWidget *fc = gtk_file_chooser_dialog_new(_("Cargar una órbita guardada"), GTK_WINDOW(A.win), GTK_FILE_CHOOSER_ACTION_OPEN,
+                                                GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);
+    gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(fc), TRUE);
+    gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(fc), orbits_dir());
+    GtkFileFilter *ff = gtk_file_filter_new();
+    gtk_file_filter_set_name(ff, _("Órbitas de Astrographia (*.agorb)"));
+    gtk_file_filter_add_pattern(ff, "*.agorb");
+    gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(fc), ff);
+    ff = gtk_file_filter_new();
+    gtk_file_filter_set_name(ff, _("Todos los archivos"));
+    gtk_file_filter_add_pattern(ff, "*");
+    gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(fc), ff);
+    if (gtk_dialog_run(GTK_DIALOG(fc)) == GTK_RESPONSE_ACCEPT) {
+        GSList *l = gtk_file_chooser_get_filenames(GTK_FILE_CHOOSER(fc));
+        gtk_widget_hide(fc);              /* the warning of each orbit, without the chooser behind */
+        while (gtk_events_pending()) gtk_main_iteration();
+        for (GSList *p = l; p; p = p->next) {
+            char err[512];
+            if (own_add(p->data, 1, err, sizeof err)) error_box(_("No se pudo cargar la órbita"), err);
+            else say(_("Órbita propia: %s (se muestra con los asteroides)"), (char *)p->data);
+            g_free(p->data);
+        }
+        g_slist_free(l);
+        if (!A.show_ast) toggle("ShowAst");
+    }
+    gtk_widget_destroy(fc);
+}
+
+/* ---- the window of the catalogue */
+
+typedef struct { GtkWidget *dlg, *status, *src, *days, *arrow; GtkListStore *own; } AstDlg;
+
+static void astdlg_status(AstDlg *d) {
+    char t[400];
+    if (A.astdb_ok) {
+        int y, mo, dd, h, mi; double s;
+        cal_from_jd(A.astdb.epoch, &y, &mo, &dd, &h, &mi, &s);
+        time_t c = (time_t)A.astdb.created;
+        char made[32]; strftime(made, sizeof made, "%Y-%m-%d", localtime(&c));
+        g_snprintf(t, sizeof t, _("<b>%s</b>: %zu órbitas, preparado el %s (hace %d días); época de los elementos %04d-%02d-%02d."),
+                   A.astdb.source, A.astdb.n, made, ast_db_age_days(), y, mo, dd);
+    } else g_snprintf(t, sizeof t, "%s", _("<b>No hay catálogo de órbitas.</b> Elegí la fuente y «Actualizar ahora»."));
+    if (tasks_busy()) g_strlcat(t, _("\nSe está descargando o preparando algo: el avance está arriba a la derecha."), sizeof t);
+    gtk_label_set_markup(GTK_LABEL(d->status), t);
+    gtk_list_store_clear(d->own);
+    for (int i = 0; i < A.nown; i++) {
+        GtkTreeIter it;
+        gtk_list_store_append(d->own, &it);
+        char m[160];
+        Site s; if (!site_from_config(&A.cfg, &s)) memset(&s, 0, sizeof s);
+        double first, last;
+        astfield_own_arc(&A.own[i], &first, &last);
+        double valid = astfield_own_validity(&A.own[i], &s, 1800), since = eval_time() - last;
+        g_snprintf(m, sizeof m, _("%s, %d obs.; vale ~%.0f días, pasaron %.0f%s"), A.own[i].orb.method == ORB_VAISALA ? "Väisälä" : _("mínimos cuadrados"),
+                   A.own[i].n, valid, since, since > fmax(valid, 1) ? _(" — vencida") : "");
+        char *base = g_path_get_basename(A.own[i].msg);
+        gtk_list_store_set(d->own, &it, 0, A.own[i].n ? A.own[i].o[0].desig : "?", 1, m, 2, base, 3, i, -1);
+        g_free(base);
+    }
+}
+
+static void astdlg_update(GtkButton *b, gpointer p) {
+    (void)b; AstDlg *d = p;
+    A.cfg.ast_source = gtk_combo_box_get_active(GTK_COMBO_BOX(d->src));
+    save_settings();
+    ast_update();
+    astdlg_status(d);
+}
+
+static void astdlg_import(GtkButton *b, gpointer p) {
+    (void)b; AstDlg *d = p;
+    GtkWidget *fc = gtk_file_chooser_dialog_new(_("Archivo de órbitas (MPCORB.DAT, NEA.txt o astorb.dat, también .gz)"), GTK_WINDOW(d->dlg),
+                                                GTK_FILE_CHOOSER_ACTION_OPEN, GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, GTK_STOCK_OPEN, GTK_RESPONSE_ACCEPT, NULL);
+    if (gtk_dialog_run(GTK_DIALOG(fc)) == GTK_RESPONSE_ACCEPT) {
+        char *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
+        if (!path) {   /* a name typed in the location bar is sometimes only known as a URI */
+            char *uri = gtk_file_chooser_get_uri(GTK_FILE_CHOOSER(fc));
+            if (uri) path = g_filename_from_uri(uri, NULL, NULL);
+            g_free(uri);
+        }
+        if (path) ast_convert(path, 0);
+        g_free(path);
+    }
+    gtk_widget_destroy(fc);
+    astdlg_status(d);
+}
+
+static void astdlg_own_add(GtkButton *b, gpointer p) { (void)b; act_load_orbit(NULL, NULL); astdlg_status(p); }
+
+static void astdlg_own_remove(GtkButton *b, gpointer p) {
+    AstDlg *d = p;
+    GtkTreeView *tv = g_object_get_data(G_OBJECT(b), "view");
+    GtkTreeIter it; GtkTreeModel *m;
+    if (gtk_tree_selection_get_selected(gtk_tree_view_get_selection(tv), &m, &it)) {
+        int i; gtk_tree_model_get(m, &it, 3, &i, -1);
+        own_remove(i);
+    }
+    astdlg_status(d);
+}
+
+static void act_ast_catalog(GtkAction *a, gpointer p) {
+    (void)a; (void)p;
+    AstDlg d; memset(&d, 0, sizeof d);
+    d.dlg = gtk_dialog_new_with_buttons(_("Órbitas de asteroides"), GTK_WINDOW(A.win), GTK_DIALOG_MODAL,
+                                        GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE, NULL);
+    gtk_window_set_default_size(GTK_WINDOW(d.dlg), 640, 520);
+    GtkWidget *box = gtk_vbox_new(FALSE, 8);
+    gtk_container_set_border_width(GTK_CONTAINER(box), 10);
+    d.status = gtk_label_new("");
+    gtk_label_set_line_wrap(GTK_LABEL(d.status), TRUE);
+    gtk_widget_set_size_request(d.status, 600, -1);
+    gtk_misc_set_alignment(GTK_MISC(d.status), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(box), d.status, FALSE, FALSE, 0);
+
+    GtkWidget *t = gtk_table_new(4, 2, FALSE);
+    gtk_table_set_row_spacings(GTK_TABLE(t), 6); gtk_table_set_col_spacings(GTK_TABLE(t), 8);
+    d.src = gtk_combo_box_new_text();
+    gtk_combo_box_append_text(GTK_COMBO_BOX(d.src), _("MPCORB del MPC: todos los asteroides (unos 90 MB)"));
+    gtk_combo_box_append_text(GTK_COMBO_BOX(d.src), _("Solo los NEAs del MPC (NEA.txt, unos 8 MB)"));
+    gtk_combo_box_append_text(GTK_COMBO_BOX(d.src), _("astorb de Lowell: todos los asteroides (unos 110 MB)"));
+    gtk_combo_box_set_active(GTK_COMBO_BOX(d.src), A.cfg.ast_source);
+    GtkWidget *l = gtk_label_new(_("Fuente")); gtk_misc_set_alignment(GTK_MISC(l), 1, 0.5);
+    gtk_table_attach(GTK_TABLE(t), l, 0, 1, 0, 1, GTK_FILL, 0, 0, 0);
+    gtk_table_attach(GTK_TABLE(t), d.src, 1, 2, 0, 1, GTK_FILL | GTK_EXPAND, 0, 0, 0);
+    GtkWidget *bb = gtk_hbox_new(FALSE, 6);
+    GtkWidget *up = gtk_button_new_with_mnemonic(_("_Actualizar ahora"));
+    gtk_button_set_image(GTK_BUTTON(up), gtk_image_new_from_stock(GTK_STOCK_REFRESH, GTK_ICON_SIZE_BUTTON));
+    GtkWidget *im = gtk_button_new_with_mnemonic(_("_Importar un archivo…"));
+    gtk_widget_set_tooltip_text(im, _("Un MPCORB.DAT, NEA.txt o astorb.dat ya descargado (también comprimido con gzip)"));
+    gtk_box_pack_start(GTK_BOX(bb), up, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(bb), im, FALSE, FALSE, 0);
+    gtk_table_attach(GTK_TABLE(t), bb, 1, 2, 1, 2, GTK_FILL, 0, 0, 0);
+    d.days = gtk_spin_button_new_with_range(0, 365, 1);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(d.days), A.cfg.ast_ask_days);
+    GtkWidget *dh = gtk_hbox_new(FALSE, 6);
+    gtk_box_pack_start(GTK_BOX(dh), d.days, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(dh), gtk_label_new(_("días (0 = no preguntar)")), FALSE, FALSE, 0);
+    l = gtk_label_new(_("Al iniciar, ofrecer actualizarlas si tienen más de")); gtk_misc_set_alignment(GTK_MISC(l), 1, 0.5);
+    gtk_table_attach(GTK_TABLE(t), l, 0, 1, 2, 3, GTK_FILL, 0, 0, 0);
+    gtk_table_attach(GTK_TABLE(t), dh, 1, 2, 2, 3, GTK_FILL, 0, 0, 0);
+    d.arrow = gtk_spin_button_new_with_range(0, 1440, 5);
+    gtk_spin_button_set_value(GTK_SPIN_BUTTON(d.arrow), A.cfg.ast_arrow_min);
+    GtkWidget *ah = gtk_hbox_new(FALSE, 6);
+    gtk_box_pack_start(GTK_BOX(ah), d.arrow, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(ah), gtk_label_new(_("minutos (0 = lo que dura la serie)")), FALSE, FALSE, 0);
+    l = gtk_label_new(_("La flecha muestra el movimiento en")); gtk_misc_set_alignment(GTK_MISC(l), 1, 0.5);
+    gtk_table_attach(GTK_TABLE(t), l, 0, 1, 3, 4, GTK_FILL, 0, 0, 0);
+    gtk_table_attach(GTK_TABLE(t), ah, 1, 2, 3, 4, GTK_FILL, 0, 0, 0);
+    gtk_box_pack_start(GTK_BOX(box), t, FALSE, FALSE, 0);
+
+    /* own orbits */
+    GtkWidget *fr = gtk_frame_new(_("Órbitas propias que se muestran (guardadas desde la ventana Órbita)"));
+    GtkWidget *ob = gtk_vbox_new(FALSE, 4);
+    gtk_container_set_border_width(GTK_CONTAINER(ob), 6);
+    d.own = gtk_list_store_new(4, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_INT);
+    GtkWidget *ov = gtk_tree_view_new_with_model(GTK_TREE_MODEL(d.own));
+    const char *oh[] = { N_("Objeto"), N_("Órbita"), N_("Archivo") };
+    for (int k = 0; k < 3; k++) {
+        GtkTreeViewColumn *c = gtk_tree_view_column_new_with_attributes(_(oh[k]), gtk_cell_renderer_text_new(), "text", k, NULL);
+        gtk_tree_view_column_set_resizable(c, TRUE);
+        gtk_tree_view_append_column(GTK_TREE_VIEW(ov), c);
+    }
+    GtkWidget *sw = scrolled(ov);
+    gtk_widget_set_size_request(sw, -1, 120);
+    gtk_box_pack_start(GTK_BOX(ob), sw, TRUE, TRUE, 0);
+    GtkWidget *obb = gtk_hbox_new(FALSE, 6);
+    GtkWidget *oadd = gtk_button_new_from_stock(GTK_STOCK_ADD), *orem = gtk_button_new_from_stock(GTK_STOCK_REMOVE);
+    g_object_set_data(G_OBJECT(orem), "view", ov);
+    gtk_box_pack_start(GTK_BOX(obb), oadd, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(obb), orem, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(ob), obb, FALSE, FALSE, 0);
+    gtk_container_add(GTK_CONTAINER(fr), ob);
+    gtk_box_pack_start(GTK_BOX(box), fr, TRUE, TRUE, 0);
+    GtkWidget *note = gtk_label_new(_("Las órbitas se convierten una vez a un archivo propio que se recorre en menos de un segundo. Para "
+                                      "imágenes de años antes de la época de los elementos, cada asteroide cercano se integra con los "
+                                      "planetas, así que tarda más."));
+    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
+    gtk_widget_set_size_request(note, 600, -1);
+    gtk_misc_set_alignment(GTK_MISC(note), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(box), note, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(GTK_DIALOG(d.dlg)->vbox), box, TRUE, TRUE, 0);
+    g_signal_connect(up, "clicked", G_CALLBACK(astdlg_update), &d);
+    g_signal_connect(im, "clicked", G_CALLBACK(astdlg_import), &d);
+    g_signal_connect(oadd, "clicked", G_CALLBACK(astdlg_own_add), &d);
+    g_signal_connect(orem, "clicked", G_CALLBACK(astdlg_own_remove), &d);
+    astdlg_status(&d);
+    gtk_widget_show_all(d.dlg);
+    gtk_dialog_run(GTK_DIALOG(d.dlg));
+    A.cfg.ast_source = gtk_combo_box_get_active(GTK_COMBO_BOX(d.src));
+    A.cfg.ast_ask_days = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(d.days));
+    int arrow = gtk_spin_button_get_value_as_int(GTK_SPIN_BUTTON(d.arrow));
+    if (arrow != A.cfg.ast_arrow_min) { A.cfg.ast_arrow_min = arrow; A.astc_ver++; redraw(); }
+    save_settings();
+    gtk_widget_destroy(d.dlg);
+    g_object_unref(d.own);
+}
+
+/* ---- identification of the measured objects */
+
+enum { IC_OBJ, IC_VERDICT, IC_DPOS, IC_DRATE, IC_DPA, IC_DMAG, IC_V, IC_FAM, IC_DESIG, IC_MEAS, IC_N };
+
+static void act_identify(GtkAction *a, gpointer p) {
+    (void)a; (void)p;
+    if (!A.nmeas) { error_box(_("No hay mediciones"), _("Medí el objeto (M) en las imágenes y después identificalo.")); return; }
+    if (!A.af_ok) {
+        A.ast_identify_after = 1;
+        if (!A.astdb_ok && !A.nown) { ast_offer_download(); A.ast_identify_after = 0; return; }
+        say(_("Buscando los asteroides del campo; la identificación se abre cuando termine"));
+        ast_request();
+        return;
+    }
+    GtkTreeStore *st = gtk_tree_store_new(IC_N, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING,
+                                          G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING);
+    /* every measured object */
+    char done[64][24]; int nd = 0;
+    for (int i = 0; i < A.nmeas && nd < 64; i++) {
+        const char *des = A.meas[i].desig;
+        int seen = 0;
+        for (int k = 0; k < nd; k++) if (!strcmp(done[k], des)) seen = 1;
+        if (seen) continue;
+        g_strlcpy(done[nd++], des, 24);
+        AstMeas *m = g_new(AstMeas, A.nmeas);
+        int nm = 0;
+        for (int k = 0; k < A.nmeas; k++) {
+            const Meas *q = &A.meas[k];
+            if (strcmp(q->desig, des)) continue;
+            m[nm].jd_utc = q->jd; m[nm].ra = q->ra; m[nm].dec = q->dec; m[nm].mag = q->mag;
+            m[nm].sig = isfinite(q->sig_ra) && isfinite(q->sig_dec) ? hypot(q->sig_ra, q->sig_dec) / M_SQRT2 : 0.5;
+            nm++;
+        }
+        AstMatch best[6];
+        int nb = astfield_identify(&A.af, A.own, m, nm, best, 6);
+        GtkTreeIter pi;
+        gtk_tree_store_append(st, &pi, NULL);
+        char head[96];
+        if (nb && best[0].verdict == ID_MATCH) g_snprintf(head, sizeof head, _("es %s"), A.af.o[best[0].obj].name);
+        else if (nb && best[0].verdict == ID_MAYBE) g_snprintf(head, sizeof head, _("¿%s?"), A.af.o[best[0].obj].name);
+        else g_snprintf(head, sizeof head, "%s", _("no coincide con ninguno conocido"));
+        char mv[64] = "";
+        if (nb && isfinite(best[0].rate)) g_snprintf(mv, sizeof mv, _("%d pos., %.2f\"/min AP %.0f°"), nm, best[0].rate, best[0].pa);
+        else g_snprintf(mv, sizeof mv, _("%d pos."), nm);
+        gtk_tree_store_set(st, &pi, IC_OBJ, des, IC_VERDICT, head, IC_DPOS, mv, IC_MEAS, des, IC_DESIG, "", -1);
+        for (int b = 0; b < nb; b++) {
+            const AstMatch *x = &best[b];
+            const AstObj *o = &A.af.o[x->obj];
+            if (x->verdict == ID_NO && b >= 3) break;
+            char dp[24], dr[24] = "", da[24] = "", dm[24] = "", vv[16] = "";
+            g_snprintf(dp, sizeof dp, "%.1f", x->dpos);
+            if (isfinite(x->drate)) g_snprintf(dr, sizeof dr, "%+.2f", x->drate);
+            if (isfinite(x->dpa)) g_snprintf(da, sizeof da, "%+.0f", x->dpa);
+            if (isfinite(x->dmag)) g_snprintf(dm, sizeof dm, "%+.1f", x->dmag);
+            if (isfinite(o->mag)) g_snprintf(vv, sizeof vv, "%.1f", o->mag);
+            const char *vd = x->verdict == ID_MATCH ? _("✓ coincide") : x->verdict == ID_MAYBE ? _("posible") : _("no");
+            GtkTreeIter ci;
+            gtk_tree_store_append(st, &ci, &pi);
+            gtk_tree_store_set(st, &ci, IC_OBJ, o->name, IC_VERDICT, vd, IC_DPOS, dp, IC_DRATE, dr, IC_DPA, da, IC_DMAG, dm, IC_V, vv,
+                               IC_FAM, fam_label(o->fam), IC_DESIG, o->fam == FAM_OWN ? "" : o->desig, IC_MEAS, des, -1);
+        }
+        g_free(m);
+    }
+    GtkWidget *dlg = gtk_dialog_new_with_buttons(_("Identificar los objetos medidos"), GTK_WINDOW(A.win), GTK_DIALOG_MODAL,
+                                                 _("_Usar esa designación"), 1, GTK_STOCK_CLOSE, GTK_RESPONSE_CLOSE, NULL);
+    gtk_window_set_default_size(GTK_WINDOW(dlg), 900, 460);
+    GtkWidget *box = gtk_vbox_new(FALSE, 6);
+    gtk_container_set_border_width(GTK_CONTAINER(box), 8);
+    GtkWidget *tv = gtk_tree_view_new_with_model(GTK_TREE_MODEL(st));
+    const char *hd[] = { N_("Objeto"), N_("Resultado"), N_("Δ posición \""), N_("Δ velocidad \"/min"), N_("Δ dirección °"), N_("Δ mag"), "V", N_("Tipo") };
+    for (int k = 0; k < 8; k++) {
+        GtkCellRenderer *r = gtk_cell_renderer_text_new();
+        if (k >= 2 && k <= 6) g_object_set(r, "xalign", 1.0, NULL);
+        GtkTreeViewColumn *c = gtk_tree_view_column_new_with_attributes(k == 6 ? hd[k] : _(hd[k]), r, "text", k, NULL);
+        gtk_tree_view_column_set_resizable(c, TRUE);
+        gtk_tree_view_append_column(GTK_TREE_VIEW(tv), c);
+    }
+    gtk_tree_view_expand_all(GTK_TREE_VIEW(tv));
+    gtk_box_pack_start(GTK_BOX(box), scrolled(tv), TRUE, TRUE, 0);
+    GtkWidget *note = gtk_label_new(_("Para cada objeto medido se comparan la posición prevista de los asteroides conocidos (y de las órbitas "
+                                      "propias) en la hora de cada medición, la velocidad y la dirección del movimiento y el brillo. "
+                                      "«Coincide» quiere decir que todo cae dentro de los errores; «posible», cerca. Elegí un asteroide y "
+                                      "«Usar esa designación» para reportarlo con su número o su designación provisoria."));
+    gtk_label_set_line_wrap(GTK_LABEL(note), TRUE);
+    gtk_widget_set_size_request(note, 860, -1);
+    gtk_misc_set_alignment(GTK_MISC(note), 0, 0.5);
+    gtk_box_pack_start(GTK_BOX(box), note, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(GTK_DIALOG(dlg)->vbox), box, TRUE, TRUE, 0);
+    gtk_widget_show_all(dlg);
+    while (gtk_dialog_run(GTK_DIALOG(dlg)) == 1) {
+        GtkTreeIter it; GtkTreeModel *m;
+        if (!gtk_tree_selection_get_selected(gtk_tree_view_get_selection(GTK_TREE_VIEW(tv)), &m, &it)) continue;
+        char *desig = NULL, *meas = NULL;
+        gtk_tree_model_get(m, &it, IC_DESIG, &desig, IC_MEAS, &meas, -1);
+        if (desig && desig[0] && meas) {
+            int n = 0;
+            for (int k = 0; k < A.nmeas; k++) if (!strcmp(A.meas[k].desig, meas)) { g_strlcpy(A.meas[k].desig, desig, sizeof A.meas[k].desig); n++; }
+            g_strlcpy(A.last_desig, desig, sizeof A.last_desig);
+            fill_meas();
+            redraw();
+            say(_("%d mediciones de %s pasan a %s"), n, meas, desig);
+            g_free(desig); g_free(meas);
+            break;
+        }
+        g_free(desig); g_free(meas);
+    }
+    gtk_widget_destroy(dlg);
+    g_object_unref(st);
+}
+
 /* ------------------------------------------------------------------ header sanitization */
 
 static void act_hdrfix(GtkAction *a, gpointer p) {
@@ -3019,16 +3908,35 @@ static void act_orbit(GtkAction *a, gpointer p) {
         GtkWidget *fc = gtk_file_chooser_dialog_new(_("Guardar la órbita"), GTK_WINDOW(d.dlg), GTK_FILE_CHOOSER_ACTION_SAVE,
                                                     GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, GTK_STOCK_SAVE, GTK_RESPONSE_ACCEPT, NULL);
         gtk_file_chooser_set_do_overwrite_confirmation(GTK_FILE_CHOOSER(fc), TRUE);
-        char name[64]; g_snprintf(name, sizeof name, "orbita-%s.txt", A.have_orb && A.orb.n ? A.orb.o[0].desig : "objeto");
-        for (char *q = name; *q; q++) if (*q == ' ' || *q == '/') *q = '_';
+        /* in the folder of the orbits, with a name that says what it is: object, dates, observations, arc, method */
+        char name[256];
+        if (A.have_orb && A.orb.ok) astfield_own_filename(&A.orb, name, sizeof name);
+        else g_snprintf(name, sizeof name, "orbita.agorb");
+        gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(fc), orbits_dir());
         gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(fc), name);
-        if (A.lastdir[0]) gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(fc), A.lastdir);
+        GtkWidget *show = gtk_check_button_new_with_mnemonic(_("_Mostrarla sobre las imágenes, con los asteroides conocidos"));
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(show), A.have_orb && A.orb.ok);
+        gtk_widget_set_sensitive(show, A.have_orb && A.orb.ok);
+        gtk_file_chooser_set_extra_widget(GTK_FILE_CHOOSER(fc), show);
         if (gtk_dialog_run(GTK_DIALOG(fc)) == GTK_RESPONSE_ACCEPT) {
             char *path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(fc));
             GtkTextBuffer *tb = gtk_text_view_get_buffer(GTK_TEXT_VIEW(d.tv));
             GtkTextIter s0, s1; gtk_text_buffer_get_bounds(tb, &s0, &s1);
             char *txt = gtk_text_buffer_get_text(tb, &s0, &s1, FALSE);
-            if (!g_file_set_contents(path, txt, -1, NULL)) error_box(_("No se pudo guardar"), path); else say(_("Guardado %s"), path);
+            /* the text for people, and the block that Astrographia reads back */
+            char *blk = NULL; size_t blen = 0;
+            FILE *mf = open_memstream(&blk, &blen);
+            if (mf) { if (A.have_orb) orbit_job_save_block(mf, &A.orb); fclose(mf); }
+            char *all = g_strconcat(txt, blk ? blk : "", NULL);
+            if (!g_file_set_contents(path, all, -1, NULL)) error_box(_("No se pudo guardar"), path);
+            else {
+                say(_("Guardado %s"), path);
+                if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(show))) {
+                    char err[512];
+                    if (own_add(path, 2, err, sizeof err)) error_box(_("No se pudo cargar la órbita"), err);
+                }
+            }
+            g_free(all); free(blk);
             g_free(txt); g_free(path);
         }
         gtk_widget_destroy(fc);
@@ -3227,6 +4135,8 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *e, gpointer d) {
     case GDK_t: case GDK_T: toggle("Trail"); return TRUE;
     case GDK_f: case GDK_F: activate("Track"); return TRUE;
     case GDK_c: case GDK_C: toggle("Catalog"); return TRUE;
+    case GDK_k: case GDK_K: toggle("ShowAst"); return TRUE;
+    case GDK_i: case GDK_I: activate("Identify"); return TRUE;
     case GDK_s: case GDK_S: toggle("Stars"); return TRUE;
     case GDK_h: case GDK_H: activate("Auto"); return TRUE;
     case GDK_b: case GDK_B: toggle("Blink"); return TRUE;
@@ -3263,8 +4173,8 @@ static void act_keys(GtkAction *a, gpointer d) {
         { "M", N_("Medir: clic sobre el objeto en cada imagen") }, { N_("Mayús+clic"), N_("Medir sin activar el modo") },
         { "F", N_("Seguir el objeto marcado en las demás imágenes de la serie") },
         { "T", N_("Astrometría sobre la traza: arrastrar del comienzo al final de la traza") },
-        { "F", N_("Seguir el objeto marcado en las demás imágenes de la serie") },
-        { "T", N_("Astrometría sobre la traza: arrastrar del comienzo al final de la traza") },
+        { "K", N_("Mostrar los asteroides conocidos del campo y las órbitas propias") },
+        { "I", N_("Identificar los objetos medidos con los asteroides conocidos") },
         { "Ctrl+M", N_("Reporte al MPC") }, { "Ctrl+B", N_("Órbita (Väisälä o mínimos cuadrados) y efemérides") },
         { N_("+ / −, rueda"), N_("Acercar / alejar") }, { "0", N_("Imagen completa") }, { "1", N_("Escala 1:1") },
         { N_("Flechas, arrastrar"), N_("Mover la imagen") },
@@ -3720,12 +4630,30 @@ static void icon_orbit(cairo_t *cr) {
     cairo_set_source_rgb(cr, 0.95, 0.35, 0.95); cairo_arc(cr, 19.5, 8.5, 1.8, 0, 2 * M_PI); cairo_fill(cr);
 }
 
+/* a rock with its arrow of motion */
+static void icon_asteroids(cairo_t *cr) {
+    cairo_set_source_rgb(cr, 0.35, 0.3, 0.28);
+    cairo_move_to(cr, 4, 11); cairo_curve_to(cr, 3, 6, 9, 3, 12, 6); cairo_curve_to(cr, 16, 8, 14, 14, 10, 15);
+    cairo_curve_to(cr, 6, 16, 5, 14, 4, 11); cairo_close_path(cr); cairo_fill(cr);
+    cairo_set_source_rgb(cr, 0.95, 0.5, 0.1); cairo_set_line_width(cr, 1.5);
+    cairo_move_to(cr, 12, 14); cairo_line_to(cr, 19.5, 20); cairo_stroke(cr);
+    cairo_move_to(cr, 21.5, 21.5); cairo_line_to(cr, 16.5, 20.8); cairo_line_to(cr, 19.8, 17.2); cairo_close_path(cr); cairo_fill(cr);
+    cairo_set_source_rgb(cr, 0.2, 0.4, 0.9); cairo_arc(cr, 19, 5, 1.4, 0, 2 * M_PI); cairo_fill(cr);
+}
+/* the measured object and a known one, side by side */
+static void icon_identify(cairo_t *cr) {
+    cairo_set_line_width(cr, 1.4);
+    cairo_set_source_rgb(cr, 1, 0.55, 0.1); cairo_rectangle(cr, 3.5, 7.5, 8, 8); cairo_stroke(cr);
+    cairo_set_source_rgb(cr, 0.1, 0.55, 0.2); cairo_arc(cr, 15.5, 11.5, 4.5, 0, 2 * M_PI); cairo_stroke(cr);
+    cairo_move_to(cr, 13.5, 11.5); cairo_line_to(cr, 15, 13.3); cairo_line_to(cr, 17.8, 9.6); cairo_stroke(cr);
+}
+
 static void make_icons(void) {
     static const SculptorIcon I[] = {
         { "ag-detect", icon_detect }, { "ag-stars", icon_stars }, { "ag-blink", icon_blink },
         { "ag-night", icon_night }, { "ag-flipx", icon_flipx }, { "ag-plate", icon_plate }, { "ag-catalog", icon_catalog },
         { "ag-align", icon_align }, { "ag-measure", icon_measure }, { "ag-track", icon_track }, { "ag-trail", icon_trail }, { "ag-report", icon_report },
-        { "ag-orbit", icon_orbit } };
+        { "ag-orbit", icon_orbit }, { "ag-asteroids", icon_asteroids }, { "ag-identify", icon_identify } };
     sculptor_icons_add(I, (int)G_N_ELEMENTS(I));
 }
 
@@ -3749,6 +4677,10 @@ static const GtkActionEntry ACTIONS[] = {
     { "HdrFix", NULL, N_("Sanear las _cabeceras…"), NULL, N_("Completar y corregir las palabras clave FITS de toda la serie (fecha, hora, masa de aire, sitio, cámara…)"), G_CALLBACK(act_hdrfix) },
     { "Report", "ag-report", N_("Re_porte al MPC…"), "<control>M", N_("Reporte de las mediciones (80 columnas o ADES)"), G_CALLBACK(act_report) },
     { "Orbit", "ag-orbit", N_("Ó_rbita…"), "<control>B", N_("Órbita del objeto: Väisälä con una noche, mínimos cuadrados con varias (también desde reportes)"), G_CALLBACK(act_orbit) },
+    { "AstMenu", NULL, N_("Ast_eroides"), NULL, NULL, NULL },
+    { "Identify", "ag-identify", N_("_Identificar los objetos medidos…"), NULL, N_("Comparar lo medido con los asteroides conocidos y las órbitas propias: posición, movimiento y brillo (I)"), G_CALLBACK(act_identify) },
+    { "AstCatalog", NULL, N_("Órbitas de _asteroides…"), NULL, N_("Descargar o actualizar el MPCORB o el astorb, y las órbitas propias que se muestran"), G_CALLBACK(act_ast_catalog) },
+    { "LoadOrbit", NULL, N_("_Cargar una órbita propia…"), NULL, N_("Una órbita guardada desde la ventana Órbita, para verla sobre las imágenes"), G_CALLBACK(act_load_orbit) },
     { "Prev", GTK_STOCK_GO_BACK, N_("Imagen _anterior"), NULL, N_("Imagen anterior (Retroceso)"), G_CALLBACK(act_prev) },
     { "Next", GTK_STOCK_GO_FORWARD, N_("Imagen _siguiente"), NULL, N_("Imagen siguiente (Espacio)"), G_CALLBACK(act_next) },
     { "ViewMenu", NULL, N_("_Ver"), NULL, NULL, NULL },
@@ -3772,6 +4704,7 @@ static const GtkToggleActionEntry TOGGLES[] = {
     { "Measure", "ag-measure", N_("_Medir el objeto"), NULL, N_("Clic sobre el objeto en cada imagen (M)"), NULL, FALSE },
     { "Trail", "ag-trail", N_("Astrometría sobre la _traza"), NULL, N_("Arrastrar a lo largo de la traza de un objeto rápido: posiciones a lo largo de la exposición (T)"), G_CALLBACK(on_trail_toggle), FALSE },
     { "Catalog", "ag-catalog", N_("Mostrar el _catálogo"), NULL, N_("Estrellas del catálogo sobre la imagen (C)"), NULL, FALSE },
+    { "ShowAst", "ag-asteroids", N_("Mostrar asteroides en la _región"), NULL, N_("Los asteroides conocidos del campo, con la dirección de su movimiento, y las órbitas propias (K)"), G_CALLBACK(on_ast_toggle), FALSE },
     { "FlipX", "ag-flipx", N_("_Espejo este-oeste"), NULL, N_("Espejar la imagen (X)"), NULL, FALSE },
     { "FlipY", NULL, N_("_Invertir arriba-abajo"), NULL, N_("Fila 1 arriba en lugar de abajo (Y)"), NULL, FALSE },
     { "Night", "ag-night", N_("Visión _nocturna"), "F12", N_("Rojo sobre negro en toda la aplicación (V o F12)"), NULL, FALSE },
@@ -3799,7 +4732,8 @@ static const char *UI =
     "   <menuitem action='Reduce'/><menuitem action='ReduceAll'/><menuitem action='Catalog'/><menuitem action='Center'/><menuitem action='HdrFix'/><separator/>"
     "   <menuitem action='Prev'/><menuitem action='Next'/><menuitem action='Align'/><menuitem action='Blink'/>"
     "   <menu action='SpeedMenu'><menuitem action='Speed1'/><menuitem action='Speed2'/><menuitem action='Speed5'/><menuitem action='Speed10'/></menu><separator/>"
-    "   <menuitem action='Measure'/><menuitem action='Track'/><menuitem action='Trail'/><menuitem action='Report'/><menuitem action='Orbit'/></menu>"
+    "   <menuitem action='Measure'/><menuitem action='Track'/><menuitem action='Trail'/><menuitem action='Report'/><menuitem action='Orbit'/><separator/>"
+    "   <menu action='AstMenu'><menuitem action='ShowAst'/><menuitem action='Identify'/><separator/><menuitem action='LoadOrbit'/><menuitem action='AstCatalog'/></menu></menu>"
     "  <menu action='ViewMenu'><menuitem action='ZoomIn'/><menuitem action='ZoomOut'/><menuitem action='Fit'/><menuitem action='Zoom1'/><separator/>"
     "   <menuitem action='FlipX'/><menuitem action='FlipY'/><separator/><menuitem action='Auto'/><separator/>"
     "   <menuitem action='Night'/><menuitem action='Full'/>"
@@ -3812,6 +4746,7 @@ static const char *UI =
     "  <toolitem action='Detect'/><toolitem action='Reduce'/><toolitem action='Catalog'/><separator/>"
     "  <toolitem action='Align'/><toolitem action='Prev'/><toolitem action='Next'/><toolitem action='Blink'/><toolitem action='Stars'/><separator/>"
     "  <toolitem action='Measure'/><toolitem action='Track'/><toolitem action='Trail'/><toolitem action='Report'/><toolitem action='Orbit'/><separator/>"
+    "  <toolitem action='ShowAst'/><toolitem action='Identify'/><separator/>"
     "  <toolitem action='ZoomIn'/><toolitem action='ZoomOut'/><toolitem action='Fit'/><toolitem action='Zoom1'/><separator/>"
     "  <toolitem action='Night'/><toolitem action='Full'/>"
     " </toolbar>"
@@ -4339,6 +5274,34 @@ static GtkWidget *build_right(void) {
     gtk_notebook_append_page(GTK_NOTEBOOK(nb), mb, tab_label(_("Mediciones")));
     A.notebook = nb;
 
+    {   /* the asteroids of the field */
+        GtkWidget *ab = gtk_vbox_new(FALSE, 2);
+        A.ast_store = gtk_list_store_new(AC_N, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_STRING, G_TYPE_INT);
+        A.ast_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(A.ast_store));
+        const char *ah[] = { N_("Objeto"), "V", "\"/min", N_("AP"), N_("Tipo") };
+        for (int k = 0; k < 5; k++) {
+            GtkCellRenderer *r = gtk_cell_renderer_text_new();
+            g_object_set(r, "ypad", 0, NULL);
+            if (k >= 1 && k <= 3) g_object_set(r, "xalign", 1.0, NULL);
+            GtkTreeViewColumn *c = gtk_tree_view_column_new_with_attributes(k == 1 || k == 2 ? ah[k] : _(ah[k]), r, "text", k, NULL);
+            gtk_tree_view_column_set_resizable(c, TRUE);
+            gtk_tree_view_append_column(GTK_TREE_VIEW(A.ast_view), c);
+        }
+        gtk_widget_set_tooltip_text(A.ast_view, _("Doble clic: centrar la imagen en el asteroide. AP: ángulo de posición del movimiento, desde el norte por el este."));
+        g_signal_connect(A.ast_view, "row-activated", G_CALLBACK(on_ast_row), NULL);
+        g_signal_connect(A.ast_view, "cursor-changed", G_CALLBACK(on_ast_cursor), NULL);
+        gtk_box_pack_start(GTK_BOX(ab), scrolled(A.ast_view), TRUE, TRUE, 0);
+        A.ast_info = gtk_label_new(_("Imagen → Asteroides → Mostrar asteroides en la región (K)"));
+        gtk_label_set_line_wrap(GTK_LABEL(A.ast_info), TRUE);
+        gtk_widget_set_size_request(A.ast_info, 220, -1);
+        gtk_misc_set_alignment(GTK_MISC(A.ast_info), 0, 0.5);
+        PangoFontDescription *fd = pango_font_description_from_string("Sans 8");
+        gtk_widget_modify_font(A.ast_info, fd);
+        pango_font_description_free(fd);
+        gtk_box_pack_start(GTK_BOX(ab), A.ast_info, FALSE, FALSE, 2);
+        gtk_notebook_append_page(GTK_NOTEBOOK(nb), ab, tab_label(_("Asteroides")));
+    }
+
     A.hdr_store = gtk_list_store_new(1, G_TYPE_STRING);
     A.hdr_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(A.hdr_store));
     gtk_tree_view_set_headers_visible(GTK_TREE_VIEW(A.hdr_view), FALSE);
@@ -4395,6 +5358,8 @@ static void build_window(void) {
     gtk_action_set_short_label(gtk_action_group_get_action(A.actions, "Measure"), _("Medir"));
     gtk_action_set_short_label(gtk_action_group_get_action(A.actions, "Report"), _("Reporte"));
     gtk_action_set_short_label(gtk_action_group_get_action(A.actions, "Orbit"), _("Órbita"));
+    gtk_action_set_short_label(gtk_action_group_get_action(A.actions, "ShowAst"), _("Asteroides"));
+    gtk_action_set_short_label(gtk_action_group_get_action(A.actions, "Identify"), _("Identificar"));
     gtk_action_set_short_label(gtk_action_group_get_action(A.actions, "Prev"), _("Anterior"));
     gtk_action_set_short_label(gtk_action_group_get_action(A.actions, "Next"), _("Siguiente"));
     gtk_action_set_short_label(gtk_action_group_get_action(A.actions, "Fit"), _("Completa"));
@@ -4434,7 +5399,32 @@ static void build_window(void) {
         int at = bi ? gtk_toolbar_get_item_index(GTK_TOOLBAR(A.toolbar), GTK_TOOL_ITEM(bi)) + 1 : -1;
         gtk_toolbar_insert(GTK_TOOLBAR(A.toolbar), ti, at);
     }
+    {   /* the magnitude limit of the asteroids, right after their button */
+        A.ast_scale = gtk_hscale_new_with_range(10, 23, 0.5);
+        gtk_range_set_value(GTK_RANGE(A.ast_scale), A.cfg.ast_mag);
+        gtk_scale_set_digits(GTK_SCALE(A.ast_scale), 1);
+        gtk_scale_set_value_pos(GTK_SCALE(A.ast_scale), GTK_POS_RIGHT);
+        gtk_widget_set_size_request(A.ast_scale, 110, -1);
+        gtk_widget_set_can_focus(A.ast_scale, FALSE);
+        gtk_widget_set_tooltip_text(A.ast_scale, _("Magnitud límite de los asteroides que se muestran (V)"));
+        g_signal_connect(A.ast_scale, "value-changed", G_CALLBACK(on_ast_mag), NULL);
+        GtkWidget *vb = gtk_vbox_new(FALSE, 0), *lab = gtk_label_new(_("Mag. límite"));
+        gtk_box_pack_start(GTK_BOX(vb), A.ast_scale, TRUE, TRUE, 0);
+        gtk_box_pack_start(GTK_BOX(vb), lab, FALSE, FALSE, 0);
+        GtkToolItem *ti = gtk_tool_item_new();
+        gtk_container_add(GTK_CONTAINER(ti), vb);
+        GtkWidget *bi = gtk_ui_manager_get_widget(A.ui, "/Tools/ShowAst");
+        int at = bi ? gtk_toolbar_get_item_index(GTK_TOOLBAR(A.toolbar), GTK_TOOL_ITEM(bi)) + 1 : -1;
+        gtk_toolbar_insert(GTK_TOOLBAR(A.toolbar), ti, at);
+    }
     sculptor_toolbar_apply(A.toolbar, A.night);   /* 20 px, solo íconos: criterio de la familia */
+    {   /* the menu bar, and at its right what is being downloaded or prepared */
+        GtkWidget *mb = gtk_hbox_new(FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(mb), A.menubar, TRUE, TRUE, 0);
+        gtk_box_pack_end(GTK_BOX(mb), tasks_widget(), FALSE, FALSE, 4);
+        gtk_box_pack_start(GTK_BOX(vbox), mb, FALSE, FALSE, 0);
+    }
+    if (0)
     gtk_box_pack_start(GTK_BOX(vbox), A.menubar, FALSE, FALSE, 0);
     gtk_box_pack_start(GTK_BOX(vbox), A.toolbar, FALSE, FALSE, 0);
 
@@ -4561,6 +5551,13 @@ int main(int argc, char **argv) {
     }
     if (nimg) open_files(argv + 1, nimg);
     if (A.orb_files->len) say(_("%u reportes para la órbita: Imagen → Órbita… (Ctrl+B)"), A.orb_files->len);
+    {   /* the orbits of the asteroids, the own ones, and whether to update them */
+        char err[256];
+        A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+        A.ast_sel = -1;
+        own_load_saved();
+        g_timeout_add(1200, ast_startup_check, NULL);
+    }
     gtk_widget_grab_focus(A.canvas);
     gtk_main();
     return 0;

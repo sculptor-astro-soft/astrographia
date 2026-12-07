@@ -5,6 +5,7 @@
 #include "../core/wcs.h"
 #include "i18n.h"
 
+#include <errno.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -167,4 +168,87 @@ void orbit_job_report(FILE *f, OrbitJob *j, double jd0, double step, int nrows) 
     orbit_job_elements(f, j);
     if (j->ok) orbit_job_residuals(f, j);
     if (j->ok && nrows > 0) orbit_job_ephemeris(f, j, jd0, step, nrows);
+}
+
+/* ------------------------------------------------------------------ the block that is read back */
+
+void orbit_job_save_block(FILE *f, const OrbitJob *j) {
+    if (!j->ok) return;
+    const Orbit *o = &j->orb;
+    fprintf(f, "\n#AGORB 1\n");
+    fprintf(f, "#program Astrographia %s\n", AG_VERSION);
+    fprintf(f, "#desig %s\n", j->n ? j->o[0].desig : "");
+    fprintf(f, "#method %d\n#rms %.4f\n#arc %.6f\n#nobs %d %d\n", o->method, o->rms, o->arc, o->nobs, o->nused);
+    fprintf(f, "#H %.3f %d\n", isfinite(o->H) ? o->H : 99.0, o->nH);
+    fprintf(f, "#state %.10f %d %.17g %.17g %.17g %.17g %.17g %.17g\n", o->st.t, o->st.pert,
+            o->st.r[0], o->st.r[1], o->st.r[2], o->st.v[0], o->st.v[1], o->st.v[2]);
+    if (o->have_cov) {
+        fprintf(f, "#cov");
+        for (int a = 0; a < 6; a++) for (int b = 0; b < 6; b++) fprintf(f, " %.10e", o->cov[a][b]);
+        fprintf(f, "\n");
+    }
+    fprintf(f, "#site %s %.8f %.10f %.10f\n", j->eph_site.code, j->eph_site.lon, j->eph_site.rcos, j->eph_site.rsin);
+    for (int i = 0; i < j->n; i++) {
+        const Obs *b = &j->o[i];
+        fprintf(f, "#obs %.8f %.9f %.9f %.4f %.3f %c %.3s %d %s\n", b->jd_utc, b->ra, b->dec, b->sig,
+                isfinite(b->mag) ? b->mag : 99.0, b->band ? b->band : '-', b->code[0] ? b->code : "500", b->use, b->desig);
+    }
+    fprintf(f, "#AGORB END\n");
+}
+
+int orbit_job_load(const char *path, OrbitJob *j, const SiteList *sites, const Site *own, int own_ok, char *err, size_t errlen) {
+    memset(j, 0, sizeof *j);
+    FILE *f = fopen(path, "r");
+    if (!f) { snprintf(err, errlen, "%s: %s", path, strerror(errno)); return -1; }
+    char line[2048];             /* the covariance takes 36 numbers in one line */
+    int in = 0, have_state = 0, cap = 0;
+    Orbit *o = &j->orb;
+    o->H = NAN;
+    while (fgets(line, sizeof line, f)) {
+        line[strcspn(line, "\r\n")] = 0;
+        if (!strncmp(line, "#AGORB 1", 8)) { in = 1; continue; }
+        if (!in) continue;
+        if (!strncmp(line, "#AGORB END", 10)) break;
+        if (!strncmp(line, "#method ", 8)) o->method = atoi(line + 8);
+        else if (!strncmp(line, "#rms ", 5)) o->rms = atof(line + 5);
+        else if (!strncmp(line, "#arc ", 5)) o->arc = atof(line + 5);
+        else if (!strncmp(line, "#nobs ", 6)) sscanf(line + 6, "%d %d", &o->nobs, &o->nused);
+        else if (!strncmp(line, "#H ", 3)) { double H = 99; sscanf(line + 3, "%lf %d", &H, &o->nH); o->H = H < 90 ? H : NAN; }
+        else if (!strncmp(line, "#state ", 7))
+            have_state = sscanf(line + 7, "%lf %d %lf %lf %lf %lf %lf %lf", &o->st.t, &o->st.pert, &o->st.r[0], &o->st.r[1], &o->st.r[2],
+                                &o->st.v[0], &o->st.v[1], &o->st.v[2]) == 8;
+        else if (!strncmp(line, "#cov ", 5)) {
+            const char *p = line + 5; int k = 0;
+            for (; k < 36; k++) { char *e; double v = strtod(p, &e); if (e == p) break; o->cov[k / 6][k % 6] = v; p = e; }
+            o->have_cov = k == 36;
+        } else if (!strncmp(line, "#site ", 6)) {
+            Site s; memset(&s, 0, sizeof s);
+            char code[8] = "";
+            if (sscanf(line + 6, "%7s %lf %lf %lf", code, &s.lon, &s.rcos, &s.rsin) == 4) { snprintf(s.code, sizeof s.code, "%.3s", code); j->eph_site = s; }
+        } else if (!strncmp(line, "#obs ", 5)) {
+            Obs b; memset(&b, 0, sizeof b);
+            char band = '-', code[8] = "", desig[64] = "";
+            int n = 0;
+            if (sscanf(line + 5, "%lf %lf %lf %lf %lf %c %7s %d %n", &b.jd_utc, &b.ra, &b.dec, &b.sig, &b.mag, &band, code, &b.use, &n) < 8) continue;
+            snprintf(desig, sizeof desig, "%s", line + 5 + n);
+            snprintf(b.desig, sizeof b.desig, "%s", desig);
+            snprintf(b.code, sizeof b.code, "%.3s", code);
+            b.band = band == '-' ? 0 : band;
+            if (b.mag > 90) b.mag = NAN;
+            if (j->n == cap) { cap = cap ? cap * 2 : 16; Obs *nn = realloc(j->o, (size_t)cap * sizeof(Obs)); if (!nn) break; j->o = nn; }
+            j->o[j->n++] = b;
+        }
+    }
+    fclose(f);
+    if (!in || !have_state) {
+        snprintf(err, errlen, _("%s no tiene una órbita guardada por Astrographia (se guardan desde la ventana Órbita)"), path);
+        orbit_job_free(j);
+        return -1;
+    }
+    if (j->n) obs_prepare(j->o, j->n, sites, own_ok ? own : NULL);
+    if (!j->eph_site.code[0]) { if (own_ok) j->eph_site = *own; }
+    j->ok = 1;
+    j->epoch_out = floor(o->st.t - 0.5 + 0.5) + 0.5;
+    snprintf(j->msg, sizeof j->msg, "%s", path);
+    return 0;
 }

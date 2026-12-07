@@ -8,3 +8,5 @@
 /tests/orbit_test
 /tests/report_test
 locale/
+tests/mpcorb_test
+tests/astfield_test
