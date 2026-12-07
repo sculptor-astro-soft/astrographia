@@ -5,7 +5,7 @@ msgstr ""
 "Project-Id-Version: Astrographia\n"
 "Report-Msgid-Bugs-To: https://github.com/sculptor-astro-soft/astrographia/"
 "issues\n"
-"POT-Creation-Date: 2026-12-07 00:00-0300\n"
+"POT-Creation-Date: 2026-12-07 09:03-0300\n"
 "PO-Revision-Date: 2026-12-01\n"
 "Last-Translator: Sculptor Astro Soft\n"
 "Language-Team: English\n"
@@ -1143,7 +1143,7 @@ msgstr "astrographia: JPL did not answer for %s\n"
 msgid "objeto"
 msgstr "object"
 
-#: src/cli.c:349 src/main.c:5725
+#: src/cli.c:349 src/main.c:5741
 msgid "AP"
 msgstr "PA"
 
@@ -1466,7 +1466,7 @@ msgstr ""
 "The new language will show when the Sculptor Astro Soft applications are "
 "opened again."
 
-#: src/i18n.c:123 src/main.c:4885
+#: src/i18n.c:123 src/main.c:4901
 msgid "Idioma"
 msgstr "Language"
 
@@ -1753,7 +1753,7 @@ msgstr "Some images have problems"
 msgid "No se pudo abrir"
 msgstr "Could not open"
 
-#: src/main.c:1033 src/main.c:4558
+#: src/main.c:1033 src/main.c:4574
 msgid "Abrir imágenes FITS"
 msgstr "Open FITS images"
 
@@ -1761,7 +1761,7 @@ msgstr "Open FITS images"
 msgid "Imágenes FITS"
 msgstr "FITS images"
 
-#: src/main.c:1042 src/main.c:3816
+#: src/main.c:1042 src/main.c:3832
 msgid "Todos los archivos"
 msgstr "All files"
 
@@ -1798,11 +1798,11 @@ msgstr "Detection finished in the %d images"
 msgid "Exportar estrellas (CSV)"
 msgstr "Export stars (CSV)"
 
-#: src/main.c:1157 src/main.c:1181 src/main.c:2833 src/main.c:4320
+#: src/main.c:1157 src/main.c:1181 src/main.c:2833 src/main.c:4336
 msgid "No se pudo guardar"
 msgstr "Could not save"
 
-#: src/main.c:1157 src/main.c:1181 src/main.c:2833 src/main.c:4322
+#: src/main.c:1157 src/main.c:1181 src/main.c:2833 src/main.c:4338
 #, c-format
 msgid "Guardado %s"
 msgstr "Saved %s"
@@ -2059,7 +2059,7 @@ msgstr "New name: object#N"
 msgid "%s   ·   %s UTC (mitad de %.0f s)"
 msgstr "%s   ·   %s UTC (middle of %.0f s)"
 
-#: src/main.c:1923 src/main.c:2407 src/main.c:2774 src/main.c:5244
+#: src/main.c:1923 src/main.c:2407 src/main.c:2774 src/main.c:5260
 msgid "Imagen"
 msgstr "Image"
 
@@ -2068,7 +2068,7 @@ msgstr "Image"
 msgid "x %.2f ± %.2f   y %.2f ± %.2f px   (a %.1f px del clic)"
 msgstr "x %.2f ± %.2f   y %.2f ± %.2f px   (%.1f px from the click)"
 
-#: src/main.c:1925 src/main.c:4850
+#: src/main.c:1925 src/main.c:4866
 msgid "Centroide"
 msgstr "Centroid"
 
@@ -2090,7 +2090,7 @@ msgstr "Magnitude"
 msgid "%.0f ADU en %.1f px de radio   ·   SNR %.1f   ·   pico %.0f ADU"
 msgstr "%.0f ADU in a %.1f px radius   ·   SNR %.1f   ·   peak %.0f ADU"
 
-#: src/main.c:1934 src/main.c:5637
+#: src/main.c:1934 src/main.c:5653
 msgid "Flujo"
 msgstr "Flux"
 
@@ -2448,7 +2448,7 @@ msgstr "The trail starts at the other end"
 msgid "AR"
 msgstr "RA"
 
-#: src/main.c:2573 src/main.c:5638 src/main.c:5701
+#: src/main.c:2573 src/main.c:5654 src/main.c:5717
 msgid "Dec"
 msgstr "Dec"
 
@@ -2526,7 +2526,7 @@ msgstr "<b>⚠ %s</b> — check them before sending it (%d positions)."
 msgid "<b>✓ Sin problemas</b> — %d posiciones con movimiento uniforme."
 msgstr "<b>✓ No problems</b> — %d positions with uniform motion."
 
-#: src/main.c:2733 src/main.c:4056
+#: src/main.c:2733 src/main.c:4072
 msgid "No hay mediciones"
 msgstr "There are no measurements"
 
@@ -2534,7 +2534,7 @@ msgstr "There are no measurements"
 msgid "Activá Medir (M) y hacé clic sobre el objeto en cada imagen."
 msgstr "Turn on Measure (M) and click on the object in each image."
 
-#: src/main.c:2741 src/main.c:4572
+#: src/main.c:2741 src/main.c:4588
 msgid "Reporte al MPC"
 msgstr "Report to the MPC"
 
@@ -2546,8 +2546,8 @@ msgstr "80 columns (MPC1992)"
 msgid "Incluir"
 msgstr "Include"
 
-#: src/main.c:2774 src/main.c:4009 src/main.c:4119 src/main.c:4238
-#: src/main.c:5697 src/main.c:5725
+#: src/main.c:2774 src/main.c:4025 src/main.c:4135 src/main.c:4254
+#: src/main.c:5713 src/main.c:5741
 msgid "Objeto"
 msgstr "Object"
 
@@ -2563,7 +2563,7 @@ msgstr "\"/min"
 msgid "Verificación"
 msgstr "Checks"
 
-#: src/main.c:2799 src/main.c:4787 src/main.c:5836
+#: src/main.c:2799 src/main.c:4803 src/main.c:5852
 msgid "Reporte"
 msgstr "Report"
 
@@ -2681,28 +2681,28 @@ msgstr "Centaur"
 msgid "órbita propia"
 msgstr "own orbit"
 
-#: src/main.c:3235
+#: src/main.c:3245
 #, c-format
 msgid "%d en el campo hasta V %.1f · %s, época %04d-%02d-%02d"
 msgstr "%d in the field down to V %.1f · %s, epoch %04d-%02d-%02d"
 
-#: src/main.c:3236
+#: src/main.c:3246
 #, c-format
 msgid "%d en el campo (solo órbitas propias)"
 msgstr "%d in the field (own orbits only)"
 
 #
-#: src/main.c:3286 src/tasks.c:154 src/tasks.c:290
+#: src/main.c:3296 src/tasks.c:154 src/tasks.c:290
 msgid "cancelado"
 msgstr "cancelled"
 
-#: src/main.c:3317
+#: src/main.c:3327
 #, c-format
 msgid "%d asteroides en el campo (geocéntrico: falta el sitio en Preferencias)"
 msgstr ""
 "%d asteroids in the field (geocentric: the site is missing in Preferences)"
 
-#: src/main.c:3319
+#: src/main.c:3329
 #, c-format
 msgid ""
 "%d asteroides en el campo; las órbitas son de otra época (%.0f años): pueden "
@@ -2711,12 +2711,12 @@ msgstr ""
 "%d asteroids in the field; the orbits are from another epoch (%.0f years): "
 "some may be missing"
 
-#: src/main.c:3320
+#: src/main.c:3330
 #, c-format
 msgid "%d asteroides en el campo hasta V %.1f"
 msgstr "%d asteroids in the field down to V %.1f"
 
-#: src/main.c:3338
+#: src/main.c:3348
 msgid ""
 "Para mostrar los asteroides hace falta la placa (R) o un WCS en la cabecera, "
 "y la hora de las imágenes"
@@ -2725,34 +2725,34 @@ msgstr ""
 "the time of the images"
 
 #
-#: src/main.c:3357
+#: src/main.c:3372
 msgid "Asteroides del campo"
 msgstr "Asteroids of the field"
 
-#: src/main.c:3400
+#: src/main.c:3415
 #, c-format
 msgid " · elipses de %dσ:"
 msgstr " · ellipses at %dσ:"
 
-#: src/main.c:3401
+#: src/main.c:3416
 msgid "covarianza"
 msgstr "covariance"
 
-#: src/main.c:3407
+#: src/main.c:3422
 msgid "ajuste propio"
 msgstr "own fit"
 
-#: src/main.c:3412
+#: src/main.c:3427
 #, c-format
 msgid ", AP %.0f°"
 msgstr ", PA %.0f°"
 
-#: src/main.c:3413
+#: src/main.c:3428
 #, c-format
 msgid ", centro a %.1f″"
 msgstr ", centre %.1f″ away"
 
-#: src/main.c:3415
+#: src/main.c:3430
 msgid ""
 "\n"
 "  ninguna (la fuente de las órbitas no las trae: ver Órbitas de asteroides…, "
@@ -2762,71 +2762,79 @@ msgstr ""
 "  none (the source of the orbits does not give them: see Asteroid orbits…, "
 "or ask JPL for the covariance)"
 
-#: src/main.c:3452
+#: src/main.c:3431
+msgid ""
+"\n"
+"  U a trazos, CEU punteada, JPL continua; las propias, en su color. Si es más chica que unos píxeles, una rayita en la dirección de su eje mayor."
+msgstr ""
+"\n"
+"  U dashed, CEU dotted, JPL solid; the own ones, in their colour. If smaller than a few pixels, a short stroke along its major axis."
+
+#: src/main.c:3468
 #, c-format
 msgid "%ld líneas"
 msgstr "%ld lines"
 
-#: src/main.c:3471
+#: src/main.c:3487
 #, c-format
 msgid "Órbitas de asteroides al día: %zu"
 msgstr "Asteroid orbits up to date: %zu"
 
 #
-#: src/main.c:3472
+#: src/main.c:3488
 #, c-format
 msgid "No se pudieron preparar las órbitas: %s"
 msgstr "The orbits could not be prepared: %s"
 
-#: src/main.c:3481 src/main.c:3516
+#: src/main.c:3497 src/main.c:3532
 #, c-format
 msgid "Preparando %s"
 msgstr "Preparing %s"
 
-#: src/main.c:3490 src/main.c:3519
+#: src/main.c:3506 src/main.c:3535
 #, c-format
 msgid "No se pudo descargar el catálogo de órbitas: %s"
 msgstr "The orbit catalogue could not be downloaded: %s"
 
-#: src/main.c:3508
+#: src/main.c:3524
 #, c-format
 msgid "Incertidumbres de la otra fuente al día: %zu órbitas"
 msgstr "Uncertainties of the other source up to date: %zu orbits"
 
 #
-#: src/main.c:3509
+#: src/main.c:3525
 #, c-format
 msgid "No se pudieron preparar las incertidumbres: %s"
 msgstr "The uncertainties could not be prepared: %s"
 
-#: src/main.c:3523 src/main.c:3649
+#: src/main.c:3539 src/main.c:3665
 msgid "Las órbitas ya se están descargando"
 msgstr "The orbits are already being downloaded"
 
-#: src/main.c:3529
+#: src/main.c:3545
 msgid "astorb (CEU)"
 msgstr "astorb (CEU)"
 
-#: src/main.c:3529
+#: src/main.c:3545
 msgid "MPCORB (U)"
 msgstr "MPCORB (U)"
 
-#: src/main.c:3545
+#: src/main.c:3561
 #, c-format
 msgid "JPL: no se pudo descargar la covarianza de %s: %s"
 msgstr "JPL: the covariance of %s could not be downloaded: %s"
 
-#: src/main.c:3550
+#: src/main.c:3566
 #, c-format
 msgid "JPL no da una covarianza para %s (%s)"
 msgstr "JPL gives no covariance for %s (%s)"
 
-#: src/main.c:3561
+#: src/main.c:3577
 #, c-format
 msgid "Covarianza de JPL para %s (%s)"
 msgstr "JPL covariance for %s (%s)"
 
-#: src/main.c:3601
+#: src/main.c:3617
 msgid ""
 "Elegí un asteroide conocido en la pestaña Asteroides para pedir su "
 "covarianza a JPL"
@@ -2834,33 +2842,33 @@ msgstr ""
 "Choose a known asteroid in the Asteroids tab to ask JPL for its covariance"
 
 #
-#: src/main.c:3609
+#: src/main.c:3625
 msgid "Primero: Mostrar asteroides en la región (K)"
 msgstr "First: Show asteroids in the region (K)"
 
-#: src/main.c:3612
+#: src/main.c:3628
 #, c-format
 msgid "Pidiendo la covarianza de %d asteroide a JPL, de a uno"
 msgid_plural "Pidiendo la covarianza de %d asteroides a JPL, de a uno"
 msgstr[0] "Asking JPL for the covariance of %d asteroid, one at a time"
 msgstr[1] "Asking JPL for the covariance of %d asteroids, one at a time"
 
-#: src/main.c:3638
+#: src/main.c:3654
 #, c-format
 msgid "No se pudo descargar la lista de observatorios: %s"
 msgstr "The list of observatories could not be downloaded: %s"
 
 #
-#: src/main.c:3656
+#: src/main.c:3672
 msgid "Observatorios"
 msgstr "Observatories"
 
 #
-#: src/main.c:3661
+#: src/main.c:3677
 msgid "No hay órbitas de asteroides"
 msgstr "There are no asteroid orbits"
 
-#: src/main.c:3663
+#: src/main.c:3679
 msgid ""
 "Para mostrar los asteroides conocidos hace falta el catálogo de órbitas del "
 "MPC (MPCORB, unos 90 MB). Se descarga en segundo plano: el avance se ve "
@@ -2871,24 +2879,24 @@ msgstr ""
 "90 MB). It is downloaded in the background: the progress shows at the top "
 "right. Another one can be chosen in Image → Asteroids → Asteroid orbits…"
 
-#: src/main.c:3666 src/main.c:3689
+#: src/main.c:3682 src/main.c:3705
 msgid "Más _tarde"
 msgstr "_Later"
 
-#: src/main.c:3666
+#: src/main.c:3682
 msgid "_Descargar ahora"
 msgstr "_Download now"
 
 #
-#: src/main.c:3679
+#: src/main.c:3695
 msgid "¿Descargar las órbitas de los asteroides?"
 msgstr "Download the asteroid orbits?"
 
-#: src/main.c:3679
+#: src/main.c:3695
 msgid "¿Actualizar las órbitas de los asteroides?"
 msgstr "Update the asteroid orbits?"
 
-#: src/main.c:3681
+#: src/main.c:3697
 msgid ""
 "Con el catálogo de órbitas del MPC Astrographia muestra los asteroides "
 "conocidos sobre las imágenes e identifica los objetos medidos. Son unos 90 "
@@ -2898,7 +2906,7 @@ msgstr ""
 "images and identifies the measured objects. It is about 90 MB, downloaded in "
 "the background."
 
-#: src/main.c:3683
+#: src/main.c:3699
 #, c-format
 msgid ""
 "Las órbitas (%s) tienen %d días. El MPC las actualiza todos los días; se "
@@ -2907,43 +2915,43 @@ msgstr ""
 "The orbits (%s) are %d days old. The MPC updates them every day; they are "
 "downloaded in the background and the progress shows at the top right."
 
-#: src/main.c:3686
+#: src/main.c:3702
 msgid "_No volver a preguntar (se cambia en Órbitas de asteroides…)"
 msgstr "_Do not ask again (can be changed in Asteroid orbits…)"
 
-#: src/main.c:3689
+#: src/main.c:3705
 msgid "_Descargar"
 msgstr "_Download"
 
-#: src/main.c:3689
+#: src/main.c:3705
 msgid "_Actualizar"
 msgstr "_Update"
 
-#: src/main.c:3724
+#: src/main.c:3740
 #, c-format
 msgid "%.1f horas"
 msgstr "%.1f hours"
 
-#: src/main.c:3724
+#: src/main.c:3740
 #, c-format
 msgid "%.1f días"
 msgstr "%.1f days"
 
-#: src/main.c:3725
+#: src/main.c:3741
 msgid "Väisälä, de una sola noche"
 msgstr "by Väisälä, from a single night"
 
 #
-#: src/main.c:3725
+#: src/main.c:3741
 msgid "ajustada por mínimos cuadrados"
 msgstr "fitted by least squares"
 
-#: src/main.c:3727
+#: src/main.c:3743
 #, c-format
 msgid "Órbita preliminar de %s"
 msgstr "Preliminary orbit of %s"
 
-#: src/main.c:3729
+#: src/main.c:3745
 #, c-format
 msgid ""
 "Es una órbita %s, con %d observaciones en un arco de %s (la última, el %04d-"
@@ -2952,7 +2960,7 @@ msgstr ""
 "It is an orbit %s, with %d observations over an arc of %s (the last one on "
 "%04d-%02d-%02d). "
 
-#: src/main.c:3730
+#: src/main.c:3746
 msgid ""
 "Con tan pocos datos la posición prevista se aleja más de 30′ ya al día "
 "siguiente: sirve solo como orientación. "
@@ -2960,7 +2968,7 @@ msgstr ""
 "With so few data the predicted place drifts more than 30′ by the next day: "
 "use it only as a guide. "
 
-#: src/main.c:3733
+#: src/main.c:3749
 #, c-format
 msgid ""
 "La posición prevista se mantiene dentro de 30′ hasta %d día después de la "
@@ -2975,21 +2983,21 @@ msgstr[1] ""
 "The predicted place stays within 30′ for about %d days after the last "
 "observation. "
 
-#: src/main.c:3739
+#: src/main.c:3755
 #, c-format
 msgid "Las imágenes abiertas son de %d día después."
 msgid_plural "Las imágenes abiertas son de %d días después."
 msgstr[0] "The open images are from %d day later."
 msgstr[1] "The open images are from %d days later."
 
-#: src/main.c:3740
+#: src/main.c:3756
 #, c-format
 msgid "Pasó %d día."
 msgid_plural "Pasaron %d días."
 msgstr[0] "%d day has passed."
 msgstr[1] "%d days have passed."
 
-#: src/main.c:3741
+#: src/main.c:3757
 msgid ""
 " Ya no es confiable: el objeto puede estar lejos de donde se marca; buscalo "
 "en un radio mucho mayor."
@@ -2997,31 +3005,31 @@ msgstr ""
 " It is no longer reliable: the object may be far from where it is marked; "
 "search a much larger radius."
 
-#: src/main.c:3742
+#: src/main.c:3758
 msgid " Todavía sirve para buscarlo: se marca con su radio de búsqueda."
 msgstr " It still helps to find it: it is marked with its search radius."
 
 #
-#: src/main.c:3807
+#: src/main.c:3823
 msgid "Cargar una órbita guardada"
 msgstr "Load a saved orbit"
 
 #
-#: src/main.c:3812
+#: src/main.c:3828
 msgid "Órbitas de Astrographia (*.agorb)"
 msgstr "Astrographia orbits (*.agorb)"
 
 #
-#: src/main.c:3825 src/main.c:4325
+#: src/main.c:3841 src/main.c:4341
 msgid "No se pudo cargar la órbita"
 msgstr "The orbit could not be loaded"
 
-#: src/main.c:3826
+#: src/main.c:3842
 #, c-format
 msgid "Órbita propia: %s (se muestra con los asteroides)"
 msgstr "Own orbit: %s (shown with the asteroids)"
 
-#: src/main.c:3846
+#: src/main.c:3862
 #, c-format
 msgid ""
 "<b>%s</b>: %zu órbitas, preparado el %s (hace %d días); época de los "
@@ -3030,13 +3038,13 @@ msgstr ""
 "<b>%s</b>: %zu orbits, prepared on %s (%d days ago); epoch of the elements "
 "%04d-%02d-%02d."
 
-#: src/main.c:3848
+#: src/main.c:3864
 msgid ""
 "<b>No hay catálogo de órbitas.</b> Elegí la fuente y «Actualizar ahora»."
 msgstr ""
 "<b>There is no orbit catalogue.</b> Choose the source and “Update now”."
 
-#: src/main.c:3849
+#: src/main.c:3865
 msgid ""
 "\n"
 "Se está descargando o preparando algo: el avance está arriba a la derecha."
@@ -3044,82 +3052,82 @@ msgstr ""
 "\n"
 "Something is being downloaded or prepared: the progress is at the top right."
 
-#: src/main.c:3857
+#: src/main.c:3873
 #, c-format
 msgid "Incertidumbres de %s: %zu órbitas, preparado el %s."
 msgstr "Uncertainties of %s: %zu orbits, prepared on %s."
 
-#: src/main.c:3858
+#: src/main.c:3874
 msgid ""
 "Para las elipses del astorb (CEU) con las órbitas del MPC hace falta también "
 "el astorb."
 msgstr ""
 "For the astorb ellipses (CEU) with the MPC orbits the astorb is needed too."
 
-#: src/main.c:3859
+#: src/main.c:3875
 msgid ""
 "Para las elipses del MPCORB (U) con las órbitas del astorb hace falta "
 "también el MPCORB."
 msgstr ""
 "For the MPCORB ellipses (U) with the astorb orbits the MPCORB is needed too."
 
-#: src/main.c:3861
+#: src/main.c:3877
 msgid "Descargar el astorb (solo las CEU)"
 msgstr "Download the astorb (only the CEU)"
 
-#: src/main.c:3861
+#: src/main.c:3877
 msgid "Descargar el MPCORB (solo U)"
 msgstr "Download the MPCORB (only U)"
 
-#: src/main.c:3872
+#: src/main.c:3888
 #, c-format
 msgid "%s, %d obs.; vale ~%.0f días, pasaron %.0f%s"
 msgstr "%s, %d obs.; good for ~%.0f days, %.0f passed%s"
 
 #
-#: src/main.c:3872
+#: src/main.c:3888
 msgid "mínimos cuadrados"
 msgstr "least squares"
 
-#: src/main.c:3873
+#: src/main.c:3889
 msgid " — vencida"
 msgstr " — expired"
 
-#: src/main.c:3890
+#: src/main.c:3906
 msgid "Archivo de órbitas (MPCORB.DAT, NEA.txt o astorb.dat, también .gz)"
 msgstr "Orbit file (MPCORB.DAT, NEA.txt or astorb.dat, also .gz)"
 
-#: src/main.c:3929
+#: src/main.c:3945
 msgid "Órbitas de asteroides"
 msgstr "Asteroid orbits"
 
-#: src/main.c:3943
+#: src/main.c:3959
 msgid "MPCORB del MPC: todos los asteroides (unos 90 MB)"
 msgstr "MPCORB of the MPC: all asteroids (about 90 MB)"
 
-#: src/main.c:3944
+#: src/main.c:3960
 msgid "Solo los NEAs del MPC (NEA.txt, unos 8 MB)"
 msgstr "Only the NEAs of the MPC (NEA.txt, about 8 MB)"
 
-#: src/main.c:3945
+#: src/main.c:3961
 msgid "astorb de Lowell: todos los asteroides (unos 110 MB)"
 msgstr "Lowell astorb: all asteroids (about 110 MB)"
 
 #
-#: src/main.c:3947
+#: src/main.c:3963
 msgid "Fuente"
 msgstr "Source"
 
-#: src/main.c:3951
+#: src/main.c:3967
 msgid "_Actualizar ahora"
 msgstr "_Update now"
 
 #
-#: src/main.c:3953
+#: src/main.c:3969
 msgid "_Importar un archivo…"
 msgstr "_Import a file…"
 
-#: src/main.c:3954
+#: src/main.c:3970
 msgid ""
 "Un MPCORB.DAT, NEA.txt o astorb.dat ya descargado (también comprimido con "
 "gzip)"
@@ -3127,27 +3135,27 @@ msgstr ""
 "An MPCORB.DAT, NEA.txt or astorb.dat already downloaded (also gzip-"
 "compressed)"
 
-#: src/main.c:3962
+#: src/main.c:3978
 msgid "días (0 = no preguntar)"
 msgstr "days (0 = do not ask)"
 
-#: src/main.c:3963
+#: src/main.c:3979
 msgid "Al iniciar, ofrecer actualizarlas si tienen más de"
 msgstr "At start, offer to update them if older than"
 
-#: src/main.c:3970
+#: src/main.c:3986
 msgid "minutos (0 = lo que dura la serie)"
 msgstr "minutes (0 = the length of the series)"
 
-#: src/main.c:3971
+#: src/main.c:3987
 msgid "La flecha muestra el movimiento en"
 msgstr "The arrow shows the motion in"
 
-#: src/main.c:3978
+#: src/main.c:3994
 msgid "Elipses de incertidumbre"
 msgstr "Uncertainty ellipses"
 
-#: src/main.c:3981
+#: src/main.c:3997
 msgid ""
 "El MPCORB trae el parámetro U de cada órbita y el astorb la incertidumbre de "
 "efemérides (CEU): para ver las dos elipses a la vez se descarga también la "
@@ -3159,20 +3167,20 @@ msgstr ""
 "downloaded too, and only its uncertainties are kept (about 60 MB). The "
 "covariance is asked of JPL object by object, from the Asteroids tab."
 
-#: src/main.c:4004
+#: src/main.c:4020
 msgid "Órbitas propias que se muestran (guardadas desde la ventana Órbita)"
 msgstr "Own orbits shown (saved from the Orbit window)"
 
-#: src/main.c:4009 src/main.c:4202 src/main.c:5837
+#: src/main.c:4025 src/main.c:4218 src/main.c:5853
 msgid "Órbita"
 msgstr "Orbit"
 
 #
-#: src/main.c:4009
+#: src/main.c:4025
 msgid "Archivo"
 msgstr "File"
 
-#: src/main.c:4026
+#: src/main.c:4042
 msgid ""
 "Las órbitas se convierten una vez a un archivo propio que se recorre en "
 "menos de un segundo. Para imágenes de años antes de la época de los "
@@ -3183,85 +3191,85 @@ msgstr ""
 "under a second. For images years before the epoch of the elements, each "
 "nearby asteroid is integrated with the planets, so it takes longer."
 
-#: src/main.c:4056
+#: src/main.c:4072
 msgid "Medí el objeto (M) en las imágenes y después identificalo."
 msgstr "Measure the object (M) in the images and then identify it."
 
-#: src/main.c:4060
+#: src/main.c:4076
 msgid ""
 "Buscando los asteroides del campo; la identificación se abre cuando termine"
 msgstr ""
 "Searching the asteroids of the field; the identification opens when it ends"
 
-#: src/main.c:4088
+#: src/main.c:4104
 #, c-format
 msgid "es %s"
 msgstr "is %s"
 
-#: src/main.c:4089
+#: src/main.c:4105
 #, c-format
 msgid "¿%s?"
 msgstr "%s?"
 
-#: src/main.c:4090
+#: src/main.c:4106
 msgid "no coincide con ninguno conocido"
 msgstr "matches no known one"
 
-#: src/main.c:4092
+#: src/main.c:4108
 #, c-format
 msgid "%d pos., %.2f\"/min AP %.0f°"
 msgstr "%d pos., %.2f\"/min PA %.0f°"
 
-#: src/main.c:4093
+#: src/main.c:4109
 #, c-format
 msgid "%d pos."
 msgstr "%d pos."
 
-#: src/main.c:4105
+#: src/main.c:4121
 msgid "✓ coincide"
 msgstr "✓ match"
 
-#: src/main.c:4105
+#: src/main.c:4121
 msgid "posible"
 msgstr "possible"
 
-#: src/main.c:4105
+#: src/main.c:4121
 msgid "no"
 msgstr "no"
 
-#: src/main.c:4113
+#: src/main.c:4129
 msgid "Identificar los objetos medidos"
 msgstr "Identify the measured objects"
 
-#: src/main.c:4114
+#: src/main.c:4130
 msgid "_Usar esa designación"
 msgstr "_Use that designation"
 
-#: src/main.c:4119
+#: src/main.c:4135
 msgid "Resultado"
 msgstr "Result"
 
-#: src/main.c:4119
+#: src/main.c:4135
 msgid "Δ posición \""
 msgstr "Δ position \""
 
-#: src/main.c:4119
+#: src/main.c:4135
 msgid "Δ velocidad \"/min"
 msgstr "Δ rate \"/min"
 
-#: src/main.c:4119
+#: src/main.c:4135
 msgid "Δ dirección °"
 msgstr "Δ direction °"
 
-#: src/main.c:4119
+#: src/main.c:4135
 msgid "Δ mag"
 msgstr "Δ mag"
 
-#: src/main.c:4119 src/main.c:4802 src/main.c:5725
+#: src/main.c:4135 src/main.c:4818 src/main.c:5741
 msgid "Tipo"
 msgstr "Type"
 
-#: src/main.c:4129
+#: src/main.c:4145
 msgid ""
 "Para cada objeto medido se comparan la posición prevista de los asteroides "
 "conocidos (y de las órbitas propias) en la hora de cada medición, la "
@@ -3276,55 +3284,55 @@ msgstr ""
 "within the errors; “possible”, close. Choose an asteroid and “Use that "
 "designation” to report it with its number or provisional designation."
 
-#: src/main.c:4150
+#: src/main.c:4166
 #, c-format
 msgid "%d mediciones de %s pasan a %s"
 msgstr "%d measurements of %s become %s"
 
 #
-#: src/main.c:4189
+#: src/main.c:4205
 msgid "No se pudieron escribir algunas cabeceras"
 msgstr "Some headers could not be written"
 
-#: src/main.c:4211
+#: src/main.c:4227
 #, c-format
 msgid "Mediciones de esta sesión (%d)"
 msgstr "Measurements of this session (%d)"
 
-#: src/main.c:4218
+#: src/main.c:4234
 msgid "Reportes (80 columnas o ADES PSV)"
 msgstr "Reports (80 columns or ADES PSV)"
 
-#: src/main.c:4224
+#: src/main.c:4240
 msgid "_Agregar reportes…"
 msgstr "_Add reports…"
 
-#: src/main.c:4224
+#: src/main.c:4240
 msgid "_Quitar"
 msgstr "_Remove"
 
-#: src/main.c:4243
+#: src/main.c:4259
 msgid ""
 "AAAA-MM-DD HH:MM en UTC. Vacío: la noche siguiente a la última observación."
 msgstr "YYYY-MM-DD HH:MM in UTC. Empty: the night after the last observation."
 
-#: src/main.c:4244
+#: src/main.c:4260
 msgid "Efemérides desde (UTC)"
 msgstr "Ephemerides from (UTC)"
 
-#: src/main.c:4252
+#: src/main.c:4268
 msgid "horas,"
 msgstr "hours,"
 
-#: src/main.c:4254
+#: src/main.c:4270
 msgid "renglones"
 msgstr "lines"
 
-#: src/main.c:4255
+#: src/main.c:4271
 msgid "Cada"
 msgstr "Every"
 
-#: src/main.c:4260
+#: src/main.c:4276
 msgid ""
 "Código MPC del lugar para las efemérides (el propio, de Preferencias, si "
 "queda así)"
@@ -3332,23 +3340,23 @@ msgstr ""
 "MPC code of the place for the ephemerides (your own, from Preferences, if "
 "left as is)"
 
-#: src/main.c:4261
+#: src/main.c:4277
 msgid "Para el observatorio"
 msgstr "For the observatory"
 
-#: src/main.c:4264
+#: src/main.c:4280
 msgid "_Calcular la órbita"
 msgstr "_Compute the orbit"
 
-#: src/main.c:4266
+#: src/main.c:4282
 msgid "Bajar códigos del MPC"
 msgstr "Download MPC codes"
 
-#: src/main.c:4267
+#: src/main.c:4283
 msgid "Lista de observatorios del MPC (para reportes de otros lugares)"
 msgstr "MPC list of observatories (for reports from other places)"
 
-#: src/main.c:4280
+#: src/main.c:4296
 msgid ""
 "Con una sola noche sale una órbita provisoria de Väisälä: sirve para volver "
 "a encontrar el objeto (en las imágenes reducidas se marca dónde debería "
@@ -3359,39 +3367,39 @@ msgstr ""
 "the object again (the reduced images show where it should be and the search "
 "radius). With several nights the six elements are fitted by least squares."
 
-#: src/main.c:4297
+#: src/main.c:4313
 msgid "Guardar la órbita"
 msgstr "Save the orbit"
 
-#: src/main.c:4306
+#: src/main.c:4322
 msgid "_Mostrarla sobre las imágenes, con los asteroides conocidos"
 msgstr "_Show it on the images, with the known asteroids"
 
-#: src/main.c:4398
+#: src/main.c:4414
 msgid "Arrastrá a lo largo de la traza, del comienzo al final"
 msgstr "Drag along the trail, from start to end"
 
-#: src/main.c:4558
+#: src/main.c:4574
 msgid "Cerrar la imagen"
 msgstr "Close the image"
 
-#: src/main.c:4559
+#: src/main.c:4575
 msgid "Espacio, AvPág"
 msgstr "Space, PgDn"
 
-#: src/main.c:4559
+#: src/main.c:4575
 msgid "Imagen siguiente de la serie"
 msgstr "Next image of the series"
 
-#: src/main.c:4559
+#: src/main.c:4575
 msgid "Retroceso, RePág"
 msgstr "Backspace, PgUp"
 
-#: src/main.c:4559
+#: src/main.c:4575
 msgid "Imagen anterior"
 msgstr "Previous image"
 
-#: src/main.c:4560
+#: src/main.c:4576
 msgid ""
 "Blink: recorrer la serie (B o Esc para parar); velocidad 1×, 2×, 5× o 10× "
 "junto al botón"
@@ -3399,146 +3407,146 @@ msgstr ""
 "Blink: run through the series (B or Esc to stop); speed 1×, 2×, 5× or 10× "
 "next to the button"
 
-#: src/main.c:4561
+#: src/main.c:4577
 msgid "Detectar y medir las estrellas"
 msgstr "Detect and measure the stars"
 
-#: src/main.c:4561
+#: src/main.c:4577
 msgid "Detectar en toda la serie (Esc cancela)"
 msgstr "Detect in the whole series (Esc cancels)"
 
-#: src/main.c:4562
+#: src/main.c:4578
 msgid "Mostrar u ocultar las estrellas detectadas"
 msgstr "Show or hide the detected stars"
 
-#: src/main.c:4562
+#: src/main.c:4578
 msgid "Clic"
 msgstr "Click"
 
-#: src/main.c:4562
+#: src/main.c:4578
 msgid "Elegir la estrella más cercana"
 msgstr "Pick the nearest star"
 
-#: src/main.c:4563
+#: src/main.c:4579
 msgid "Reducir la placa de esta imagen"
 msgstr "Reduce the plate of this image"
 
-#: src/main.c:4563
+#: src/main.c:4579
 msgid "Reducir toda la serie"
 msgstr "Reduce the whole series"
 
-#: src/main.c:4564
+#: src/main.c:4580
 msgid "Mostrar u ocultar el catálogo"
 msgstr "Show or hide the catalogue"
 
-#: src/main.c:4565
+#: src/main.c:4581
 msgid "Alinear la serie con esta imagen (y quitar el alineado)"
 msgstr "Align the series with this image (or remove the alignment)"
 
-#: src/main.c:4566
+#: src/main.c:4582
 msgid "Medir: clic sobre el objeto en cada imagen"
 msgstr "Measure: click on the object in each image"
 
-#: src/main.c:4566
+#: src/main.c:4582
 msgid "Mayús+clic"
 msgstr "Shift+click"
 
-#: src/main.c:4566
+#: src/main.c:4582
 msgid "Medir sin activar el modo"
 msgstr "Measure without turning the mode on"
 
-#: src/main.c:4567
+#: src/main.c:4583
 msgid "Seguir el objeto marcado en las demás imágenes de la serie"
 msgstr "Follow the marked object through the other images of the series"
 
-#: src/main.c:4568
+#: src/main.c:4584
 msgid "Astrometría sobre la traza: arrastrar del comienzo al final de la traza"
 msgstr ""
 "Astrometry along the trail: drag from the start to the end of the trail"
 
-#: src/main.c:4569
+#: src/main.c:4585
 msgid "Mostrar los asteroides conocidos del campo y las órbitas propias"
 msgstr "Show the known asteroids of the field and the own orbits"
 
-#: src/main.c:4570
+#: src/main.c:4586
 msgid "Identificar los objetos medidos con los asteroides conocidos"
 msgstr "Identify the measured objects with the known asteroids"
 
-#: src/main.c:4571
+#: src/main.c:4587
 msgid ""
 "Pedir a JPL la covarianza del asteroide elegido (su elipse de incertidumbre)"
 msgstr ""
 "Ask JPL for the covariance of the chosen asteroid (its uncertainty ellipse)"
 
-#: src/main.c:4572
+#: src/main.c:4588
 msgid "Órbita (Väisälä o mínimos cuadrados) y efemérides"
 msgstr "Orbit (Väisälä or least squares) and ephemerides"
 
-#: src/main.c:4573
+#: src/main.c:4589
 msgid "+ / −, rueda"
 msgstr "+ / −, wheel"
 
-#: src/main.c:4573
+#: src/main.c:4589
 msgid "Acercar / alejar"
 msgstr "Zoom in / out"
 
-#: src/main.c:4573
+#: src/main.c:4589
 msgid "Imagen completa"
 msgstr "Whole image"
 
-#: src/main.c:4573
+#: src/main.c:4589
 msgid "Escala 1:1"
 msgstr "1:1 scale"
 
-#: src/main.c:4574
+#: src/main.c:4590
 msgid "Flechas, arrastrar"
 msgstr "Arrows, drag"
 
-#: src/main.c:4574
+#: src/main.c:4590
 msgid "Mover la imagen"
 msgstr "Move the image"
 
-#: src/main.c:4575
+#: src/main.c:4591
 msgid "Niveles automáticos"
 msgstr "Automatic levels"
 
-#: src/main.c:4575
+#: src/main.c:4591
 msgid "Espejo este-oeste"
 msgstr "East-west mirror"
 
-#: src/main.c:4575
+#: src/main.c:4591
 msgid "Invertir arriba-abajo (fila 1 arriba)"
 msgstr "Flip top-bottom (row 1 at the top)"
 
-#: src/main.c:4576
+#: src/main.c:4592
 msgid "Girar la vista 90° en sentido horario / antihorario"
 msgstr "Turn the view 90° clockwise / counterclockwise"
 
-#: src/main.c:4576
+#: src/main.c:4592
 msgid "Norte arriba, este a la izquierda"
 msgstr "North up, east to the left"
 
-#: src/main.c:4577
+#: src/main.c:4593
 msgid "Visión nocturna"
 msgstr "Night vision"
 
-#: src/main.c:4577
+#: src/main.c:4593
 msgid "Pantalla completa (Esc para salir)"
 msgstr "Full screen (Esc to leave)"
 
-#: src/main.c:4578
+#: src/main.c:4594
 msgid "Exportar las estrellas a CSV"
 msgstr "Export the stars to CSV"
 
-#: src/main.c:4578
+#: src/main.c:4594
 msgid "Esta lista"
 msgstr "This list"
 
-#: src/main.c:4580
+#: src/main.c:4596
 msgid "Teclas"
 msgstr "Keys"
 
-#: src/main.c:4604
+#: src/main.c:4620
 msgid ""
 "Astrometría de imágenes CCD, solución de placa, reportes al Minor Planet "
 "Center y órbitas preliminares de asteroides y cometas."
@@ -3546,19 +3554,19 @@ msgstr ""
 "Astrometry of CCD images, plate solving, reports to the Minor Planet Center "
 "and preliminary orbits of asteroids and comets."
 
-#: src/main.c:4746
+#: src/main.c:4762
 msgid "Importar la configuración de Astrometrica"
 msgstr "Import the Astrometrica configuration"
 
-#: src/main.c:4748
+#: src/main.c:4764
 msgid "Configuración de Astrometrica (*.cfg)"
 msgstr "Astrometrica configuration (*.cfg)"
 
-#: src/main.c:4756
+#: src/main.c:4772
 msgid "No se pudo leer el archivo"
 msgstr "Could not read the file"
 
-#: src/main.c:4759
+#: src/main.c:4775
 #, c-format
 msgid ""
 "Se tomaron %d valores de %s.\n"
@@ -3571,546 +3579,546 @@ msgstr ""
 "%s\n"
 "Check them and press OK to save them."
 
-#: src/main.c:4772
+#: src/main.c:4788
 msgid "Preferencias"
 msgstr "Preferences"
 
-#: src/main.c:4777
+#: src/main.c:4793
 msgid "Sitio"
 msgstr "Site"
 
-#: src/main.c:4780
+#: src/main.c:4796
 msgid "Código MPC"
 msgstr "MPC code"
 
-#: src/main.c:4780
+#: src/main.c:4796
 msgid "del observatorio, código IAU (500 = geocéntrico)"
 msgstr "of the observatory, IAU code (500 = geocentric)"
 
-#: src/main.c:4781
+#: src/main.c:4797
 msgid "Observatorio"
 msgstr "Observatory"
 
-#: src/main.c:4781
+#: src/main.c:4797
 msgid "nombre"
 msgstr "name"
 
-#: src/main.c:4782
+#: src/main.c:4798
 msgid "Longitud"
 msgstr "Longitude"
 
-#: src/main.c:4782
+#: src/main.c:4798
 msgid "° (este positiva; Uruguay es negativa)"
 msgstr "° (east positive; Uruguay is negative)"
 
-#: src/main.c:4783
+#: src/main.c:4799
 msgid "Latitud"
 msgstr "Latitude"
 
-#: src/main.c:4784
+#: src/main.c:4800
 msgid "Altura"
 msgstr "Height"
 
-#: src/main.c:4792
+#: src/main.c:4808
 msgid "Reflector"
 msgstr "Reflector"
 
-#: src/main.c:4792
+#: src/main.c:4808
 msgid "Refractor"
 msgstr "Refractor"
 
-#: src/main.c:4792
+#: src/main.c:4808
 msgid "Schmidt"
 msgstr "Schmidt"
 
-#: src/main.c:4795
+#: src/main.c:4811
 msgid "Observadores"
 msgstr "Observers"
 
-#: src/main.c:4795
+#: src/main.c:4811
 msgid "OBS: iniciales y apellido, separados por comas"
 msgstr "OBS: initials and surname, separated by commas"
 
-#: src/main.c:4796
+#: src/main.c:4812
 msgid "Medidores"
 msgstr "Measurers"
 
-#: src/main.c:4797
+#: src/main.c:4813
 msgid "Contacto"
 msgstr "Contact"
 
-#: src/main.c:4797
+#: src/main.c:4813
 msgid "CON: nombre de quien manda el reporte"
 msgstr "CON: name of who sends the report"
 
-#: src/main.c:4798
+#: src/main.c:4814
 msgid "Institución o dirección"
 msgstr "Institution or address"
 
-#: src/main.c:4799
+#: src/main.c:4815
 msgid "Correo"
 msgstr "E-mail"
 
-#: src/main.c:4799
+#: src/main.c:4815
 msgid "AC2: ahí llega el acuse de recibo"
 msgstr "AC2: the acknowledgement arrives there"
 
-#: src/main.c:4800
+#: src/main.c:4816
 msgid "Apertura"
 msgstr "Aperture"
 
-#: src/main.c:4800
+#: src/main.c:4816
 msgid "m"
 msgstr "m"
 
-#: src/main.c:4801
+#: src/main.c:4817
 msgid "Relación focal"
 msgstr "Focal ratio"
 
-#: src/main.c:4801
+#: src/main.c:4817
 msgid "f/ (0 = no se informa)"
 msgstr "f/ (0 = not reported)"
 
-#: src/main.c:4803
+#: src/main.c:4819
 msgid "Detector"
 msgstr "Detector"
 
-#: src/main.c:4804
+#: src/main.c:4820
 msgid "Telescopio (TEL)"
 msgstr "Telescope (TEL)"
 
-#: src/main.c:4804
+#: src/main.c:4820
 msgid "vacío = se arma con lo de arriba"
 msgstr "empty = built from the above"
 
-#: src/main.c:4805
+#: src/main.c:4821
 msgid "Acuse (ACK)"
 msgstr "Acknowledgement (ACK)"
 
-#: src/main.c:4805
+#: src/main.c:4821
 msgid "vacío = objeto y fecha"
 msgstr "empty = object and date"
 
-#: src/main.c:4806
+#: src/main.c:4822
 msgid "Comentario (COM)"
 msgstr "Comment (COM)"
 
-#: src/main.c:4808
+#: src/main.c:4824
 msgid "Instrumento"
 msgstr "Instrument"
 
-#: src/main.c:4811
+#: src/main.c:4827
 msgid "horizontal"
 msgstr "horizontal"
 
-#: src/main.c:4811
+#: src/main.c:4827
 msgid "vertical"
 msgstr "vertical"
 
-#: src/main.c:4815
+#: src/main.c:4831
 msgid "Distancia focal"
 msgstr "Focal length"
 
-#: src/main.c:4815
+#: src/main.c:4831
 msgid "mm (FOCALLEN de la cabecera tiene prioridad)"
 msgstr "mm (FOCALLEN in the header takes priority)"
 
-#: src/main.c:4816
+#: src/main.c:4832
 msgid "Píxel, ancho"
 msgstr "Pixel, width"
 
-#: src/main.c:4816
+#: src/main.c:4832
 msgid "µm con el binning (XPIXSZ tiene prioridad)"
 msgstr "µm with binning (XPIXSZ takes priority)"
 
-#: src/main.c:4817
+#: src/main.c:4833
 msgid "Píxel, alto"
 msgstr "Pixel, height"
 
-#: src/main.c:4818
+#: src/main.c:4834
 msgid "Saturación"
 msgstr "Saturation"
 
-#: src/main.c:4818
+#: src/main.c:4834
 msgid "ADU (0 = la del tipo de dato)"
 msgstr "ADU (0 = that of the data type)"
 
-#: src/main.c:4819
+#: src/main.c:4835
 msgid "Espejado"
 msgstr "Mirrored"
 
-#: src/main.c:4819
+#: src/main.c:4835
 msgid "orientación habitual de las imágenes"
 msgstr "usual orientation of the images"
 
-#: src/main.c:4820
+#: src/main.c:4836
 msgid "Ángulo de posición"
 msgstr "Position angle"
 
-#: src/main.c:4820
+#: src/main.c:4836
 msgid "° (informativo: el emparejado acepta cualquier rotación)"
 msgstr "° (for information: matching accepts any rotation)"
 
-#: src/main.c:4821
+#: src/main.c:4837
 msgid "Tolerancia del ángulo"
 msgstr "Angle tolerance"
 
-#: src/main.c:4822
+#: src/main.c:4838
 msgid "Tolerancia de la focal"
 msgstr "Focal length tolerance"
 
-#: src/main.c:4823
+#: src/main.c:4839
 msgid "Error de apuntado"
 msgstr "Pointing error"
 
-#: src/main.c:4823
+#: src/main.c:4839
 msgid "' (cuánto puede estar corrido el centro)"
 msgstr "' (how far off the centre may be)"
 
-#: src/main.c:4825 src/main.c:4830 src/main.c:5833
+#: src/main.c:4841 src/main.c:4846 src/main.c:5849
 msgid "Catálogo"
 msgstr "Catalogue"
 
-#: src/main.c:4826
+#: src/main.c:4842
 msgid "Gaia DR3 por VizieR (en línea)"
 msgstr "Gaia DR3 via VizieR (online)"
 
-#: src/main.c:4826
+#: src/main.c:4842
 msgid "Paquetes Gaia de Uranographia (local)"
 msgstr "Uranographia Gaia packs (local)"
 
-#: src/main.c:4826
+#: src/main.c:4842
 msgid "Tabla CSV propia"
 msgstr "Own CSV table"
 
-#: src/main.c:4831
+#: src/main.c:4847
 msgid "Servidor VizieR"
 msgstr "VizieR server"
 
-#: src/main.c:4831
+#: src/main.c:4847
 msgid "vizier.cds.unistra.fr (se guarda una copia local)"
 msgstr "vizier.cds.unistra.fr (a local copy is kept)"
 
-#: src/main.c:4832
+#: src/main.c:4848
 msgid "Carpeta de paquetes"
 msgstr "Packs folder"
 
-#: src/main.c:4832
+#: src/main.c:4848
 msgid "*.uast de Uranographia"
 msgstr "Uranographia *.uast"
 
-#: src/main.c:4833
+#: src/main.c:4849
 msgid "Tabla CSV"
 msgstr "CSV table"
 
-#: src/main.c:4833
+#: src/main.c:4849
 msgid "AR y Dec en grados y magnitud"
 msgstr "RA and Dec in degrees and magnitude"
 
-#: src/main.c:4834
+#: src/main.c:4850
 msgid "Magnitud más brillante"
 msgstr "Brightest magnitude"
 
-#: src/main.c:4835
+#: src/main.c:4851
 msgid "Magnitud más débil"
 msgstr "Faintest magnitude"
 
-#: src/main.c:4836
+#: src/main.c:4852
 msgid "Espera de la descarga"
 msgstr "Download timeout"
 
-#: src/main.c:4838
+#: src/main.c:4854
 msgid "Detección"
 msgstr "Detection"
 
-#: src/main.c:4841
+#: src/main.c:4857
 msgid "Momentos (rápido)"
 msgstr "Moments (fast)"
 
-#: src/main.c:4841
+#: src/main.c:4857
 msgid "Ajuste gaussiano (preciso)"
 msgstr "Gaussian fit (precise)"
 
-#: src/main.c:4844
+#: src/main.c:4860
 msgid "Umbral de detección"
 msgstr "Detection threshold"
 
-#: src/main.c:4844
+#: src/main.c:4860
 msgid "σ del fondo, sobre la imagen suavizada"
 msgstr "σ of the background, on the smoothed image"
 
-#: src/main.c:4845
+#: src/main.c:4861
 msgid "Píxeles mínimos"
 msgstr "Minimum pixels"
 
-#: src/main.c:4846
+#: src/main.c:4862
 msgid "FWHM mínima"
 msgstr "Minimum FWHM"
 
-#: src/main.c:4846
+#: src/main.c:4862
 msgid "px (más finos: píxeles calientes, rayos cósmicos)"
 msgstr "px (sharper ones: hot pixels, cosmic rays)"
 
-#: src/main.c:4847
+#: src/main.c:4863
 msgid "Celda del fondo"
 msgstr "Background cell"
 
-#: src/main.c:4848
+#: src/main.c:4864
 msgid "Ignorar el borde"
 msgstr "Ignore the edge"
 
-#: src/main.c:4849
+#: src/main.c:4865
 msgid "Máximo de estrellas"
 msgstr "Maximum of stars"
 
-#: src/main.c:4851
+#: src/main.c:4867
 msgid "Ganancia"
 msgstr "Gain"
 
-#: src/main.c:4851
+#: src/main.c:4867
 msgid "e⁻/ADU, si la cabecera no trae EGAIN o GAIN"
 msgstr "e⁻/ADU, if the header has no EGAIN or GAIN"
 
-#: src/main.c:4852
+#: src/main.c:4868
 msgid "Radio de apertura"
 msgstr "Aperture radius"
 
-#: src/main.c:4852
+#: src/main.c:4868
 msgid "px (0 = 1,5 FWHM de cada estrella)"
 msgstr "px (0 = 1.5 FWHM of each star)"
 
-#: src/main.c:4854
+#: src/main.c:4870
 msgid "Reducción"
 msgstr "Reduction"
 
-#: src/main.c:4855
+#: src/main.c:4871
 msgid "1 — lineal (6 constantes)"
 msgstr "1 — linear (6 constants)"
 
-#: src/main.c:4855
+#: src/main.c:4871
 msgid "2 — cuadrático"
 msgstr "2 — quadratic"
 
-#: src/main.c:4855
+#: src/main.c:4871
 msgid "3 — cúbico"
 msgstr "3 — cubic"
 
-#: src/main.c:4858
+#: src/main.c:4874
 msgid "Orden del ajuste"
 msgstr "Fit order"
 
-#: src/main.c:4858
+#: src/main.c:4874
 msgid "con pocas estrellas baja solo"
 msgstr "drops by itself with few stars"
 
-#: src/main.c:4859
+#: src/main.c:4875
 msgid "Residuo máximo"
 msgstr "Maximum residual"
 
-#: src/main.c:4859
+#: src/main.c:4875
 msgid "\" (estrellas peores quedan fuera; 0 = 3σ)"
 msgstr "\" (worse stars are left out; 0 = 3σ)"
 
-#: src/main.c:4860
+#: src/main.c:4876
 msgid "Radio de emparejado"
 msgstr "Matching radius"
 
-#: src/main.c:4861
+#: src/main.c:4877
 msgid "Escribir el registro astrographia.log"
 msgstr "Write the astrographia.log log"
 
-#: src/main.c:4862
+#: src/main.c:4878
 msgid "Guardar la placa como WCS en cada imagen"
 msgstr "Save the plate as WCS in each image"
 
-#: src/main.c:4863
+#: src/main.c:4879
 msgid "Registro"
 msgstr "Log"
 
-#: src/main.c:4863
+#: src/main.c:4879
 msgid "en la carpeta de las imágenes: placa y todas las estrellas"
 msgstr "in the images folder: plate and all the stars"
 
-#: src/main.c:4864
+#: src/main.c:4880
 msgid "TAN-SIP en la cabecera; los datos no se tocan"
 msgstr "TAN-SIP in the header; the data are not touched"
 
-#: src/main.c:4866
+#: src/main.c:4882
 msgid "Tiempo e informe"
 msgstr "Time and report"
 
-#: src/main.c:4867
+#: src/main.c:4883
 msgid "el comienzo de la exposición"
 msgstr "the start of the exposure"
 
-#: src/main.c:4867
+#: src/main.c:4883
 msgid "la mitad de la exposición"
 msgstr "the middle of the exposure"
 
-#: src/main.c:4870
+#: src/main.c:4886
 msgid "según el filtro de cada imagen"
 msgstr "according to each image's filter"
 
-#: src/main.c:4874
+#: src/main.c:4890
 msgid "una (14.2)"
 msgstr "one (14.2)"
 
-#: src/main.c:4874
+#: src/main.c:4890
 msgid "dos (14.23)"
 msgstr "two (14.23)"
 
-#: src/main.c:4877
+#: src/main.c:4893
 msgid "DATE-OBS indica"
 msgstr "DATE-OBS gives"
 
-#: src/main.c:4878
+#: src/main.c:4894
 msgid "Corrección del reloj"
 msgstr "Clock correction"
 
-#: src/main.c:4878
+#: src/main.c:4894
 msgid "s, se suma a la hora de la cabecera"
 msgstr "s, added to the header time"
 
-#: src/main.c:4879
+#: src/main.c:4895
 msgid "Fotometría en la banda"
 msgstr "Photometry in the band"
 
-#: src/main.c:4879
+#: src/main.c:4895
 msgid "de Gaia G con BP−RP para V, R, I, g, r, i"
 msgstr "from Gaia G with BP−RP for V, R, I, g, r, i"
 
-#: src/main.c:4880
+#: src/main.c:4896
 msgid "Sin filtro (clear)"
 msgstr "No filter (clear)"
 
-#: src/main.c:4880
+#: src/main.c:4896
 msgid "banda de las imágenes sin filtro o con luminancia"
 msgstr "band of unfiltered or luminance images"
 
-#: src/main.c:4881
+#: src/main.c:4897
 msgid "Decimales de la magnitud"
 msgstr "Magnitude decimals"
 
-#: src/main.c:4882
+#: src/main.c:4898
 msgid "Intervalo del blink"
 msgstr "Blink interval"
 
-#: src/main.c:4883
+#: src/main.c:4899
 msgid "Memoria para imágenes"
 msgstr "Memory for images"
 
-#: src/main.c:4883
+#: src/main.c:4899
 msgid "MB (las demás se releen del disco)"
 msgstr "MB (the rest are read again from disk)"
 
-#: src/main.c:4885
+#: src/main.c:4901
 msgid "de todas las aplicaciones de Sculptor Astro Soft"
 msgstr "of all the Sculptor Astro Soft applications"
 
-#: src/main.c:4888
+#: src/main.c:4904
 msgid "_Importar de Astrometrica…"
 msgstr "_Import from Astrometrica…"
 
-#: src/main.c:4889
+#: src/main.c:4905
 msgid "Leer sitio, instrumento y parámetros de un archivo .cfg de Astrometrica"
 msgstr "Read site, instrument and parameters from an Astrometrica .cfg file"
 
-#: src/main.c:4910
+#: src/main.c:4926
 msgid "Preferencias guardadas"
 msgstr "Preferences saved"
 
-#: src/main.c:5088
+#: src/main.c:5104
 msgid "_Archivo"
 msgstr "_File"
 
-#: src/main.c:5089
+#: src/main.c:5105
 msgid "_Abrir imágenes…"
 msgstr "_Open images…"
 
-#: src/main.c:5089
+#: src/main.c:5105
 msgid "Abrir imágenes FITS (Ctrl+O)"
 msgstr "Open FITS images (Ctrl+O)"
 
-#: src/main.c:5090
+#: src/main.c:5106
 msgid "_Cerrar la imagen"
 msgstr "_Close the image"
 
-#: src/main.c:5091
+#: src/main.c:5107
 msgid "Cerrar _todas"
 msgstr "Close _all"
 
-#: src/main.c:5092
+#: src/main.c:5108
 msgid "_Exportar estrellas (CSV)…"
 msgstr "_Export stars (CSV)…"
 
-#: src/main.c:5093
+#: src/main.c:5109
 msgid "Exportar la _vista (PNG)…"
 msgstr "Export the _view (PNG)…"
 
-#: src/main.c:5094
+#: src/main.c:5110
 msgid "_Salir"
 msgstr "_Quit"
 
-#: src/main.c:5095
+#: src/main.c:5111
 msgid "_Imagen"
 msgstr "_Image"
 
-#: src/main.c:5096
+#: src/main.c:5112
 msgid "_Detectar estrellas"
 msgstr "_Detect stars"
 
-#: src/main.c:5096
+#: src/main.c:5112
 msgid "Detectar y medir las estrellas de esta imagen (D)"
 msgstr "Detect and measure the stars of this image (D)"
 
-#: src/main.c:5097
+#: src/main.c:5113
 msgid "Detectar en toda la _serie"
 msgstr "Detect in the whole _series"
 
-#: src/main.c:5097
+#: src/main.c:5113
 msgid "Detectar en todas las imágenes (Ctrl+D)"
 msgstr "Detect in all the images (Ctrl+D)"
 
-#: src/main.c:5098
+#: src/main.c:5114
 msgid "_Reducir la placa"
 msgstr "_Reduce the plate"
 
-#: src/main.c:5098
+#: src/main.c:5114
 msgid "Identificar las estrellas del catálogo y reducir la placa (R)"
 msgstr "Identify the catalogue stars and reduce the plate (R)"
 
-#: src/main.c:5099
+#: src/main.c:5115
 msgid "Reducir toda la s_erie"
 msgstr "Reduce the whole s_eries"
 
-#: src/main.c:5099
+#: src/main.c:5115
 msgid "Reducir la placa de todas las imágenes (Ctrl+R)"
 msgstr "Reduce the plate of all the images (Ctrl+R)"
 
-#: src/main.c:5100
+#: src/main.c:5116
 msgid "Centro _aproximado…"
 msgstr "_Approximate centre…"
 
-#: src/main.c:5100
+#: src/main.c:5116
 msgid "Centro del campo cuando la cabecera no lo trae"
 msgstr "Field centre when the header does not have it"
 
-#: src/main.c:5101
+#: src/main.c:5117
 msgid "_Seguir el objeto en la serie"
 msgstr "_Follow the object through the series"
 
-#: src/main.c:5101
+#: src/main.c:5117
 msgid ""
 "Buscar y medir el objeto en las demás imágenes a partir de una o dos marcas "
 "(F)"
 msgstr ""
 "Find and measure the object on the other images from one or two marks (F)"
 
-#: src/main.c:5102
+#: src/main.c:5118
 msgid "Sanear las _cabeceras…"
 msgstr "Sanitize the _headers…"
 
-#: src/main.c:5102
+#: src/main.c:5118
 msgid ""
 "Completar y corregir las palabras clave FITS de toda la serie (fecha, hora, "
 "masa de aire, sitio, cámara…)"
@@ -4118,19 +4126,19 @@ msgstr ""
 "Complete and fix the FITS keywords of the whole series (date, time, airmass, "
 "site, camera…)"
 
-#: src/main.c:5103
+#: src/main.c:5119
 msgid "Re_porte al MPC…"
 msgstr "MPC re_port…"
 
-#: src/main.c:5103
+#: src/main.c:5119
 msgid "Reporte de las mediciones (80 columnas o ADES)"
 msgstr "Report of the measurements (80 columns or ADES)"
 
-#: src/main.c:5104
+#: src/main.c:5120
 msgid "Ó_rbita…"
 msgstr "O_rbit…"
 
-#: src/main.c:5104
+#: src/main.c:5120
 msgid ""
 "Órbita del objeto: Väisälä con una noche, mínimos cuadrados con varias "
 "(también desde reportes)"
@@ -4139,15 +4147,15 @@ msgstr ""
 "(also from reports)"
 
 #
-#: src/main.c:5105
+#: src/main.c:5121
 msgid "Ast_eroides"
 msgstr "Ast_eroids"
 
-#: src/main.c:5106
+#: src/main.c:5122
 msgid "_Identificar los objetos medidos…"
 msgstr "_Identify the measured objects…"
 
-#: src/main.c:5106
+#: src/main.c:5122
 msgid ""
 "Comparar lo medido con los asteroides conocidos y las órbitas propias: "
 "posición, movimiento y brillo (I)"
@@ -4155,227 +4163,227 @@ msgstr ""
 "Compare what was measured with the known asteroids and own orbits: position, "
 "motion and brightness (I)"
 
-#: src/main.c:5107
+#: src/main.c:5123
 msgid "Órbitas de _asteroides…"
 msgstr "_Asteroid orbits…"
 
-#: src/main.c:5107
+#: src/main.c:5123
 msgid ""
 "Descargar o actualizar el MPCORB o el astorb, y las órbitas propias que se "
 "muestran"
 msgstr "Download or update MPCORB or astorb, and the own orbits shown"
 
-#: src/main.c:5108
+#: src/main.c:5124
 msgid "_Elipses de incertidumbre"
 msgstr "Uncertainty _ellipses"
 
-#: src/main.c:5109
+#: src/main.c:5125
 msgid "Pedir la covarianza a _JPL del seleccionado"
 msgstr "Ask _JPL for the covariance of the selected one"
 
-#: src/main.c:5109
+#: src/main.c:5125
 msgid ""
 "La órbita de JPL con su covarianza: la elipse verdadera, con su orientación "
 "(J)"
 msgstr ""
 "The JPL orbit with its covariance: the true ellipse, with its orientation (J)"
 
-#: src/main.c:5110
+#: src/main.c:5126
 msgid "Pedir la covarianza a JPL de _todos los del campo"
 msgstr "Ask JPL for the covariance of _all in the field"
 
-#: src/main.c:5110
+#: src/main.c:5126
 msgid "De a uno, como pide JPL; hasta 100"
 msgstr "One at a time, as JPL asks; up to 100"
 
 #
-#: src/main.c:5111
+#: src/main.c:5127
 msgid "_Cargar una órbita propia…"
 msgstr "_Load an own orbit…"
 
-#: src/main.c:5111
+#: src/main.c:5127
 msgid ""
 "Una órbita guardada desde la ventana Órbita, para verla sobre las imágenes"
 msgstr "An orbit saved from the Orbit window, to see it on the images"
 
-#: src/main.c:5112
+#: src/main.c:5128
 msgid "Imagen _anterior"
 msgstr "_Previous image"
 
-#: src/main.c:5112
+#: src/main.c:5128
 msgid "Imagen anterior (Retroceso)"
 msgstr "Previous image (Backspace)"
 
-#: src/main.c:5113
+#: src/main.c:5129
 msgid "Imagen _siguiente"
 msgstr "_Next image"
 
-#: src/main.c:5113
+#: src/main.c:5129
 msgid "Imagen siguiente (Espacio)"
 msgstr "Next image (Space)"
 
-#: src/main.c:5114
+#: src/main.c:5130
 msgid "_Ver"
 msgstr "_View"
 
-#: src/main.c:5115
+#: src/main.c:5131
 msgid "_Acercar"
 msgstr "Zoom _in"
 
-#: src/main.c:5115
+#: src/main.c:5131
 msgid "Acercar (+)"
 msgstr "Zoom in (+)"
 
-#: src/main.c:5116
+#: src/main.c:5132
 msgid "A_lejar"
 msgstr "Zoom _out"
 
-#: src/main.c:5116
+#: src/main.c:5132
 msgid "Alejar (−)"
 msgstr "Zoom out (−)"
 
-#: src/main.c:5117
+#: src/main.c:5133
 msgid "Girar 90° en sentido _horario"
 msgstr "Turn 90° _clockwise"
 
 #
-#: src/main.c:5117
+#: src/main.c:5133
 msgid "Girar la vista 90° en sentido horario, en todas las imágenes (])"
 msgstr "Turn the view 90° clockwise, in every image (])"
 
-#: src/main.c:5118
+#: src/main.c:5134
 msgid "Girar 90° en sentido _antihorario"
 msgstr "Turn 90° counter_clockwise"
 
-#: src/main.c:5118
+#: src/main.c:5134
 msgid "Girar la vista 90° en sentido antihorario, en todas las imágenes ([)"
 msgstr "Turn the view 90° counterclockwise, in every image ([)"
 
-#: src/main.c:5119
+#: src/main.c:5135
 msgid "_Norte arriba, este a la izquierda"
 msgstr "_North up, east to the left"
 
-#: src/main.c:5119
+#: src/main.c:5135
 msgid "Orientar la vista como el cielo, según la placa o el WCS (N)"
 msgstr "Orient the view as the sky, from the plate or the WCS (N)"
 
 #
-#: src/main.c:5120
+#: src/main.c:5136
 msgid "_Orientación del archivo"
 msgstr "_Orientation of the file"
 
-#: src/main.c:5120
+#: src/main.c:5136
 msgid "Sin giros ni espejos: fila 1 abajo, como en DS9"
 msgstr "No turns or mirrors: row 1 at the bottom, as in DS9"
 
-#: src/main.c:5121
+#: src/main.c:5137
 msgid "Imagen _completa"
 msgstr "_Whole image"
 
-#: src/main.c:5121
+#: src/main.c:5137
 msgid "Ver la imagen entera (0)"
 msgstr "See the whole image (0)"
 
-#: src/main.c:5122
+#: src/main.c:5138
 msgid "Escala _1:1"
 msgstr "_1:1 scale"
 
-#: src/main.c:5122
+#: src/main.c:5138
 msgid "Un píxel de la imagen por píxel de pantalla (1)"
 msgstr "One image pixel per screen pixel (1)"
 
-#: src/main.c:5123
+#: src/main.c:5139
 msgid "_Niveles automáticos"
 msgstr "Automatic _levels"
 
-#: src/main.c:5123
+#: src/main.c:5139
 msgid "Niveles automáticos (H)"
 msgstr "Automatic levels (H)"
 
-#: src/main.c:5124
+#: src/main.c:5140
 msgid "_Aspecto de la ventana"
 msgstr "Window _look"
 
-#: src/main.c:5125
+#: src/main.c:5141
 msgid "Pre_ferencias…"
 msgstr "Pre_ferences…"
 
-#: src/main.c:5126
+#: src/main.c:5142
 msgid "Ay_uda"
 msgstr "_Help"
 
-#: src/main.c:5127
+#: src/main.c:5143
 msgid "_Velocidad del blink"
 msgstr "Blink _speed"
 
-#: src/main.c:5128
+#: src/main.c:5144
 msgid "_Teclas…"
 msgstr "_Keys…"
 
-#: src/main.c:5128
+#: src/main.c:5144
 msgid "Todas las teclas"
 msgstr "All the keys"
 
-#: src/main.c:5129
+#: src/main.c:5145
 msgid "_Acerca de…"
 msgstr "_About…"
 
-#: src/main.c:5133
+#: src/main.c:5149
 msgid "_Mostrar las estrellas"
 msgstr "_Show the stars"
 
-#: src/main.c:5133
+#: src/main.c:5149
 msgid "Mostrar u ocultar las estrellas detectadas (S)"
 msgstr "Show or hide the detected stars (S)"
 
-#: src/main.c:5134
+#: src/main.c:5150
 msgid "_Blink"
 msgstr "_Blink"
 
-#: src/main.c:5134
+#: src/main.c:5150
 msgid "Recorrer la serie (B)"
 msgstr "Run through the series (B)"
 
-#: src/main.c:5135
+#: src/main.c:5151
 msgid "A_linear la serie"
 msgstr "A_lign the series"
 
-#: src/main.c:5135
+#: src/main.c:5151
 msgid "Alinear todas las imágenes con esta, para animarlas (A)"
 msgstr "Align all the images with this one, to animate them (A)"
 
-#: src/main.c:5136
+#: src/main.c:5152
 msgid "_Medir el objeto"
 msgstr "_Measure the object"
 
-#: src/main.c:5136
+#: src/main.c:5152
 msgid "Clic sobre el objeto en cada imagen (M)"
 msgstr "Click on the object in each image (M)"
 
-#: src/main.c:5137
+#: src/main.c:5153
 msgid "Astrometría sobre la _traza"
 msgstr "Astrometry along the _trail"
 
-#: src/main.c:5137
+#: src/main.c:5153
 msgid ""
 "Arrastrar a lo largo de la traza de un objeto rápido: posiciones a lo largo "
 "de la exposición (T)"
 msgstr ""
 "Drag along the trail of a fast object: positions along the exposure (T)"
 
-#: src/main.c:5138
+#: src/main.c:5154
 msgid "Mostrar el _catálogo"
 msgstr "Show the _catalogue"
 
-#: src/main.c:5138
+#: src/main.c:5154
 msgid "Estrellas del catálogo sobre la imagen (C)"
 msgstr "Catalogue stars over the image (C)"
 
-#: src/main.c:5139
+#: src/main.c:5155
 msgid "Del _MPCORB (parámetro U)"
 msgstr "From the _MPCORB (U parameter)"
 
-#: src/main.c:5139
+#: src/main.c:5155
 msgid ""
 "Estimada con el U del MPC: la deriva a lo largo de la órbita desde la última "
 "observación"
@@ -4383,19 +4391,19 @@ msgstr ""
 "Estimated from the U of the MPC: the drift along the orbit since the last "
 "observation"
 
-#: src/main.c:5140
+#: src/main.c:5156
 msgid "Del _astorb (CEU)"
 msgstr "From the _astorb (CEU)"
 
-#: src/main.c:5140
+#: src/main.c:5156
 msgid "La incertidumbre de efemérides de Lowell, a lo largo de la órbita"
 msgstr "The ephemeris uncertainty of Lowell, along the orbit"
 
-#: src/main.c:5141
+#: src/main.c:5157
 msgid "De la _covarianza (JPL)"
 msgstr "From the _covariance (JPL)"
 
-#: src/main.c:5141
+#: src/main.c:5157
 msgid ""
 "La covarianza de la órbita de JPL, pedida por objeto; las órbitas propias "
 "muestran siempre la suya"
@@ -4403,11 +4411,11 @@ msgstr ""
 "The covariance of the JPL orbit, asked per object; the own orbits always "
 "show theirs"
 
-#: src/main.c:5142
+#: src/main.c:5158
 msgid "Mostrar asteroides en la _región"
 msgstr "Show asteroids in the _region"
 
-#: src/main.c:5142
+#: src/main.c:5158
 msgid ""
 "Los asteroides conocidos del campo, con la dirección de su movimiento, y las "
 "órbitas propias (K)"
@@ -4415,81 +4423,81 @@ msgstr ""
 "The known asteroids of the field, with the direction of their motion, and "
 "the own orbits (K)"
 
-#: src/main.c:5143
+#: src/main.c:5159
 msgid "_Espejo este-oeste"
 msgstr "_East-west mirror"
 
-#: src/main.c:5143
+#: src/main.c:5159
 msgid "Espejar la imagen (X)"
 msgstr "Mirror the image (X)"
 
-#: src/main.c:5144
+#: src/main.c:5160
 msgid "_Invertir arriba-abajo"
 msgstr "_Flip top-bottom"
 
-#: src/main.c:5144
+#: src/main.c:5160
 msgid "Fila 1 arriba en lugar de abajo (Y)"
 msgstr "Row 1 at the top instead of the bottom (Y)"
 
-#: src/main.c:5145
+#: src/main.c:5161
 msgid "Visión _nocturna"
 msgstr "_Night vision"
 
-#: src/main.c:5145
+#: src/main.c:5161
 msgid "Rojo sobre negro en toda la aplicación (V o F12)"
 msgstr "Red on black in the whole application (V or F12)"
 
-#: src/main.c:5146
+#: src/main.c:5162
 msgid "_Pantalla completa"
 msgstr "_Full screen"
 
-#: src/main.c:5146
+#: src/main.c:5162
 msgid "Solo la imagen (P o F11; Esc para salir)"
 msgstr "Only the image (P or F11; Esc to leave)"
 
-#: src/main.c:5150
+#: src/main.c:5166
 msgid "_1× (normal)"
 msgstr "_1× (normal)"
 
-#: src/main.c:5150
+#: src/main.c:5166
 msgid "Una imagen cada el intervalo de Preferencias"
 msgstr "One image every Preferences interval"
 
-#: src/main.c:5157
+#: src/main.c:5173
 msgid "1σ (una desviación estándar)"
 msgstr "1σ (one standard deviation)"
 
-#: src/main.c:5158
 #
+#: src/main.c:5174
 msgid "3σ (casi seguro adentro: para buscar)"
 msgstr "3σ (almost surely inside: for searching)"
 
-#: src/main.c:5162
+#: src/main.c:5178
 msgid "Tema del _sistema"
 msgstr "_System theme"
 
-#: src/main.c:5163
+#: src/main.c:5179
 msgid "_Clásico Unix (Motif / NeXT)"
 msgstr "_Classic Unix (Motif / NeXT)"
 
-#: src/main.c:5252
+#: src/main.c:5268
 msgid "Exp"
 msgstr "Exp"
 
-#: src/main.c:5255
+#: src/main.c:5271
 msgid "Serie"
 msgstr "Series"
 
-#: src/main.c:5320
+#: src/main.c:5336
 msgid "Sin imagen"
 msgstr "No image"
 
-#: src/main.c:5401
+#: src/main.c:5417
 #, c-format
 msgid "fondo %.1f ± %.1f   mín %.0f   máx %.0f"
 msgstr "background %.1f ± %.1f   min %.0f   max %.0f"
 
-#: src/main.c:5529
+#: src/main.c:5545
 msgid ""
 "Arrastrar: mover negro o blanco · Rueda: zoom en el histograma · Botón del "
 "medio: correr · Doble clic: todo el rango"
@@ -4497,51 +4505,51 @@ msgstr ""
 "Drag: move black or white · Wheel: zoom the histogram · Middle button: pan · "
 "Double click: the whole range"
 
-#: src/main.c:5555
+#: src/main.c:5571
 msgid "Ajustes rápidos (H = Automático)"
 msgstr "Quick settings (H = Automatic)"
 
-#: src/main.c:5558
+#: src/main.c:5574
 msgid "Función de transferencia"
 msgstr "Transfer function"
 
-#: src/main.c:5565
+#: src/main.c:5581
 msgid "Punto negro (ADU)"
 msgstr "Black point (ADU)"
 
-#: src/main.c:5566
+#: src/main.c:5582
 msgid "Punto blanco (ADU)"
 msgstr "White point (ADU)"
 
-#: src/main.c:5567
+#: src/main.c:5583
 msgid "Medios tonos (gamma)"
 msgstr "Midtones (gamma)"
 
-#: src/main.c:5570
+#: src/main.c:5586
 msgid "Negro"
 msgstr "Black"
 
-#: src/main.c:5570
+#: src/main.c:5586
 msgid "Blanco"
 msgstr "White"
 
-#: src/main.c:5570
+#: src/main.c:5586
 msgid "Gamma"
 msgstr "Gamma"
 
-#: src/main.c:5579
+#: src/main.c:5595
 msgid "Log"
 msgstr "Log"
 
-#: src/main.c:5580
+#: src/main.c:5596
 msgid "Eje vertical logarítmico"
 msgstr "Logarithmic vertical axis"
 
-#: src/main.c:5582
+#: src/main.c:5598
 msgid "Relativo"
 msgstr "Relative"
 
-#: src/main.c:5583
+#: src/main.c:5599
 msgid ""
 "Los niveles manuales siguen el fondo y la σ de cada imagen, así la serie se "
 "ve igual al animarla aunque cambie el cielo"
@@ -4549,15 +4557,15 @@ msgstr ""
 "Manual levels follow the background and σ of each image, so the series looks "
 "the same when animated even if the sky changes"
 
-#: src/main.c:5611
+#: src/main.c:5627
 msgid "Histograma"
 msgstr "Histogram"
 
-#: src/main.c:5638
+#: src/main.c:5654
 msgid "Marcas"
 msgstr "Flags"
 
-#: src/main.c:5652
+#: src/main.c:5668
 msgid ""
 "Marcas: S saturada, B cerca del borde, E alargada, G sin ajuste gaussiano.\n"
 "x e y en convención FITS (centro del primer píxel = 1, 1)."
@@ -4565,19 +4573,19 @@ msgstr ""
 "Flags: S saturated, B near the edge, E elongated, G no Gaussian fit.\n"
 "x and y in the FITS convention (centre of the first pixel = 1, 1)."
 
-#: src/main.c:5655 src/main.c:5831
+#: src/main.c:5671 src/main.c:5847
 msgid "Estrellas"
 msgstr "Stars"
 
-#: src/main.c:5662 src/main.c:5702
+#: src/main.c:5678 src/main.c:5718
 msgid "Mag"
 msgstr "Mag"
 
-#: src/main.c:5662
+#: src/main.c:5678
 msgid "Usada"
 msgstr "Used"
 
-#: src/main.c:5676
+#: src/main.c:5692
 msgid ""
 "Estrellas del catálogo identificadas en la imagen, con su residuo (ajuste − "
 "catálogo).\n"
@@ -4589,43 +4597,43 @@ msgstr ""
 "Those above the maximum residual are left out of the fit (red X on the "
 "image)."
 
-#: src/main.c:5678
+#: src/main.c:5694
 msgid "Referencia"
 msgstr "Reference"
 
-#: src/main.c:5684
+#: src/main.c:5700
 msgid "M y clic en el objeto"
 msgstr "M and click on the object"
 
-#: src/main.c:5687
+#: src/main.c:5703
 msgid "Pasar a la siguiente"
 msgstr "Go on to the next one"
 
-#: src/main.c:5689
+#: src/main.c:5705
 msgid "Después de medir, mostrar la imagen siguiente de la serie"
 msgstr "After measuring, show the next image of the series"
 
-#: src/main.c:5698
+#: src/main.c:5714
 msgid "Im."
 msgstr "Im."
 
-#: src/main.c:5709
+#: src/main.c:5725
 msgid "_Borrar"
 msgstr "_Delete"
 
-#: src/main.c:5712
+#: src/main.c:5728
 msgid "Re_porte…"
 msgstr "Re_port…"
 
-#: src/main.c:5714
+#: src/main.c:5730
 msgid "Reporte…"
 msgstr "Report…"
 
-#: src/main.c:5718
+#: src/main.c:5734
 msgid "Mediciones"
 msgstr "Measurements"
 
-#: src/main.c:5734
+#: src/main.c:5750
 msgid ""
 "Doble clic: centrar la imagen en el asteroide. AP: ángulo de posición del "
 "movimiento, desde el norte por el este."
@@ -4633,117 +4641,117 @@ msgstr ""
 "Double click: centre the image on the asteroid. PA: position angle of the "
 "motion, from north through east."
 
-#: src/main.c:5741
+#: src/main.c:5757
 msgid "Cov."
 msgstr "Cov."
 
-#: src/main.c:5743
+#: src/main.c:5759
 msgid "Elipses:"
 msgstr "Ellipses:"
 
-#: src/main.c:5758
+#: src/main.c:5774
 msgid "Pedir a JPL la covarianza del asteroide elegido (J)"
 msgstr "Ask JPL for the covariance of the chosen asteroid (J)"
 
-#: src/main.c:5764
+#: src/main.c:5780
 msgid "Imagen → Asteroides → Mostrar asteroides en la región (K)"
 msgstr "Image → Asteroids → Show asteroids in the region (K)"
 
 #
-#: src/main.c:5772 src/main.c:5838
+#: src/main.c:5788 src/main.c:5854
 msgid "Asteroides"
 msgstr "Asteroids"
 
-#: src/main.c:5779
+#: src/main.c:5795
 msgid "Monospace"
 msgstr "Monospace"
 
-#: src/main.c:5780
+#: src/main.c:5796
 msgid "Tarjeta"
 msgstr "Card"
 
-#: src/main.c:5782
+#: src/main.c:5798
 msgid "Cabecera"
 msgstr "Header"
 
-#: src/main.c:5829
+#: src/main.c:5845
 msgid "Abrir"
 msgstr "Open"
 
-#: src/main.c:5830
+#: src/main.c:5846
 msgid "Detectar"
 msgstr "Detect"
 
-#: src/main.c:5832
+#: src/main.c:5848
 msgid "Reducir"
 msgstr "Reduce"
 
-#: src/main.c:5834
+#: src/main.c:5850
 msgid "Alinear"
 msgstr "Align"
 
-#: src/main.c:5835
+#: src/main.c:5851
 msgid "Medir"
 msgstr "Measure"
 
-#: src/main.c:5839
+#: src/main.c:5855
 msgid "Identificar"
 msgstr "Identify"
 
-#: src/main.c:5840
+#: src/main.c:5856
 msgid "Anterior"
 msgstr "Previous"
 
-#: src/main.c:5841
+#: src/main.c:5857
 msgid "Siguiente"
 msgstr "Next"
 
-#: src/main.c:5842
+#: src/main.c:5858
 msgid "Completa"
 msgstr "Whole"
 
-#: src/main.c:5844
+#: src/main.c:5860
 msgid "Espejo"
 msgstr "Mirror"
 
-#: src/main.c:5845
+#: src/main.c:5861
 msgid "Noche"
 msgstr "Night"
 
-#: src/main.c:5846
+#: src/main.c:5862
 msgid "Pantalla"
 msgstr "Screen"
 
-#: src/main.c:5866
+#: src/main.c:5882
 msgid "Velocidad del blink (1× = el intervalo de Preferencias)"
 msgstr "Blink speed (1× = the Preferences interval)"
 
-#: src/main.c:5869
+#: src/main.c:5885
 msgid "Velocidad"
 msgstr "Speed"
 
-#: src/main.c:5886
+#: src/main.c:5902
 msgid "Magnitud límite de los asteroides que se muestran (V)"
 msgstr "Limiting magnitude of the asteroids shown (V)"
 
-#: src/main.c:5888
+#: src/main.c:5904
 msgid "Mag. límite"
 msgstr "Mag. limit"
 
-#: src/main.c:6011
+#: src/main.c:6027
 msgid "Preparando el tema y los íconos…"
 msgstr "Preparing the theme and the icons…"
 
-#: src/main.c:6015
+#: src/main.c:6031
 msgid "Armando la ventana…"
 msgstr "Building the window…"
 
-#: src/main.c:6019
+#: src/main.c:6035
 #, c-format
 msgid "Astrographia %s — abrí una serie de imágenes FITS con Ctrl+O"
 msgstr "Astrographia %s — open a series of FITS images with Ctrl+O"
 
-#: src/main.c:6030
+#: src/main.c:6046
 #, c-format
 msgid "%u reportes para la órbita: Imagen → Órbita… (Ctrl+B)"
 msgstr "%u reports for the orbit: Image → Orbit… (Ctrl+B)"

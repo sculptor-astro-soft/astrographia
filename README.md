@@ -257,7 +257,16 @@ se pueden ver solas o **superpuestas**, cada una con su trazo, a 1σ o a 3σ:
 Como el MPCORB trae U y el astorb la CEU, para ver las dos a la vez se descarga también la otra fuente desde
 **Órbitas de asteroides…**: de ella se guardan solo las incertidumbres (`asteroids-unc.bin`), y se buscan por la
 designación empaquetada de cada asteroide del campo. Debajo de la lista, el asteroide elegido muestra los ejes y el
-ángulo de posición de cada elipse. **Identificar** usa la mejor que haya (covarianza, CEU, U) como tolerancia en
+ángulo de posición de cada elipse. Una elipse más chica que unos píxeles de pantalla se dibuja como una rayita en la
+dirección de su eje mayor, para que se vea.
+
+Las tres elipses de un asteroide del catálogo tienen el eje mayor **a lo largo de la órbita**: un error en el
+elemento que más cuesta, el tiempo, adelanta o atrasa al asteroide sobre su órbita, y en el cielo eso es la dirección
+de su velocidad heliocéntrica proyectada. No es la flecha del movimiento aparente, que suma el movimiento de la
+Tierra: cerca de un punto estacionario las dos direcciones pueden diferir mucho. La elipse de una órbita propia de
+pocas noches es de otra naturaleza: lo que no se conoce es sobre todo la distancia, y las órbitas posibles se abren
+cerca de la dirección del movimiento aparente. Por eso, para el mismo objeto, la elipse del catálogo y la de una
+órbita propia de una noche pueden quedar casi perpendiculares. **Identificar** usa la mejor que haya (covarianza, CEU, U) como tolerancia en
 posición.
 
 Verificado: la elipse lineal de la covarianza coincide con la de 400 clones sacados de la misma covarianza (eje mayor

@@ -3096,6 +3096,16 @@ static int draw_sky_ellipse(cairo_t *cr, const Frame *f, double x, double y, con
     double pa = e->pa * M_PI / 180;
     double ue = sin(pa), un = cos(pa), ve = cos(pa), vn = -sin(pa);   /* major and minor axes, east and north */
     cairo_new_path(cr);
+    if (k * e->a * scale * A.zoom < 4) {
+        /* smaller than a few screen pixels: a short stroke along its major axis, so it is seen and its direction too */
+        double cx, cy, tx, ty; f2s(f, x + de * ex + dn * nx, y + de * ey + dn * ny, &cx, &cy);
+        f2s(f, x + de * ex + dn * nx + ue * ex + un * nx, y + de * ey + dn * ny + ue * ey + un * ny, &tx, &ty);
+        double dx = tx - cx, dy = ty - cy, l = hypot(dx, dy);
+        if (!(l > 0)) return 0;
+        dx /= l; dy /= l;
+        cairo_move_to(cr, cx - 7 * dx, cy - 7 * dy); cairo_line_to(cr, cx + 7 * dx, cy + 7 * dy);
+        return 2;
+    }
     for (int i = 0; i <= 72; i++) {
         double t = i * 2 * M_PI / 72;
         double oe = de + k * (e->a * cos(t) * ue + e->b * sin(t) * ve), on = dn + k * (e->a * cos(t) * un + e->b * sin(t) * vn);
@@ -3338,6 +3348,11 @@ static void ast_request(void) {
         if (A.nfr) say(_("Para mostrar los asteroides hace falta la placa (R) o un WCS en la cabecera, y la hora de las imágenes"));
         return;
     }
+    if (!A.astdb_ok) {   /* not opened yet (the button remembered on at start comes before the opening) */
+        char err[256];
+        A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+        if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
+    }
     if (!A.astdb_ok && !A.nown) { ast_offer_download(); return; }
     AstJob *j = g_new0(AstJob, 1);
     j->db = A.astdb_ok ? &A.astdb : NULL;
@@ -3413,6 +3428,7 @@ static void ast_show_info(void) {
         if (m == ELL_COV && hypot(o->cov_de, o->cov_dn) > 0.5) g_string_append_printf(b, _(", centro a %.1f″"), hypot(o->cov_de, o->cov_dn));
     }
     if (!any) g_string_append(b, _("\n  ninguna (la fuente de las órbitas no las trae: ver Órbitas de asteroides…, o pedir la covarianza a JPL)"));
+    else g_string_append(b, _("\n  U a trazos, CEU punteada, JPL continua; las propias, en su color. Si es más chica que unos píxeles, una rayita en la dirección de su eje mayor."));
     gtk_label_set_text(GTK_LABEL(A.ast_info), b->str);
     g_string_free(b, TRUE);
 }
@@ -6030,8 +6046,10 @@ int main(int argc, char **argv) {
     if (A.orb_files->len) say(_("%u reportes para la órbita: Imagen → Órbita… (Ctrl+B)"), A.orb_files->len);
     {   /* the orbits of the asteroids, the own ones, and whether to update them */
         char err[256];
-        A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
-        if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
+        if (!A.astdb_ok) {
+            A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+            if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
+        }
         A.ast_sel = -1;
         own_load_saved();
         g_timeout_add(1200, ast_startup_check, NULL);

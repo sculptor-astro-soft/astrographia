@@ -76,8 +76,8 @@ int main(void) {
     mpc_ell_from_ceu(&s1, O, t, 0.04, 0.0, t - 5, &c0);
     mpc_ell_from_ceu(&s1, O, t, 0.40, 0.02, t - 100, &c1);
     MpcEll c2; mpc_ell_from_ceu(&s1, O, t, 0.40, 0.02, t + 100, &c2);
-    CHECK(c0.ok && fabs(c0.a - 0.05) < 1e-9 && c1.ok && fabs(c1.a - 2.4) < 1e-9 && c2.ok && fabs(c2.a - 2.4) < 1e-9,
-          "CEU: %.2f\" (piso 0,05), 0,40 + 0,02 × 100 días = %.2f\", y lo mismo 100 días antes: %.2f\"", c0.a, c1.a, c2.a);
+    CHECK(c0.ok && fabs(c0.a - 0.04) < 1e-9 && fabs(c0.b - 0.04) < 1e-9 && fabs(c0.pa - c1.pa) < 1e-9 && c1.ok && fabs(c1.a - 2.4) < 1e-9 && c2.ok && fabs(c2.a - 2.4) < 1e-9,
+          "CEU: %.2f\" (círculo, en la dirección de la órbita), 0,40 + 0,02 × 100 días = %.2f\", y lo mismo 100 días antes: %.2f\"", c0.a, c1.a, c2.a);
 
     /* --- from a covariance: axes and angle */
     double C[3] = { 4, 1, 0 };
