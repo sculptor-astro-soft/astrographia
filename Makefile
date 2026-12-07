@@ -25,12 +25,12 @@ MO      = $(LINGUAS:%=locale/%/LC_MESSAGES/astrographia.mo)
 
 # core/: shared with Photometria; C99 + libm only, no GTK
 CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o core/photband.o core/track.o \
-       core/orbit.o core/hdrfix.o core/erfa/epv00.o core/erfa/plan94.o
+       core/orbit.o core/hdrfix.o core/mpcorb.o core/erfa/epv00.o core/erfa/plan94.o
 APP  = astrographia
 
 all: $(APP) $(MO)
 
-APPOBJ = src/hdrfixui.o src/frame.o src/config.o src/reduce.o src/report.o src/repcheck.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/i18n.o src/app_icon.o src/about.o src/sculptor_icons.o src/main.o
+APPOBJ = src/tasks.o src/astfield.o src/hdrfixui.o src/frame.o src/config.o src/reduce.o src/report.o src/repcheck.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/i18n.o src/app_icon.o src/about.o src/sculptor_icons.o src/main.o
 
 $(APP): $(CORE) $(APPOBJ)
 	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
@@ -42,7 +42,7 @@ core/%.o: core/%.c core/*.h
 core/erfa/epv00.o core/erfa/plan94.o: core/erfa/%.o: core/erfa/%.c core/erfa/erfa_epv00.h
 	$(CC) $(CFLAGS) -std=gnu99 -c -o $@ $<
 
-core/orbit.o: core/orbit.c core/*.h core/erfa/erfa_epv00.h
+core/orbit.o core/mpcorb.o: core/%.o: core/%.c core/*.h core/erfa/erfa_epv00.h
 	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
 
 src/frame.o: src/frame.c src/*.h core/*.h
@@ -55,10 +55,10 @@ src/report.o: src/report.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
 
 # these use GLib (key files, user folders) but not GTK
-src/cli.o src/config.o src/reduce.o src/obsparse.o src/orbreport.o src/repcheck.o: src/%.o: src/%.c src/*.h core/*.h
+src/cli.o src/config.o src/reduce.o src/obsparse.o src/orbreport.o src/repcheck.o src/astfield.o: src/%.o: src/%.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
-src/hdrfixui.o src/splash.o src/i18n.o src/app_icon.o src/about.o src/sculptor_icons.o: src/%.o: src/%.c src/*.h
+src/tasks.o src/hdrfixui.o src/splash.o src/i18n.o src/app_icon.o src/about.o src/sculptor_icons.o: src/%.o: src/%.c src/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
 src/main.o: src/main.c src/*.h core/*.h
@@ -85,10 +85,18 @@ tests/report_test: tests/report_test.c src/report.o src/repcheck.o src/obsparse.
 tests/orbit_test: tests/orbit_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
-check: tests/core_test tests/report_test tests/orbit_test
+tests/mpcorb_test: tests/mpcorb_test.c $(CORE)
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+
+tests/astfield_test: tests/astfield_test.c src/astfield.o src/orbreport.o src/obsparse.o src/report.o src/repcheck.o src/config.o $(CORE)
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
+
+check: tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/astfield_test
 	./tests/core_test
 	./tests/report_test
 	./tests/orbit_test
+	./tests/mpcorb_test
+	./tests/astfield_test
 
 # El mismo nombre que en las demás apps de la familia
 test: check
@@ -138,6 +146,6 @@ uninstall:
 
 clean:
 	rm -rf locale
-	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/make_series
+	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/astfield_test tests/make_series
 
 .PHONY: icon install-icon all check test demo install uninstall clean pot update-po

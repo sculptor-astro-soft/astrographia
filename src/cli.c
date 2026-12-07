@@ -7,6 +7,10 @@
 #include "reduce.h"
 #include "platelog.h"
 #include "orbreport.h"
+#include "astfield.h"
+#include "obsparse.h"
+#include "../core/timeconv.h"
+#include "../core/wcs.h"
 #include "i18n.h"
 
 #include <glib.h>
@@ -25,7 +29,11 @@ static void usage(FILE *o) {
         "  astrographia --detect IMAGEN.fits ...   detecta y mide las estrellas (sin ventana)\n"
         "  astrographia --solve IMAGEN.fits ...    reduce la placa contra el catálogo (sin ventana)\n"
         "  astrographia --import-cfg ARCHIVO.cfg   toma la configuración de Astrometrica\n"
-        "  astrographia --fix-header IMAGEN.fits ...  lista lo que se puede completar o corregir en la cabecera\n\n"
+        "  astrographia --fix-header IMAGEN.fits ...  lista lo que se puede completar o corregir en la cabecera\n"
+        "  astrographia --asteroids IMAGEN.fits ...   los asteroides conocidos en el campo de cada imagen (hace falta WCS)\n"
+        "  astrographia --update-asteroids          descarga y prepara las órbitas de los asteroides (MPCORB del MPC)\n\n"
+        "Opciones de --asteroids: --mag M (magnitud límite V, 19 por omisión), --orbit F.agorb (también una órbita propia).\n"
+        "Opciones de --update-asteroids: --source mpcorb|nea|astorb, --file F (un archivo ya descargado, también .gz).\n\n"
         "Opciones de --fix-header (el sitio, el observador y el equipo salen de la configuración):\n"
         "  --apply         escribe los cambios en las cabeceras (los píxeles no se tocan)\n"
         "  --backup        antes guarda una copia de cada archivo (.bak)\n"
@@ -229,6 +237,111 @@ static int cli_fix_header(int argc, char **argv, const Config *cfg) {
     return bad ? 1 : 0;
 }
 
+/* --update-asteroids: download (curl or wget) and convert the orbits */
+static int conv_tick(void *ud, long lines) { (void)ud; fprintf(stderr, "\r  %ld líneas", lines); return 0; }
+
+static int cli_update_asteroids(int argc, char **argv, const Config *cfg) {
+    int source = cfg->ast_source;
+    const char *file = NULL;
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--source") && i + 1 < argc) {
+            const char *v = argv[++i];
+            source = !strcmp(v, "nea") ? 1 : !strcmp(v, "astorb") ? 2 : 0;
+        } else if (!strcmp(argv[i], "--file") && i + 1 < argc) file = argv[++i];
+    }
+    char *dir = g_build_filename(g_get_user_data_dir(), "astrographia", NULL);
+    g_mkdir_with_parents(dir, 0755);
+    char *dl = NULL;
+    if (!file) {
+        dl = g_build_filename(dir, config_ast_name(source), NULL);
+        printf(_("Descargando %s\n"), config_ast_url(source));
+        char *curl[] = { "curl", "-f", "-L", "--progress-bar", "-o", dl, (char *)config_ast_url(source), NULL };
+        char *wget[] = { "wget", "-O", dl, (char *)config_ast_url(source), NULL };
+        gint st = -1;
+        GError *e = NULL;
+        if (!g_spawn_sync(NULL, curl, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_CHILD_INHERITS_STDIN, NULL, NULL, NULL, NULL, &st, &e) || st != 0) {
+            if (e) { g_error_free(e); e = NULL; }
+            if (!g_spawn_sync(NULL, wget, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL, &st, &e) || st != 0) {
+                fprintf(stderr, _("astrographia: no se pudo descargar %s\n"), config_ast_url(source));
+                if (e) g_error_free(e);
+                g_free(dl); g_free(dir);
+                return 1;
+            }
+        }
+        file = dl;
+    }
+    printf(_("Preparando %s\n"), file);
+    char msg[512] = "";
+    long n = mpcorb_convert(file, config_ast_path(), conv_tick, NULL, msg, sizeof msg);
+    fprintf(stderr, "\n");
+    if (dl) { unlink(dl); g_free(dl); }
+    g_free(dir);
+    if (n < 0) { fprintf(stderr, "astrographia: %s\n", msg); return 1; }
+    printf(_("%ld órbitas en %s\n"), n, config_ast_path());
+    return 0;
+}
+
+/* --asteroids: the known asteroids in the field of each image */
+static int cli_asteroids(int argc, char **argv, const Config *cfg) {
+    double mag = 19;
+    int bad = 0;
+    OrbitJob own[16]; int nown = 0;
+    SiteList sites = { 0 };
+    Site site; int site_ok = site_from_config(cfg, &site);
+    char err[512];
+    for (int i = 1; i < argc; i++) {
+        if (!strcmp(argv[i], "--mag") && i + 1 < argc) mag = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--orbit") && i + 1 < argc && nown < 16) {
+            if (orbit_job_load(argv[++i], &own[nown], &sites, &site, site_ok, err, sizeof err)) { fprintf(stderr, "astrographia: %s\n", err); return 1; }
+            nown++;
+        }
+    }
+    MpcDb db;
+    int dbok = mpcorb_open(&db, config_ast_path(), err, sizeof err) == 0;
+    if (!dbok && !nown) { fprintf(stderr, _("astrographia: no hay órbitas de asteroides (astrographia --update-asteroids)\n")); return 1; }
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (!strcmp(a, "--asteroids")) continue;
+        if (!strcmp(a, "--mag") || !strcmp(a, "--orbit")) { i++; continue; }
+        if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); return 2; }
+        char warn[512];
+        Frame *f = frame_open(a, cfg->date_is_mid, err, sizeof err, warn, sizeof warn);
+        if (!f) { fprintf(stderr, "astrographia: %s: %s\n", a, err); bad++; continue; }
+        double ra0, dec0;
+        if (!f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra0, &dec0)) {
+            fprintf(stderr, _("astrographia: %s: hace falta un WCS en la cabecera (--solve --wcs) y la hora\n"), a); bad++; frame_free(f); continue;
+        }
+        double rad = 0;
+        double cx[4] = { 0, f->w, 0, f->w }, cy[4] = { 0, 0, f->h, f->h };
+        for (int k = 0; k < 4; k++) {
+            double ra, dec; frame_pix2sky(f, cx[k], cy[k], &ra, &dec);
+            double c = sin(dec * M_PI / 180) * sin(dec0 * M_PI / 180) + cos(dec * M_PI / 180) * cos(dec0 * M_PI / 180) * cos((ra - ra0) * M_PI / 180);
+            rad = fmax(rad, acos(c > 1 ? 1 : c) * 180 / M_PI);
+        }
+        AstField af;
+        int n = astfield_search(&af, dbok ? &db : NULL, own, nown, &site, site_ok, f->et.jd_mid, ra0, dec0, rad, mag, NULL, NULL);
+        printf("%s\n", f->path);
+        printf("  %-28s %6s %9s %9s %7s %6s %5s %s\n", _("objeto"), "V", "x", "y", "\"/min", _("AP"), _("tipo"), _("AR, Dec"));
+        for (int k = 0; k < n; k++) {
+            const AstObj *o = &af.o[k];
+            double x = NAN, y = NAN;
+            if (f->solved) plate_sky2pix(&f->plate, o->ra, o->dec, &x, &y); else wcs_sky2pix(&f->wcs, o->ra, o->dec, &x, &y);
+            char rs[24], ds[24]; fmt_ra(o->ra, rs, sizeof rs, 2); fmt_dec(o->dec, ds, sizeof ds, 1);
+            printf("  %-28s %6.1f %9.1f %9.1f %7.2f %5.0f° %5s %s %s\n", o->name, o->mag, x + 1, y + 1, o->rate, o->pa,
+                   o->fam == FAM_OWN ? _("propia") : mpc_family_name(o->fam), rs, ds);
+        }
+        if (!n) printf(_("  ninguno hasta V %.1f\n"), mag);
+        if (af.db_epoch > 0 && fabs(af.jd_ref - af.db_epoch) > 730)
+            printf(_("  (las órbitas son de otra época, %.0f años de diferencia: pueden faltar algunos; conviene un MPCORB más cercano a la fecha)\n"),
+                   fabs(af.jd_ref - af.db_epoch) / 365.25);
+        astfield_free(&af);
+        frame_free(f);
+    }
+    if (dbok) mpcorb_close(&db);
+    for (int k = 0; k < nown; k++) orbit_job_free(&own[k]);
+    return bad ? 1 : 0;
+}
+
 int cli_main(int argc, char **argv) {
     int mode = 0;   /* 1 info, 2 detect */
     for (int i = 1; i < argc; i++) {
@@ -238,8 +351,10 @@ int cli_main(int argc, char **argv) {
         if (!strcmp(argv[i], "--detect")) mode = 2;
         if (!strcmp(argv[i], "--solve")) mode = 3;
         if (!strcmp(argv[i], "--import-cfg")) mode = 4;
-        if (!strcmp(argv[i], "--orbit")) mode = 5;
+        if (!strcmp(argv[i], "--orbit") && mode != 7) mode = 5;   /* with --asteroids, --orbit is an own orbit */
         if (!strcmp(argv[i], "--fix-header")) mode = 6;
+        if (!strcmp(argv[i], "--asteroids")) mode = 7;
+        if (!strcmp(argv[i], "--update-asteroids")) mode = 8;
     }
     if (!mode) return -1;   /* not a command line call: open the window */
 
@@ -249,6 +364,8 @@ int cli_main(int argc, char **argv) {
     config_load(&cfg, cfgpath);
     if (mode == 5) return cli_orbit(argc, argv, &cfg);
     if (mode == 6) return cli_fix_header(argc, argv, &cfg);
+    if (mode == 7) return cli_asteroids(argc, argv, &cfg);
+    if (mode == 8) return cli_update_asteroids(argc, argv, &cfg);
     DetectParams dp;
     if (mode >= 3) config_detect_params(&cfg, &dp); else detect_defaults(&dp);
     const char *csv = NULL, *center = NULL, *logpath = NULL;

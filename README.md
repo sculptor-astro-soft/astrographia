@@ -13,12 +13,14 @@ bien en una PC con 4 GB de RAM.
 
 **Página oficial:** [sculptor-astro.net/escritorio/astrographia.html](https://sculptor-astro.net/escritorio/astrographia.html)
 
-## Qué hace (versión 0.9)
+## Qué hace (versión 0.10)
 
 Se puede hacer la astrometría completa de un objeto móvil: reducir las placas contra Gaia DR3, alinear y animar la
 serie, medir el objeto cuadro por cuadro y armar el reporte para el MPC. Desde la 0.4 también calcula la órbita: una
 provisoria de Väisälä con una sola noche, para volver a encontrar el objeto, y una ajustada por mínimos cuadrados con
-varias noches, a partir de las mediciones o de reportes al MPC sin abrir ninguna imagen.
+varias noches, a partir de las mediciones o de reportes al MPC sin abrir ninguna imagen. Desde la 0.10 muestra los
+asteroides conocidos del campo con la dirección de su movimiento, identifica lo medido y guarda las órbitas propias
+para verlas sobre las imágenes de las noches siguientes.
 
 ### Reducción de placa
 - **Catálogo**: Gaia DR3 por VizieR (en línea, con una copia local de cada campo), los paquetes Gaia de Uranographia
@@ -176,6 +178,57 @@ archivo temporal), cada palabra lleva `[Astrographia]` al final del comentario s
 dónde salió: `HISTORY Astrographia 0.9 2026-12-04: AIRMASS added from OBJCTRA, OBJCTDEC, SITELAT, SITELONG, DATE-OBS`.
 Opcionalmente guarda antes una copia `.bak` de cada archivo.
 
+### Asteroides conocidos en el campo (desde la 0.10)
+**Imagen → Asteroides → Mostrar asteroides en la región** (tecla **K**, o el botón de la barra) marca sobre la imagen
+todos los asteroides conocidos que caen en el campo, cada uno con una **flecha hacia donde se mueve** (lo que recorre
+en la duración de la serie, o en los minutos que se elijan) y su nombre y magnitud V. El color dice la familia: NEA,
+cruza Marte, cinturón principal, Hungaria, Hilda, troyano, centauro, transneptuniano. Al lado del botón, un **deslizador de
+magnitud límite** (de V 10 a 23) muestra más o menos cuerpos. La pestaña **Asteroides** los lista con V, velocidad en
+″/min, ángulo de posición del movimiento y familia; con doble clic se centra la imagen en el asteroide.
+
+Las órbitas salen de un catálogo completo, a elegir en **Imagen → Asteroides → Órbitas de asteroides…**:
+- **MPCORB** del Minor Planet Center: todos los asteroides numerados y sin numerar, de todas las familias (unos 90 MB comprimido).
+- **NEA.txt** del MPC: solo los NEAs, unos 8 MB, para quien sigue objetos cercanos.
+- **astorb** del Observatorio Lowell: todos los asteroides, con su propia determinación de las órbitas.
+
+Se descarga en segundo plano: arriba a la derecha, al lado del menú, una **barrita de avance chica** muestra la
+descarga y después la preparación, y termina con un ✓ (o una ✗ si algo falló; el detalle está en el globo de ayuda,
+y con clic derecho se cancela). Al iniciar, si las órbitas tienen más de 30 días (se cambia; 0 = no preguntar),
+**pregunta si se quieren actualizar**. También se puede importar un archivo ya descargado, comprimido o no.
+
+El catálogo se convierte una vez a un archivo propio de registros fijos que se recorre en menos de un segundo. La
+búsqueda va en dos pasos: primero el movimiento de dos cuerpos desde la época de los elementos para el millón y medio
+de órbitas, con un margen que crece con el tiempo a la época; después, para los que caen cerca, la integración numérica
+con los ocho planetas hasta la hora de la imagen, el tiempo de luz desde el observatorio de Preferencias, la magnitud
+con H y G, y la velocidad y la dirección del movimiento. Comparado con JPL Horizons: (596) Scheila a 5 meses de la
+época, 0.1″; la misma 16 años antes, 0.5″; (433) Eros a 0.18 ua de la Tierra 14 años antes, 5.6″, con V, velocidad y
+ángulo de posición iguales a los de Horizons. Para imágenes de años antes de la época conviene un catálogo de una época
+cercana: la línea de estado avisa si pueden faltar algunos.
+
+### Identificar los objetos medidos (desde la 0.10)
+**Imagen → Asteroides → Identificar los objetos medidos…** (tecla **I**) compara cada objeto medido con los asteroides
+conocidos y con las órbitas propias: la **diferencia de posición** en la hora de cada medición, la **velocidad** y la
+**dirección** del movimiento medido (con dos posiciones o más) y el **brillo**. Las tolerancias salen del error de las
+mediciones y de lo bien que se conoce cada órbita (un asteroide numerado, uno de una sola oposición, una órbita propia
+con su radio de búsqueda). El resultado es **✓ coincide**, **posible** o **no**, con los números de cada comparación;
+**Usar esa designación** pone el número o la designación provisoria en todas las mediciones del objeto, listas para el
+reporte al MPC.
+
+### Órbitas propias sobre la imagen (desde la 0.10)
+Una órbita preliminar de Väisälä o de mínimos cuadrados, calculada la noche anterior en la ventana **Órbita**, se guarda
+con **Guardar como…** en la carpeta de órbitas de Astrographia (`~/.local/share/astrographia/orbitas/`), con un nombre
+que dice qué es: el objeto, la fecha de las observaciones, cuántas son, el arco y el método, por ejemplo
+`objeto1_2026-12-05_7obs_arco2.3h_vaisala.agorb` o `X0001_2026-12-04_a_2026-12-05_12obs_arco1.1d_minimos-cuadrados.agorb`.
+El archivo es el informe de la órbita para leer, más un bloque que Astrographia vuelve a leer: el vector de estado, la
+covarianza y las observaciones.
+
+Con la casilla **Mostrarla sobre las imágenes** (o con **Cargar una órbita propia…**) se dibuja junto con los asteroides
+del MPCORB o del astorb, en otro color y con su **radio de búsqueda** punteado. Al cargarla, un **aviso** dice que es
+una órbita preliminar, con cuántas observaciones y qué arco, **cuántos días sigue sirviendo** (hasta que la
+incertidumbre de la posición pasa de 30′: el abanico de Väisälä o 3σ de la covarianza) y cuántos días pasaron desde la
+última observación hasta las imágenes abiertas; si pasaron más, advierte que ya no es confiable. La lista de órbitas
+propias de **Órbitas de asteroides…** muestra cuáles están vencidas.
+
 ### Vista
 - Panel izquierdo angosto: imagen, hora UT a mitad de exposición y exposición.
 - **Histograma de Photometria** a la derecha: manijas de negro y blanco, rueda para hacer zoom en el histograma, botón
@@ -285,6 +338,10 @@ astrographia --solve --wcs --log red.log *.fits  # reduce, guarda el WCS en cada
 astrographia --orbit noche1.txt noche2.psv       # órbita y efemérides a partir de reportes al MPC
 astrographia --orbit reportes.txt --list         # los objetos que hay en los reportes
 astrographia imagenes*.fits reporte.txt          # abre la serie y deja el reporte listo para la órbita
+astrographia --update-asteroids                  # descarga y prepara las órbitas de los asteroides (MPCORB)
+astrographia --update-asteroids --file MPCORB.DAT.gz  # prepara un archivo ya descargado
+astrographia --asteroids --mag 18 imagen.fits    # los asteroides conocidos del campo (hace falta WCS)
+astrographia --asteroids --orbit X0001.agorb imagen.fits  # y también una órbita propia
 ```
 
 Opciones de `--orbit`: `--object D` (si no, el objeto con más posiciones), `--ephem "2026-12-02 03:00"` (comienzo de
@@ -300,6 +357,29 @@ Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (
 
 Opciones de `--fix-header`: `--apply` (escribe), `--backup` (copia `.bak` antes) y `--only AIRMASS,JD-HELIO` (solo
 esas palabras). El sitio, el observador y el equipo salen de la configuración.
+
+Opciones de `--update-asteroids`: `--source mpcorb|nea|astorb` (si no, la elegida en la ventana) y `--file F` (un
+archivo ya descargado, también `.gz`). Usa `curl` o, si no está, `wget`. Opciones de `--asteroids`: `--mag M`
+(magnitud límite V, 19) y `--orbit F.agorb` (una órbita propia; se puede repetir).
+
+### Teclas
+
+**K** muestra los asteroides del campo, **I** identifica los objetos medidos, **M** mide, **F** sigue el objeto en la
+serie, **T** mide sobre la traza, **C** el catálogo. **F1** las lista todas.
+
+## Datos y archivos
+
+- `~/.config/astrographia/astrographia.ini`: la configuración (sitio, reporte, instrumento, catálogo, la fuente de las
+  órbitas de asteroides y la lista de órbitas propias que se muestran).
+- `~/.cache/astrographia/`: las estrellas de Gaia DR3 bajadas de VizieR, por campo.
+- `~/.local/share/astrographia/asteroids.bin`: las órbitas de los asteroides ya preparadas (unos 130 MB con el MPCORB
+  completo). El archivo descargado se borra después de convertirlo.
+- `~/.local/share/astrographia/orbitas/`: las órbitas propias (`.agorb`), guardadas desde la ventana Órbita.
+- `~/.local/share/astrographia/ObsCodes.html`: la lista de observatorios del MPC, para las órbitas; se actualiza
+  junto con las órbitas si tiene más de seis meses.
+- `astrographia.log`, junto a las imágenes: el registro de las reducciones, como el de Astrometrica.
+
+El idioma de la interfaz se comparte con las demás apps de la familia, en `~/.config/sculptor-astro-soft/`.
 
 ## Convenciones
 
@@ -330,9 +410,10 @@ los planetas), con su licencia BSD.
 | 0.6 | Velocidad del blink, aviso de imágenes sin calibrar, panel derecho más angosto |
 | 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
 | 0.8 | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
-| **0.9** | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
-| 0.10 | Asteroides y cometas conocidos en el campo (MPCORB, CometEls), magnitud límite |
-| 0.11 | Objetos móviles: *track & stack* y búsqueda automática de objetos nuevos |
+| 0.9 | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
+| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen |
+| 0.11 | Cometas conocidos en el campo (CometEls); objetos móviles: *track & stack* |
+| 0.12 | Búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
 
 ## Créditos
@@ -342,6 +423,10 @@ los planetas), con su licencia BSD.
   `app_icon` (el ícono) y `sculptor_icons` (la barra de herramientas).
 - Dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y los planetas), en `core/erfa/`, con su licencia BSD.
 - El núcleo (`core/`) se comparte con Photometria.
+- Órbitas de los asteroides: el **MPCORB** y el **NEA.txt** del [Minor Planet Center](https://minorplanetcenter.net/iau/MPCORB.html)
+  (IAU), y el **astorb** del [Observatorio Lowell](https://asteroid.lowell.edu/astorb/) (E. Bowell y colaboradores),
+  cuya preparación se financió con fondos de la NASA y del Observatorio Lowell. La lista de observatorios es la del MPC.
+- Las posiciones, magnitudes y movimientos de los asteroides se compararon con [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/).
 - El saneamiento de cabeceras (`core/hdrfix` y la ventana `src/hdrfixui`) es el mismo archivo en Photometria. Usa la
   precesión y el Sol de Meeus (*Astronomical Algorithms*), la masa de aire de Hardie (1962) y de Kasten y Young
   (1989), y las palabras clave de la norma FITS 4.0, de la convención SBFITSEXT (SBIG, MaxIm DL) y de NOAO/IRAF.

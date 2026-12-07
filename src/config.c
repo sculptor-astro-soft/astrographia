@@ -30,6 +30,7 @@ void config_defaults(Config *c) {
     snprintf(c->clear_band, sizeof c->clear_band, "G");
     c->mag_decimals = 1;
     snprintf(c->tel_design, sizeof c->tel_design, "Reflector");
+    c->ast_source = 0; c->ast_ask_days = 30; c->ast_mag = 19; c->ast_arrow_min = 0;
     snprintf(c->detector, sizeof c->detector, "CCD");
 }
 
@@ -65,6 +66,11 @@ int config_load(Config *c, const char *path) {
     GI("time", "date_obs_is_mid", c->date_is_mid); GD("time", "offset", c->time_offset);
     GS("report", "band", c->band); GI("report", "mag_decimals", c->mag_decimals);
     GS("report", "clear_band", c->clear_band);
+    GI("asteroids", "source", c->ast_source); GI("asteroids", "ask_days", c->ast_ask_days);
+    GD("asteroids", "mag", c->ast_mag); GI("asteroids", "arrow_min", c->ast_arrow_min);
+    { char *s_ = g_key_file_get_string(k, "asteroids", "own_orbits", NULL);
+      if (s_) { snprintf(c->own_orbits, sizeof c->own_orbits, "%s", s_); for (char *q = c->own_orbits; *q; q++) if (*q == ';') *q = '\n'; g_free(s_); } }
+    if (c->ast_source < 0 || c->ast_source > 2) c->ast_source = 0;
     g_key_file_free(k);
     if (!strchr("GRV", c->clear_band[0]) || !c->clear_band[0]) snprintf(c->clear_band, sizeof c->clear_band, "G");
     if (c->order < 1 || c->order > 3) c->order = 2;
@@ -113,6 +119,10 @@ int config_save(const Config *c, const char *path) {
     g_key_file_set_integer(k, "reduction", "save_wcs", c->save_wcs);
     g_key_file_set_integer(k, "time", "date_obs_is_mid", c->date_is_mid); g_key_file_set_double(k, "time", "offset", c->time_offset);
     g_key_file_set_string(k, "report", "band", c->band); g_key_file_set_string(k, "report", "clear_band", c->clear_band); g_key_file_set_integer(k, "report", "mag_decimals", c->mag_decimals);
+    g_key_file_set_integer(k, "asteroids", "source", c->ast_source); g_key_file_set_integer(k, "asteroids", "ask_days", c->ast_ask_days);
+    g_key_file_set_double(k, "asteroids", "mag", c->ast_mag); g_key_file_set_integer(k, "asteroids", "arrow_min", c->ast_arrow_min);
+    { char tmp[sizeof c->own_orbits]; snprintf(tmp, sizeof tmp, "%s", c->own_orbits); for (char *q = tmp; *q; q++) if (*q == '\n') *q = ';';
+      g_key_file_set_string(k, "asteroids", "own_orbits", tmp); }
     char *dir = g_path_get_dirname(path);
     g_mkdir_with_parents(dir, 0755);
     g_free(dir);
@@ -274,4 +284,22 @@ void config_hfconfig(const Config *c, HfConfig *h) {
     h->aperture_mm = c->tel_aperture * 1000;
     h->date_is_mid = c->date_is_mid;
     snprintf(h->software, sizeof h->software, "Astrographia %s", AG_VERSION);
+}
+
+const char *config_ast_path(void) {
+    static char p[1024];
+    if (!p[0]) snprintf(p, sizeof p, "%s/astrographia/asteroids.bin", g_get_user_data_dir());
+    return p;
+}
+
+const char *config_ast_url(int source) {
+    switch (source) {
+    case 1: return "https://minorplanetcenter.net/iau/MPCORB/NEA.txt";
+    case 2: return "https://ftp.lowell.edu/pub/elgb/astorb.dat.gz";
+    default: return "https://minorplanetcenter.net/iau/MPCORB/MPCORB.DAT.gz";
+    }
+}
+
+const char *config_ast_name(int source) {
+    switch (source) { case 1: return "NEA.txt"; case 2: return "astorb.dat.gz"; default: return "MPCORB.DAT.gz"; }
 }
