@@ -67,7 +67,7 @@ static struct {
 
     /* view: image coordinates of the centre of the canvas, pixels of screen per image pixel */
     double cx, cy, zoom;
-    int fitted, flipx, flipy, show_stars;
+    int fitted, flipx, flipy, rot, show_stars;   /* rot: quarter turns clockwise on the screen */
     int preset, xf;
     double man_lo, man_hi, rel_lo, rel_hi, gamma;
     int rel;
@@ -201,6 +201,7 @@ static void load_settings(void) {
         GETI("view", "preset", A.preset, 0, 3);
         GETI("view", "flip_x", A.flipx, 0, 1);
         GETI("view", "flip_y", A.flipy, 0, 1);
+        GETI("view", "rotation", A.rot, 0, 3);
         GETI("view", "relative", A.rel, 0, 1);
         { double g = g_key_file_get_double(k, "view", "gamma", &e); if (!e && g >= 0.1 && g <= 5) A.gamma = g; g_clear_error(&e); }
 #undef GETI
@@ -226,6 +227,7 @@ static void save_settings(void) {
     g_key_file_set_integer(k, "view", "preset", A.preset == PRESET_MANUAL ? PRESET_AUTO : A.preset);
     g_key_file_set_integer(k, "view", "flip_x", A.flipx);
     g_key_file_set_integer(k, "view", "flip_y", A.flipy);
+    g_key_file_set_integer(k, "view", "rotation", A.rot);
     g_key_file_set_integer(k, "view", "relative", A.rel);
     g_key_file_set_double(k, "view", "gamma", A.gamma);
     gsize len; char *data = g_key_file_to_data(k, &len, NULL);
@@ -283,18 +285,37 @@ static void canvas_size(int *w, int *h) {
     *w = A.canvas->allocation.width; *h = A.canvas->allocation.height;
 }
 
+/* The orientation of the view: a screen offset (u, v) from an image offset (dx, dy) is
+ * u = m[0] dx + m[1] dy, v = m[2] dx + m[3] dy, and back with the transpose (the entries are 0 and ±1).
+ * The mirrors act on the image as it is, then the quarter turns clockwise. Only the view changes:
+ * the pixels, the header, the WCS, the plate and every measurement stay in the coordinates of the file. */
+static void view_m(double m[4]) {
+    m[0] = A.flipx ? -1 : 1; m[1] = 0; m[2] = 0; m[3] = A.flipy ? 1 : -1;
+    for (int k = 0; k < (A.rot & 3); k++) {      /* clockwise on the screen (y down): (u, v) -> (-v, u) */
+        double n[4] = { -m[2], -m[3], m[0], m[1] };
+        memcpy(m, n, sizeof n);
+    }
+}
+/* screen offset -> image offset */
+static void scr2d(double u, double v, double *dx, double *dy) {
+    double m[4]; view_m(m);
+    *dx = m[0] * u + m[2] * v; *dy = m[1] * u + m[3] * v;
+}
+
 /* Image coordinates (0-based, pixel centres at integers) of a canvas point, and back.
- * Without flipping, row 0 is at the bottom, as in DS9 and the FITS convention. */
+ * Without flipping or turning, row 0 is at the bottom, as in DS9 and the FITS convention. */
 static void scr2img(double sx, double sy, double *ix, double *iy) {
     int w, h; canvas_size(&w, &h);
-    *ix = A.cx + (sx - w / 2.0) / A.zoom * (A.flipx ? -1 : 1);
-    *iy = A.cy + (sy - h / 2.0) / A.zoom * (A.flipy ? 1 : -1);
+    double dx, dy; scr2d((sx - w / 2.0) / A.zoom, (sy - h / 2.0) / A.zoom, &dx, &dy);
+    *ix = A.cx + dx; *iy = A.cy + dy;
 }
 
 static void img2scr(double ix, double iy, double *sx, double *sy) {
     int w, h; canvas_size(&w, &h);
-    *sx = w / 2.0 + (ix - A.cx) * A.zoom * (A.flipx ? -1 : 1);
-    *sy = h / 2.0 + (iy - A.cy) * A.zoom * (A.flipy ? 1 : -1);
+    double m[4]; view_m(m);
+    double dx = (ix - A.cx) * A.zoom, dy = (iy - A.cy) * A.zoom;
+    *sx = w / 2.0 + m[0] * dx + m[1] * dy;
+    *sy = h / 2.0 + m[2] * dx + m[3] * dy;
 }
 
 /* With the series aligned, the view is in the coordinates of the reference image. */
@@ -312,7 +333,8 @@ static void view_fit(void) {
     Frame *f = cur_frame();
     int w, h; canvas_size(&w, &h);
     if (!f || w < 2 || h < 2) return;
-    A.zoom = fmin((double)w / f->w, (double)h / f->h) * 0.98;
+    double fw = A.rot & 1 ? f->h : f->w, fh = A.rot & 1 ? f->w : f->h;   /* turned a quarter, it lies the other way */
+    A.zoom = fmin((double)w / fw, (double)h / fh) * 0.98;
     A.cx = (f->w - 1) / 2.0; A.cy = (f->h - 1) / 2.0;
     A.fitted = 1;
     rerender();
@@ -325,8 +347,8 @@ static void zoom_at(double factor, double sx, double sy) {
     A.zoom = z;
     /* keep the image point under the cursor */
     double nx, ny; img2scr(ix, iy, &nx, &ny);
-    A.cx += (nx - sx) / A.zoom * (A.flipx ? -1 : 1);
-    A.cy += (ny - sy) / A.zoom * (A.flipy ? 1 : -1);
+    double ddx, ddy; scr2d((nx - sx) / A.zoom, (ny - sy) / A.zoom, &ddx, &ddy);
+    A.cx += ddx; A.cy += ddy;
     A.fitted = 0;
     rerender();
 }
@@ -373,10 +395,10 @@ static void render_image(int w, int h) {
     for (int sy = 0; sy < h; sy++) {
         guint32 *row = (guint32 *)(buf + (size_t)sy * stride);
         double ix0, iy; scr2img(0, sy, &ix0, &iy);
-        double stepx = (A.flipx ? -1 : 1) / A.zoom;
+        double dix, diy; scr2d(1 / A.zoom, 0, &dix, &diy);   /* one screen pixel to the right, in the image */
         /* frame coordinates along the row: affine in the screen x */
         double fx0 = T.a + T.b * ix0 + T.c * iy, fy0 = T.d + T.e * ix0 + T.f * iy;
-        double dfx = T.b * stepx, dfy = T.e * stepx;
+        double dfx = T.b * dix + T.c * diy, dfy = T.e * dix + T.f * diy;
         for (int sx = 0; sx < w; sx++) {
             int px = (int)floor(fx0 + sx * dfx + 0.5), py = (int)floor(fy0 + sx * dfy + 0.5);
             if (px < 0 || py < 0 || px >= f->w || py >= f->h) { row[sx] = tablebg; continue; }
@@ -1227,6 +1249,66 @@ static void on_stars_toggle(GtkToggleAction *t, gpointer d) { (void)d; A.show_st
 static void on_flipx(GtkToggleAction *t, gpointer d) { (void)d; A.flipx = gtk_toggle_action_get_active(t); rerender(); save_settings(); }
 static void on_flipy(GtkToggleAction *t, gpointer d) { (void)d; A.flipy = gtk_toggle_action_get_active(t); rerender(); save_settings(); }
 
+/* the orientation of the view, for every image of the series alike (only the view: see view_m) */
+static void orient_say(void) {
+    if (!A.rot && !A.flipx && !A.flipy) { say(_("Vista en la orientación del archivo (fila 1 abajo)")); return; }
+    const char *m = A.flipx && A.flipy ? _(", espejada en los dos ejes") : A.flipx ? _(", espejo este-oeste") : A.flipy ? _(", invertida arriba-abajo") : "";
+    if (A.rot == 3) say(_("Vista girada 90° en sentido antihorario%s. La imagen, la cabecera y el WCS no cambian."), m);
+    else if (A.rot) say(_("Vista girada %d° en sentido horario%s. La imagen, la cabecera y el WCS no cambian."), 90 * (A.rot & 3), m);
+    else say(_("Vista sin girar%s. La imagen, la cabecera y el WCS no cambian."), m);
+}
+static void set_orientation(int flipx, int flipy, int rot) {
+    A.rot = rot & 3;
+    /* the toggles run their own handlers; set the fields first so only one redraw counts */
+    A.flipx = flipx; A.flipy = flipy;
+    gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "FlipX")), flipx);
+    gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "FlipY")), flipy);
+    if (A.fitted) view_fit(); else rerender();
+    save_settings();
+}
+static void act_rot_cw(GtkAction *a, gpointer d) { (void)a; (void)d; set_orientation(A.flipx, A.flipy, A.rot + 1); orient_say(); }
+static void act_rot_ccw(GtkAction *a, gpointer d) { (void)a; (void)d; set_orientation(A.flipx, A.flipy, A.rot + 3); orient_say(); }
+static void act_orient_reset(GtkAction *a, gpointer d) { (void)a; (void)d; set_orientation(0, 0, 0); orient_say(); }
+
+static int sky2pix_any(const Frame *f, double ra, double dec, double *x, double *y);
+/* north up and east to the left, as on the sky, from the plate or the WCS of the image shown */
+static void act_north_up(GtkAction *a, gpointer d) {
+    (void)a; (void)d;
+    Frame *f = cur_frame();
+    if (!f || (!f->solved && !f->wcs.valid)) { say(_("Para poner el norte arriba hace falta la placa (R) o un WCS en la cabecera")); return; }
+    double x0, y0, ra, dec, x1, y1, x2, y2;
+    v2f(f, A.cx, A.cy, &x0, &y0);
+    if (!frame_pix2sky(f, x0, y0, &ra, &dec)) return;
+    double st = 30.0 / 3600;
+    if (dec > 89) dec = 89;
+    if (!sky2pix_any(f, ra, dec + st, &x1, &y1) || !sky2pix_any(f, ra + st / cos(dec * M_PI / 180), dec, &x2, &y2)) return;
+    /* the directions in the coordinates of the view (the reference image when aligned) */
+    double X0, Y0, X1, Y1, X2, Y2;
+    f2v(f, x0, y0, &X0, &Y0); f2v(f, x1, y1, &X1, &Y1); f2v(f, x2, y2, &X2, &Y2);
+    double nx = X1 - X0, ny = Y1 - Y0, ex = X2 - X0, ey = Y2 - Y0;
+    double ln = hypot(nx, ny), le = hypot(ex, ey);
+    if (ln <= 0 || le <= 0) return;
+    nx /= ln; ny /= ln; ex /= le; ey /= le;
+    /* of the eight orientations, the one with north closest to up and east closest to the left */
+    int bfx = 0, brot = 0; double best = -1e9;
+    int sfx = A.flipx, sfy = A.flipy, srot = A.rot;
+    for (int fx = 0; fx < 2; fx++)
+        for (int r = 0; r < 4; r++) {
+            A.flipx = fx; A.flipy = 0; A.rot = r;
+            double m[4]; view_m(m);
+            double nv = m[2] * nx + m[3] * ny, eu = m[0] * ex + m[1] * ey;   /* up is v < 0, left is u < 0 */
+            double sc = -nv - eu;
+            if (sc > best + 1e-9) { best = sc; bfx = fx; brot = r; }
+        }
+    A.flipx = sfx; A.flipy = sfy; A.rot = srot;
+    set_orientation(bfx, 0, brot);
+    if (!brot && !bfx) say(_("Norte arriba y este a la izquierda: es la orientación del archivo"));
+    else if (brot == 3) say(_("Norte arriba y este a la izquierda: vista girada 90° en sentido antihorario%s. La imagen, la cabecera y el WCS no cambian."),
+                            bfx ? _(", espejo este-oeste") : "");
+    else say(_("Norte arriba y este a la izquierda: vista girada %d° en sentido horario%s. La imagen, la cabecera y el WCS no cambian."),
+             90 * brot, bfx ? _(", espejo este-oeste") : "");
+}
+
 static void on_night(GtkToggleAction *t, gpointer d) {
     tasks_set_night(gtk_toggle_action_get_active(t));
     (void)d;
@@ -1640,8 +1722,8 @@ static gboolean on_cut_expose(GtkWidget *wd, GdkEventExpose *ev, gpointer d) {
     for (int sy = 0; sy < H; sy++) {
         guint32 *row = (guint32 *)(buf + (size_t)sy * stride);
         for (int sx = 0; sx < W; sx++) {
-            double ix = c->s.x + (sx - W / 2.0) / z * (A.flipx ? -1 : 1);
-            double iy = c->s.y + (sy - H / 2.0) / z * (A.flipy ? 1 : -1);
+            double ddx, ddy; scr2d((sx - W / 2.0) / z, (sy - H / 2.0) / z, &ddx, &ddy);
+            double ix = c->s.x + ddx, iy = c->s.y + ddy;
             int px = (int)floor(ix + 0.5), py = (int)floor(iy + 0.5);
             guint32 g = 0x20;
             if (px >= 0 && py >= 0 && px < f->w && py < f->h) {
@@ -1672,7 +1754,9 @@ static gboolean on_cut_expose(GtkWidget *wd, GdkEventExpose *ev, gpointer d) {
     cairo_move_to(cr, cx, cy - 14); cairo_line_to(cr, cx, cy - 4); cairo_move_to(cr, cx, cy + 4); cairo_line_to(cr, cx, cy + 14);
     cairo_stroke(cr);
     /* where the click was */
-    double kx = cx + (c->click_x - c->s.x) * z * (A.flipx ? -1 : 1), ky = cy + (c->click_y - c->s.y) * z * (A.flipy ? 1 : -1);
+    double vm[4]; view_m(vm);
+    double kdx = (c->click_x - c->s.x) * z, kdy = (c->click_y - c->s.y) * z;
+    double kx = cx + vm[0] * kdx + vm[1] * kdy, ky = cy + vm[2] * kdx + vm[3] * kdy;
     cairo_set_source_rgb(cr, 0.6, 0.6, 0.6);
     cairo_move_to(cr, kx - 4, ky - 4); cairo_line_to(cr, kx + 4, ky + 4); cairo_move_to(cr, kx - 4, ky + 4); cairo_line_to(cr, kx + 4, ky - 4);
     cairo_stroke(cr);
@@ -4034,8 +4118,8 @@ static gboolean on_motion(GtkWidget *w, GdkEventMotion *e, gpointer d) {
         double dx = e->x - A.drag_x, dy = e->y - A.drag_y;
         if (fabs(dx) + fabs(dy) > 3) A.dragged = 1;
         if (A.dragged) {
-            A.cx = A.drag_cx - dx / A.zoom * (A.flipx ? -1 : 1);
-            A.cy = A.drag_cy - dy / A.zoom * (A.flipy ? 1 : -1);
+            double ddx, ddy; scr2d(dx / A.zoom, dy / A.zoom, &ddx, &ddy);
+            A.cx = A.drag_cx - ddx; A.cy = A.drag_cy - ddy;
             A.fitted = 0;
             rerender();
         }
@@ -4103,8 +4187,8 @@ static void toggle(const char *name) {
 static void pan(double dx, double dy) {
     int w, h; canvas_size(&w, &h);
     double step = fmin(w, h) * 0.15 / A.zoom;
-    A.cx += dx * step * (A.flipx ? -1 : 1);
-    A.cy += dy * step * (A.flipy ? -1 : 1);
+    double ddx, ddy; scr2d(dx * step, -dy * step, &ddx, &ddy);   /* dy > 0 is up on the screen */
+    A.cx += ddx; A.cy += ddy;
     A.fitted = 0;
     rerender();
 }
@@ -4142,6 +4226,9 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *e, gpointer d) {
     case GDK_b: case GDK_B: toggle("Blink"); return TRUE;
     case GDK_x: case GDK_X: toggle("FlipX"); return TRUE;
     case GDK_y: case GDK_Y: toggle("FlipY"); return TRUE;
+    case GDK_bracketright: activate("RotCW"); return TRUE;
+    case GDK_bracketleft: activate("RotCCW"); return TRUE;
+    case GDK_n: case GDK_N: activate("NorthUp"); return TRUE;
     case GDK_v: case GDK_V: toggle("Night"); return TRUE;
     case GDK_p: case GDK_P: toggle("Full"); return TRUE;
     case GDK_space: case GDK_Page_Down: if (in_list && e->keyval == GDK_space) return FALSE; step_frame(1); return TRUE;
@@ -4179,6 +4266,7 @@ static void act_keys(GtkAction *a, gpointer d) {
         { N_("+ / −, rueda"), N_("Acercar / alejar") }, { "0", N_("Imagen completa") }, { "1", N_("Escala 1:1") },
         { N_("Flechas, arrastrar"), N_("Mover la imagen") },
         { "H", N_("Niveles automáticos") }, { "X", N_("Espejo este-oeste") }, { "Y", N_("Invertir arriba-abajo (fila 1 arriba)") },
+        { "] [", N_("Girar la vista 90° en sentido horario / antihorario") }, { "N", N_("Norte arriba, este a la izquierda") },
         { "V, F12", N_("Visión nocturna") }, { "P, F11", N_("Pantalla completa (Esc para salir)") },
         { "Ctrl+E", N_("Exportar las estrellas a CSV") }, { "F1", N_("Esta lista") },
     };
@@ -4564,6 +4652,36 @@ static void icon_flipx(cairo_t *cr) {
     cairo_move_to(cr, 12, 1); cairo_line_to(cr, 12, 22); cairo_stroke(cr);
 }
 
+/* a quarter-circle arrow; dir = 1 clockwise */
+static void icon_rot(cairo_t *cr, int dir) {
+    cairo_set_source_rgb(cr, 0.55, 0.6, 0.7);
+    cairo_rectangle(cr, 7, 7, 10, 10); cairo_fill(cr);
+    cairo_set_source_rgb(cr, 0.15, 0.35, 0.8); cairo_set_line_width(cr, 1.8);
+    if (dir > 0) {
+        cairo_arc(cr, 12, 12, 9, -M_PI * 0.95, -M_PI * 0.15); cairo_stroke(cr);
+        double ex = 12 + 9 * cos(-M_PI * 0.15), ey = 12 + 9 * sin(-M_PI * 0.15);
+        cairo_move_to(cr, ex + 2.5, ey + 1.5); cairo_line_to(cr, ex - 3.2, ey + 1.2); cairo_line_to(cr, ex + 1.4, ey - 4.2);
+    } else {
+        cairo_arc_negative(cr, 12, 12, 9, -M_PI * 0.05, -M_PI * 0.85); cairo_stroke(cr);
+        double ex = 12 + 9 * cos(-M_PI * 0.85), ey = 12 + 9 * sin(-M_PI * 0.85);
+        cairo_move_to(cr, ex - 2.5, ey + 1.5); cairo_line_to(cr, ex + 3.2, ey + 1.2); cairo_line_to(cr, ex - 1.4, ey - 4.2);
+    }
+    cairo_close_path(cr); cairo_fill(cr);
+}
+static void icon_rotcw(cairo_t *cr) { icon_rot(cr, 1); }
+static void icon_rotccw(cairo_t *cr) { icon_rot(cr, -1); }
+/* N up and E to the left */
+static void icon_northup(cairo_t *cr) {
+    cairo_set_source_rgb(cr, 0.75, 0.6, 0.1); cairo_set_line_width(cr, 1.6);
+    cairo_move_to(cr, 15, 20); cairo_line_to(cr, 15, 8); cairo_move_to(cr, 15, 20); cairo_line_to(cr, 5, 20); cairo_stroke(cr);
+    cairo_move_to(cr, 15, 4.5); cairo_line_to(cr, 12.2, 9.5); cairo_line_to(cr, 17.8, 9.5); cairo_close_path(cr); cairo_fill(cr);
+    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(cr, 8.5);
+    cairo_set_source_rgb(cr, 0.15, 0.15, 0.2);
+    cairo_move_to(cr, 17.5, 10); cairo_show_text(cr, "N");
+    cairo_move_to(cr, 3, 17); cairo_show_text(cr, "E");
+}
+
 static void icon_plate(cairo_t *cr) {
     cairo_set_source_rgb(cr, 0.55, 0.6, 0.75); cairo_set_line_width(cr, 1);
     for (int i = 0; i < 4; i++) { double v = 3.5 + i * 5.7; cairo_move_to(cr, v, 2); cairo_line_to(cr, v, 22); cairo_move_to(cr, 2, v); cairo_line_to(cr, 22, v); }
@@ -4651,7 +4769,7 @@ static void icon_identify(cairo_t *cr) {
 static void make_icons(void) {
     static const SculptorIcon I[] = {
         { "ag-detect", icon_detect }, { "ag-stars", icon_stars }, { "ag-blink", icon_blink },
-        { "ag-night", icon_night }, { "ag-flipx", icon_flipx }, { "ag-plate", icon_plate }, { "ag-catalog", icon_catalog },
+        { "ag-night", icon_night }, { "ag-flipx", icon_flipx }, { "ag-rotcw", icon_rotcw }, { "ag-rotccw", icon_rotccw }, { "ag-northup", icon_northup }, { "ag-plate", icon_plate }, { "ag-catalog", icon_catalog },
         { "ag-align", icon_align }, { "ag-measure", icon_measure }, { "ag-track", icon_track }, { "ag-trail", icon_trail }, { "ag-report", icon_report },
         { "ag-orbit", icon_orbit }, { "ag-asteroids", icon_asteroids }, { "ag-identify", icon_identify } };
     sculptor_icons_add(I, (int)G_N_ELEMENTS(I));
@@ -4686,6 +4804,10 @@ static const GtkActionEntry ACTIONS[] = {
     { "ViewMenu", NULL, N_("_Ver"), NULL, NULL, NULL },
     { "ZoomIn", GTK_STOCK_ZOOM_IN, N_("_Acercar"), "<control>plus", N_("Acercar (+)"), G_CALLBACK(act_zoom_in) },
     { "ZoomOut", GTK_STOCK_ZOOM_OUT, N_("A_lejar"), "<control>minus", N_("Alejar (−)"), G_CALLBACK(act_zoom_out) },
+    { "RotCW", "ag-rotcw", N_("Girar 90° en sentido _horario"), NULL, N_("Girar la vista 90° en sentido horario, en todas las imágenes (])"), G_CALLBACK(act_rot_cw) },
+    { "RotCCW", "ag-rotccw", N_("Girar 90° en sentido _antihorario"), NULL, N_("Girar la vista 90° en sentido antihorario, en todas las imágenes ([)"), G_CALLBACK(act_rot_ccw) },
+    { "NorthUp", "ag-northup", N_("_Norte arriba, este a la izquierda"), NULL, N_("Orientar la vista como el cielo, según la placa o el WCS (N)"), G_CALLBACK(act_north_up) },
+    { "OrientReset", NULL, N_("_Orientación del archivo"), NULL, N_("Sin giros ni espejos: fila 1 abajo, como en DS9"), G_CALLBACK(act_orient_reset) },
     { "Fit", GTK_STOCK_ZOOM_FIT, N_("Imagen _completa"), "<control>0", N_("Ver la imagen entera (0)"), G_CALLBACK(act_fit) },
     { "Zoom1", GTK_STOCK_ZOOM_100, N_("Escala _1:1"), "<control>1", N_("Un píxel de la imagen por píxel de pantalla (1)"), G_CALLBACK(act_zoom1) },
     { "Auto", NULL, N_("_Niveles automáticos"), NULL, N_("Niveles automáticos (H)"), G_CALLBACK(act_auto) },
@@ -4735,7 +4857,7 @@ static const char *UI =
     "   <menuitem action='Measure'/><menuitem action='Track'/><menuitem action='Trail'/><menuitem action='Report'/><menuitem action='Orbit'/><separator/>"
     "   <menu action='AstMenu'><menuitem action='ShowAst'/><menuitem action='Identify'/><separator/><menuitem action='LoadOrbit'/><menuitem action='AstCatalog'/></menu></menu>"
     "  <menu action='ViewMenu'><menuitem action='ZoomIn'/><menuitem action='ZoomOut'/><menuitem action='Fit'/><menuitem action='Zoom1'/><separator/>"
-    "   <menuitem action='FlipX'/><menuitem action='FlipY'/><separator/><menuitem action='Auto'/><separator/>"
+    "   <menuitem action='FlipX'/><menuitem action='FlipY'/><menuitem action='RotCCW'/><menuitem action='RotCW'/><menuitem action='NorthUp'/><menuitem action='OrientReset'/><separator/><menuitem action='Auto'/><separator/>"
     "   <menuitem action='Night'/><menuitem action='Full'/>"
     "   <menu action='ThemeMenu'><menuitem action='ThemeSystem'/><menuitem action='ThemeClassic'/></menu><separator/>"
     "   <menuitem action='Prefs'/></menu>"
@@ -4748,6 +4870,7 @@ static const char *UI =
     "  <toolitem action='Measure'/><toolitem action='Track'/><toolitem action='Trail'/><toolitem action='Report'/><toolitem action='Orbit'/><separator/>"
     "  <toolitem action='ShowAst'/><toolitem action='Identify'/><separator/>"
     "  <toolitem action='ZoomIn'/><toolitem action='ZoomOut'/><toolitem action='Fit'/><toolitem action='Zoom1'/><separator/>"
+    "  <toolitem action='FlipX'/><toolitem action='RotCCW'/><toolitem action='RotCW'/><toolitem action='NorthUp'/><separator/>"
     "  <toolitem action='Night'/><toolitem action='Full'/>"
     " </toolbar>"
     "</ui>";

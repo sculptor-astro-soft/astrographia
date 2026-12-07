@@ -229,6 +229,21 @@ incertidumbre de la posición pasa de 30′: el abanico de Väisälä o 3σ de l
 última observación hasta las imágenes abiertas; si pasaron más, advierte que ya no es confiable. La lista de órbitas
 propias de **Órbitas de asteroides…** muestra cuáles están vencidas.
 
+### Orientación de la vista (desde la 0.10)
+Para sistemas ópticos con un número impar de espejos (un newtoniano con diagonal, un refractor con prisma) o cámaras
+montadas en cualquier ángulo, la vista se puede **espejar** este-oeste (**X**) o arriba-abajo (**Y**) y **girar 90°**
+en sentido horario (**]**) o antihorario (**[**), desde el menú Ver o la barra. **Norte arriba, este a la izquierda**
+(**N**) elige sola, con la placa o el WCS, cuál de las ocho orientaciones deja el cielo como en una carta; **Orientación
+del archivo** vuelve a la de siempre (fila 1 abajo, como en DS9). La orientación vale para **todas las imágenes de la
+serie** a la vez, alineadas o no, y se recuerda para la próxima sesión.
+
+**Solo cambia la vista**: los píxeles, la cabecera, el WCS y la placa quedan como en el archivo, y todas las
+coordenadas (las de la línea de información, las mediciones, el reporte, el registro y el WCS que se escribe) siguen
+en los píxeles del archivo. Por eso no hay ningún choque con el WCS: la rosa N-E, los asteroides, las flechas del
+movimiento y las marcas se dibujan transformando cada punto del archivo a la pantalla, y giran con la imagen. La
+reducción de placa ya reconoce sola una imagen espejada (lo dice el registro: «espejada»), así que espejar la vista no
+hace falta para reducir; es solo para mirar el campo como se lo ve en el ocular o en la carta.
+
 ### Vista
 - Panel izquierdo angosto: imagen, hora UT a mitad de exposición y exposición.
 - **Histograma de Photometria** a la derecha: manijas de negro y blanco, rueda para hacer zoom en el histograma, botón
@@ -365,7 +380,8 @@ archivo ya descargado, también `.gz`). Usa `curl` o, si no está, `wget`. Opcio
 ### Teclas
 
 **K** muestra los asteroides del campo, **I** identifica los objetos medidos, **M** mide, **F** sigue el objeto en la
-serie, **T** mide sobre la traza, **C** el catálogo. **F1** las lista todas.
+serie, **T** mide sobre la traza, **C** el catálogo. **X** e **Y** espejan la vista, **]** y **[** la giran 90° en
+sentido horario y antihorario, **N** pone el norte arriba. **F1** las lista todas.
 
 ## Datos y archivos
 
@@ -411,7 +427,7 @@ los planetas), con su licencia BSD.
 | 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
 | 0.8 | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
 | 0.9 | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
-| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen |
+| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; vista girada 90° y norte arriba |
 | 0.11 | Cometas conocidos en el campo (CometEls); objetos móviles: *track & stack* |
 | 0.12 | Búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
