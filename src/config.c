@@ -31,6 +31,7 @@ void config_defaults(Config *c) {
     c->mag_decimals = 1;
     snprintf(c->tel_design, sizeof c->tel_design, "Reflector");
     c->ast_source = 0; c->ast_ask_days = 30; c->ast_mag = 19; c->ast_arrow_min = 0;
+    c->ell_show = 0; c->ell_sigma = 3;
     snprintf(c->detector, sizeof c->detector, "CCD");
 }
 
@@ -68,6 +69,8 @@ int config_load(Config *c, const char *path) {
     GS("report", "clear_band", c->clear_band);
     GI("asteroids", "source", c->ast_source); GI("asteroids", "ask_days", c->ast_ask_days);
     GD("asteroids", "mag", c->ast_mag); GI("asteroids", "arrow_min", c->ast_arrow_min);
+    GI("asteroids", "ellipses", c->ell_show); GI("asteroids", "ellipse_sigma", c->ell_sigma);
+    c->ell_show &= 7; if (c->ell_sigma != 1) c->ell_sigma = 3;
     { char *s_ = g_key_file_get_string(k, "asteroids", "own_orbits", NULL);
       if (s_) { snprintf(c->own_orbits, sizeof c->own_orbits, "%s", s_); for (char *q = c->own_orbits; *q; q++) if (*q == ';') *q = '\n'; g_free(s_); } }
     if (c->ast_source < 0 || c->ast_source > 2) c->ast_source = 0;
@@ -121,6 +124,7 @@ int config_save(const Config *c, const char *path) {
     g_key_file_set_string(k, "report", "band", c->band); g_key_file_set_string(k, "report", "clear_band", c->clear_band); g_key_file_set_integer(k, "report", "mag_decimals", c->mag_decimals);
     g_key_file_set_integer(k, "asteroids", "source", c->ast_source); g_key_file_set_integer(k, "asteroids", "ask_days", c->ast_ask_days);
     g_key_file_set_double(k, "asteroids", "mag", c->ast_mag); g_key_file_set_integer(k, "asteroids", "arrow_min", c->ast_arrow_min);
+    g_key_file_set_integer(k, "asteroids", "ellipses", c->ell_show); g_key_file_set_integer(k, "asteroids", "ellipse_sigma", c->ell_sigma);
     { char tmp[sizeof c->own_orbits]; snprintf(tmp, sizeof tmp, "%s", c->own_orbits); for (char *q = tmp; *q; q++) if (*q == '\n') *q = ';';
       g_key_file_set_string(k, "asteroids", "own_orbits", tmp); }
     char *dir = g_path_get_dirname(path);
@@ -289,6 +293,18 @@ void config_hfconfig(const Config *c, HfConfig *h) {
 const char *config_ast_path(void) {
     static char p[1024];
     if (!p[0]) snprintf(p, sizeof p, "%s/astrographia/asteroids.bin", g_get_user_data_dir());
+    return p;
+}
+
+const char *config_unc_path(void) {
+    static char p[1024];
+    if (!p[0]) snprintf(p, sizeof p, "%s/astrographia/asteroids-unc.bin", g_get_user_data_dir());
+    return p;
+}
+
+const char *config_jpl_dir(void) {
+    static char p[1024];
+    if (!p[0]) snprintf(p, sizeof p, "%s/astrographia/jpl", g_get_user_cache_dir());
     return p;
 }
 

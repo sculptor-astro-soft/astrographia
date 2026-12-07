@@ -20,7 +20,8 @@
 
 #define D2R (M_PI / 180.0)
 #define R2D (180.0 / M_PI)
-#define MAGIC "AGMPC001"
+#define MAGIC "AGMPC002"
+#define MAGIC_UNC "AGUNC001"
 
 typedef struct {
     char     magic[8];
@@ -162,6 +163,22 @@ int mpcorb_parse_line(const char *line, MpcRec *r) {
     if (len >= 167) col_str(line, len, 167, 194, r->name, sizeof r->name);
     if (!r->name[0]) snprintf(r->name, sizeof r->name, "%s", r->packed);
     r->number = packed_number(r->packed);
+    /* the uncertainty: U in column 106 (E, D, F: assumed eccentricity or double designation), rms in 138-141,
+     * the last observation used in 195-202 */
+    r->u = -1;
+    if (len >= 106) {
+        char c = line[105];
+        if (c >= '0' && c <= '9') r->u = (int8_t)(c - '0');
+        else if (c == 'E' || c == 'D' || c == 'F') r->u = 9;
+    }
+    double rms = col_num(line, len, 138, 141);
+    r->rms = isfinite(rms) && rms >= 0 ? (float)rms : 0;
+    double lo = col_num(line, len, 195, 202);
+    if (isfinite(lo) && lo > 18000000 && isfinite(r->epoch)) {
+        long v = (long)lo;
+        int y = (int)(v / 10000), mo = (int)(v / 100 % 100), d = (int)(v % 100);
+        if (mo >= 1 && mo <= 12 && d >= 1 && d <= 31) r->last_dt = (float)(jd_cal(y, mo, d) - r->epoch);
+    }
     return sane(r);
 }
 
@@ -201,6 +218,21 @@ int astorb_parse_line(const char *line, MpcRec *r) {
     if (y < 1800 || mo < 1 || mo > 12 || d < 1 || d > 31) return 0;
     r->epoch = jd_cal(y, mo, d);
     r->M = M; r->peri = (float)w; r->node = (float)nd; r->inc = (float)inc; r->e = (float)e; r->a = a;
+    r->u = -1;
+    /* then: the date of the computation, the CEU (arcsec), its rate (arcsec/day) and its date */
+    {
+        const char *p = line + 105;
+        int k = 0;
+        while (*p && k < 7) { while (*p == ' ') p++; while (*p && *p != ' ') p++; k++; }   /* skip the 7 fields read */
+        long comp, cdate; double ceu, rate;
+        if (sscanf(p, "%ld %lf %lf %ld", &comp, &ceu, &rate, &cdate) == 4 && ceu >= 0) {
+            int cy = (int)(cdate / 10000), cm = (int)(cdate / 100 % 100), cd = (int)(cdate % 100);
+            if (cy > 1800 && cm >= 1 && cm <= 12 && cd >= 1 && cd <= 31) {
+                r->ceu = (float)ceu; r->ceu_rate = (float)rate;
+                r->ceu_dt = (float)(jd_cal(cy, cm, cd) - r->epoch);
+            }
+        }
+    }
     if (isfinite(num) && num > 0) {
         r->number = (uint32_t)num;
         snprintf(r->name, sizeof r->name, "(%u) %s", r->number, nm);
@@ -220,8 +252,23 @@ static int ends_with(const char *s, const char *t) {
     return a >= b && !strcmp(s + a - b, t);
 }
 
+static int unc_cmp(const void *a, const void *b) { return strncmp(((const MpcUnc *)a)->packed, ((const MpcUnc *)b)->packed, 8); }
+
+static long convert_any(const char *in, const char *out, int unc_only, int (*progress)(void *ud, long lines), void *ud,
+                        char *msg, size_t msglen);
+
 long mpcorb_convert(const char *in, const char *out, int (*progress)(void *ud, long lines), void *ud,
                     char *msg, size_t msglen) {
+    return convert_any(in, out, 0, progress, ud, msg, msglen);
+}
+
+long mpcorb_convert_unc(const char *in, const char *out, int (*progress)(void *ud, long lines), void *ud,
+                        char *msg, size_t msglen) {
+    return convert_any(in, out, 1, progress, ud, msg, msglen);
+}
+
+static long convert_any(const char *in, const char *out, int unc_only, int (*progress)(void *ud, long lines), void *ud,
+                        char *msg, size_t msglen) {
     if (msg && msglen) msg[0] = 0;
     if (!in || !out) { if (msg && msglen) snprintf(msg, msglen, "no file"); return -1; }
     FILE *f;
@@ -245,9 +292,10 @@ long mpcorb_convert(const char *in, const char *out, int (*progress)(void *ud, l
     if (!o) { snprintf(msg, msglen, "%s: %s", tmp, strerror(errno)); if (piped) pclose(f); else fclose(f); return -1; }
     FileHead hd;
     memset(&hd, 0, sizeof hd);
-    memcpy(hd.magic, MAGIC, 8);
-    hd.recsize = sizeof(MpcRec);
+    memcpy(hd.magic, unc_only ? MAGIC_UNC : MAGIC, 8);
+    hd.recsize = unc_only ? sizeof(MpcUnc) : sizeof(MpcRec);
     fwrite(&hd, sizeof hd, 1, o);
+    MpcUnc *ua = NULL; size_t ucap = 0;
     char line[512];
     long lines = 0, count = 0, ast = 0, mpc = 0;
     int format = 0;               /* 0 unknown, 1 MPCORB, 2 astorb */
@@ -264,7 +312,21 @@ long mpcorb_convert(const char *in, const char *out, int (*progress)(void *ud, l
         if (!ok && format != 1) { ok = astorb_parse_line(line, &r); if (ok) ast++; }
         if (!ok) continue;
         if (!format && mpc + ast >= 50) format = mpc >= ast ? 1 : 2;
-        if (fwrite(&r, sizeof r, 1, o) != 1) { snprintf(msg, msglen, "%s: %s", tmp, strerror(errno)); cancelled = 2; break; }
+        if (unc_only) {
+            if (!r.packed[0]) continue;
+            if ((size_t)count >= ucap) {
+                size_t nc = ucap ? ucap * 2 : 65536;
+                MpcUnc *nu = realloc(ua, nc * sizeof *nu);
+                if (!nu) { snprintf(msg, msglen, "memory"); cancelled = 2; break; }
+                ua = nu; ucap = nc;
+            }
+            MpcUnc *u = &ua[count];
+            memset(u, 0, sizeof *u);
+            memcpy(u->packed, r.packed, 8);
+            u->u = r.u; u->rms = r.rms; u->ceu = r.ceu; u->ceu_rate = r.ceu_rate;
+            u->ceu_jd = r.ceu > 0 ? r.epoch + r.ceu_dt : 0;
+            u->last_jd = r.last_dt != 0 ? r.epoch + r.last_dt : 0;
+        } else if (fwrite(&r, sizeof r, 1, o) != 1) { snprintf(msg, msglen, "%s: %s", tmp, strerror(errno)); cancelled = 2; break; }
         count++;
         for (int k = 0; k < 8; k++) {
             if (ep_cnt[k] && ep_val[k] == r.epoch) { ep_cnt[k]++; break; }
@@ -273,6 +335,11 @@ long mpcorb_convert(const char *in, const char *out, int (*progress)(void *ud, l
     }
     int st = piped ? pclose(f) : fclose(f);
     if (piped && st != 0 && !cancelled && count == 0) snprintf(msg, msglen, "gzip: %s", in);
+    if (unc_only && !cancelled && count > 0) {
+        qsort(ua, (size_t)count, sizeof *ua, unc_cmp);
+        if (fwrite(ua, sizeof *ua, (size_t)count, o) != (size_t)count) { snprintf(msg, msglen, "%s: %s", tmp, strerror(errno)); cancelled = 2; }
+    }
+    free(ua);
     if (cancelled || count == 0) {
         fclose(o); unlink(tmp);
         if (cancelled == 1) snprintf(msg, msglen, "cancelled");
@@ -324,9 +391,121 @@ int mpcorb_open(MpcDb *db, const char *path, char *msg, size_t msglen) {
     return 0;
 }
 
+void mpcorb_close_unc(MpcDb *db) {
+    if (db->umap) { if (db->umapped) munmap(db->umap, db->umaplen); else free(db->umap); }
+    db->umap = NULL; db->unc = NULL; db->nunc = 0; db->umaplen = 0; db->unc_source[0] = 0; db->unc_created = 0;
+}
+
 void mpcorb_close(MpcDb *db) {
+    mpcorb_close_unc(db);
     if (db->map) { if (db->mapped) munmap(db->map, db->maplen); else free(db->map); }
     memset(db, 0, sizeof *db);
+}
+
+int mpcorb_open_unc(MpcDb *db, const char *path, char *msg, size_t msglen) {
+    mpcorb_close_unc(db);
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) { snprintf(msg, msglen, "%s: %s", path, strerror(errno)); return -1; }
+    struct stat st;
+    if (fstat(fd, &st) || (size_t)st.st_size < sizeof(FileHead)) { close(fd); snprintf(msg, msglen, "%s: too short", path); return -1; }
+    size_t len = (size_t)st.st_size;
+    void *m = mmap(NULL, len, PROT_READ, MAP_PRIVATE, fd, 0);
+    int mapped = m != MAP_FAILED;
+    if (!mapped) {
+        m = malloc(len);
+        if (!m || pread(fd, m, len, 0) != (ssize_t)len) { free(m); close(fd); snprintf(msg, msglen, "%s: %s", path, strerror(errno)); return -1; }
+    }
+    close(fd);
+    const FileHead *hd = m;
+    if (memcmp(hd->magic, MAGIC_UNC, 8) || hd->recsize != sizeof(MpcUnc) ||
+        sizeof(FileHead) + (size_t)hd->count * sizeof(MpcUnc) > len) {
+        if (mapped) munmap(m, len); else free(m);
+        snprintf(msg, msglen, "%s: not an uncertainty file of this version", path);
+        return -1;
+    }
+    db->umap = m; db->umaplen = len; db->umapped = mapped;
+    db->unc = (const MpcUnc *)((const char *)m + sizeof(FileHead));
+    db->nunc = hd->count;
+    db->unc_created = hd->created;
+    snprintf(db->unc_source, sizeof db->unc_source, "%s", hd->source);
+    return 0;
+}
+
+const MpcUnc *mpcorb_unc_find(const MpcDb *db, const char *packed) {
+    if (!db || !db->unc || !packed || !packed[0]) return NULL;
+    MpcUnc key; memset(&key, 0, sizeof key);
+    size_t L = strlen(packed); memcpy(key.packed, packed, L < 8 ? L : 8);
+    return bsearch(&key, db->unc, db->nunc, sizeof key, unc_cmp);
+}
+
+/* ------------------------------------------------------------------ uncertainty ellipses */
+
+/* sky offset (east, north; arcsec) per day of motion along the orbit, at the same instant */
+static int along_dir(const State *st, const double O[3], double t, double *ex, double *ny) {
+    double ra0, de0, ra1, de1;
+    predict(st, O, t, &ra0, &de0, NULL, NULL);
+    State s1 = *st;
+    for (int k = 0; k < 3; k++) s1.r[k] += st->v[k] * 0.1;          /* a tenth of a day along the orbit */
+    predict(&s1, O, t, &ra1, &de1, NULL, NULL);
+    double dx = ra1 - ra0; if (dx > 180) dx -= 360; if (dx < -180) dx += 360;
+    *ex = dx * cos(de0 * D2R) * 3600 / 0.1;
+    *ny = (de1 - de0) * 3600 / 0.1;
+    return isfinite(*ex) && isfinite(*ny) && hypot(*ex, *ny) > 0;
+}
+
+static void ell_along(double along, double across, double ex, double ny, MpcEll *e) {
+    e->ok = 1;
+    e->a = fmax(along, across); e->b = fmin(along, across);
+    double pa = atan2(ex, ny) * R2D;                       /* the direction of the orbit on the sky */
+    if (across > along) pa += 90;
+    e->pa = fmod(pa + 360, 180);
+}
+
+void mpc_ell_from_u(const State *st, const double O[3], double t, int u, double rms, double last_jd, MpcEll *e) {
+    memset(e, 0, sizeof *e);
+    if (u < 0 || u > 9) return;
+    double ex, ny;
+    if (!along_dir(st, O, t, &ex, &ny)) return;
+    /* RUNOFF (arcsec per decade in the longitude along the orbit): U = INT(ln RUNOFF / CONS) + 1, CONS = ln(648000)/9;
+     * the geometric middle of the class. */
+    const double CONS = log(648000.0) / 9;
+    double runoff = u == 0 ? 0.5 : exp((u - 0.5) * CONS);
+    double rr = sqrt(st->r[0] * st->r[0] + st->r[1] * st->r[1] + st->r[2] * st->r[2]);
+    double vv = sqrt(st->v[0] * st->v[0] + st->v[1] * st->v[1] + st->v[2] * st->v[2]);
+    if (!(rr > 0) || !(vv > 0)) return;
+    /* a = 1 / (2/r − v²/k²): the mean motion n (rad/day) turns an angle along the orbit into days along it */
+    const double K2 = 0.01720209895 * 0.01720209895;
+    double ia = 2 / rr - vv * vv / K2;
+    if (!(ia > 0)) return;
+    double n = 0.01720209895 * pow(ia, 1.5);
+    double dt = last_jd > 0 ? fabs(t - last_jd) : 0;
+    double dlam = runoff * dt / 3652.5 / 206264.806;       /* rad */
+    double floor_ = fmax(rms, 0.1);
+    double along = hypot(dlam / n * hypot(ex, ny), floor_);
+    double across = fmax(floor_, along * 0.05);
+    ell_along(along, across, ex, ny, e);
+}
+
+void mpc_ell_from_ceu(const State *st, const double O[3], double t, double ceu, double rate, double ceu_jd, MpcEll *e) {
+    memset(e, 0, sizeof *e);
+    if (!(ceu > 0) || !(ceu_jd > 0)) return;
+    double ex, ny;
+    if (!along_dir(st, O, t, &ex, &ny)) return;
+    /* the uncertainty grows away from the data both ways: before the date of the CEU too */
+    double along = ceu + fabs(rate) * fabs(t - ceu_jd);
+    double across = fmax(0.05, along * 0.05);
+    ell_along(along, across, ex, ny, e);
+}
+
+void mpc_ell_from_cov(const double C[3], MpcEll *e) {
+    memset(e, 0, sizeof *e);
+    double vx = C[0], vy = C[1], cxy = C[2];
+    if (!isfinite(vx) || !isfinite(vy) || !isfinite(cxy) || vx < 0 || vy < 0) return;
+    double m = (vx + vy) / 2, d = sqrt(((vx - vy) / 2) * ((vx - vy) / 2) + cxy * cxy);
+    e->a = sqrt(fmax(m + d, 0)); e->b = sqrt(fmax(m - d, 0));
+    double th = 0.5 * atan2(2 * cxy, vx - vy);              /* from east towards north */
+    e->pa = fmod(90 - th * R2D + 360, 180);
+    e->ok = e->a > 0;
 }
 
 /* ------------------------------------------------------------------ search */
