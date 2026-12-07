@@ -1,5 +1,5 @@
-/* Astrographia — following a moving object through a series, and astrometry along the trail of a fast one.
- * Part of the core shared with Photometria. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
+/* Sculptor Astro Core — following a moving object through a series, and astrometry along the trail of a fast one.
+ * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  * Positions are in one common pixel frame for the whole series (the frame of the reference image), so a
  * uniform motion on the sky is a straight line at constant speed; times in days. */

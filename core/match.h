@@ -1,5 +1,5 @@
-/* Astrographia — matching two star lists by similar triangles, and affine transforms.
- * Used to identify catalogue stars in an image and to align the images of a series (shared with Photometria).
+/* Sculptor Astro Core — matching two star lists by similar triangles, and affine transforms.
+ * Used to identify catalogue stars in an image and to align the images of a series.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_MATCH_H
 #define AG_MATCH_H

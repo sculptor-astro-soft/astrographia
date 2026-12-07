@@ -1,17 +1,17 @@
 /* Astrographia — tests of the core with synthetic images of known content.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  * Run with: make check */
-#include "../core/fits.h"
-#include "../core/stats.h"
-#include "../core/detect.h"
-#include "../core/wcs.h"
-#include "../core/timeconv.h"
-#include "../core/catalog.h"
-#include "../core/match.h"
-#include "../core/plate.h"
-#include "../core/photband.h"
-#include "../core/track.h"
-#include "../core/hdrfix.h"
+#include "../fits.h"
+#include "../stats.h"
+#include "../detect.h"
+#include "../wcs.h"
+#include "../timeconv.h"
+#include "../catalog.h"
+#include "../match.h"
+#include "../plate.h"
+#include "../photband.h"
+#include "../track.h"
+#include "../hdrfix.h"
 
 #include <math.h>
 #include <stdint.h>

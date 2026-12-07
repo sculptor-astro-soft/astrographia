@@ -1,6 +1,6 @@
 /* Astrographia — tests of the orbit module (no network, no GTK). */
-#include "../core/orbit.h"
-#include "../core/erfa/erfa_epv00.h"
+#include "../orbit.h"
+#include "../erfa/erfa_epv00.h"
 
 #include <math.h>
 #include <stdio.h>

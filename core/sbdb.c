@@ -1,4 +1,4 @@
-/* Astrographia — orbit and covariance from JPL SBDB. See sbdb.h.
+/* Sculptor Astro Core — orbit and covariance from JPL SBDB. See sbdb.h.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "sbdb.h"
 #include "timeconv.h"

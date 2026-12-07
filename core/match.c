@@ -1,4 +1,4 @@
-/* Astrographia — triangle matching. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
+/* Sculptor Astro Core — triangle matching. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  * Each triangle of bright points is described by the ratios of its sides (a/c, b/c with a <= b <= c),
  * which do not change with shift, rotation or scale, and by its orientation (which a mirror reverses).

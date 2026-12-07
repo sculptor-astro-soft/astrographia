@@ -1,4 +1,4 @@
-/* Astrographia — dates and times. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — dates and times. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "timeconv.h"
 
 #include <math.h>

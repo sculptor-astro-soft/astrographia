@@ -1,4 +1,4 @@
-/* Astrographia — radial profiles and PSF fits (from Photometria). Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — radial profiles and PSF fits (from Photometria). Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "profile.h"
 
 #include <math.h>
