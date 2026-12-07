@@ -54,7 +54,9 @@ static void usage(FILE *o) {
         "  --center \"AR DEC\"  centro aproximado si la cabecera no lo trae (\"09 58 53 +28 21 35\")\n"
         "  --refs          lista las estrellas de referencia con sus residuos\n"
         "  --log ARCHIVO   agrega la reducción al registro (como el .log de Astrometrica)\n"
-        "  --wcs           guarda la placa como WCS (TAN-SIP) en la cabecera de cada imagen\n\n"
+        "  --wcs           guarda la placa como WCS (TAN-SIP) en la cabecera de cada imagen (si ya traía un WCS, se\n"
+        "                  actualiza siempre)\n"
+        "  --uncalibrated  reduce también las imágenes sin calibrar (mejor calibrarlas antes con Photometria)\n\n"
         "Opciones de --orbit:\n"
         "  --object D      el objeto (\"596\", \"2010 AB12\", una designación temporal); si no, el de más posiciones\n"
         "  --list          sólo lista los objetos de los reportes\n"
@@ -317,8 +319,11 @@ static int cli_asteroids(int argc, char **argv, const Config *cfg) {
         Frame *f = frame_open(a, cfg->date_is_mid, err, sizeof err, warn, sizeof warn);
         if (!f) { fprintf(stderr, "astrographia: %s: %s\n", a, err); bad++; continue; }
         double ra0, dec0;
-        if (!f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra0, &dec0)) {
-            fprintf(stderr, _("astrographia: %s: hace falta un WCS en la cabecera (--solve --wcs) y la hora\n"), a); bad++; frame_free(f); continue;
+        /* only on a reduced image: the plate written by Astrographia (--solve --wcs), not just any WCS */
+        frame_plate_from_header(f);
+        if (!f->solved || !f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra0, &dec0)) {
+            fprintf(stderr, _("astrographia: %s: sin solución de placa: reducirla antes (astrographia --solve --wcs) y que tenga la hora\n"), a);
+            bad++; frame_free(f); continue;
         }
         double rad = 0;
         double cx[4] = { 0, f->w, 0, f->w }, cy[4] = { 0, 0, f->h, f->h };
@@ -350,7 +355,7 @@ static int cli_asteroids(int argc, char **argv, const Config *cfg) {
         for (int k = 0; k < n; k++) {
             const AstObj *o = &af.o[k];
             double x = NAN, y = NAN;
-            if (f->solved) plate_sky2pix(&f->plate, o->ra, o->dec, &x, &y); else wcs_sky2pix(&f->wcs, o->ra, o->dec, &x, &y);
+            plate_sky2pix(&f->plate, o->ra, o->dec, &x, &y);
             char rs[24], ds[24]; fmt_ra(o->ra, rs, sizeof rs, 2); fmt_dec(o->dec, ds, sizeof ds, 1);
             printf("  %-28s %6.1f %9.1f %9.1f %7.2f %5.0f° %5s %s %s\n", o->name, o->mag, x + 1, y + 1, o->rate, o->pa,
                    o->fam == FAM_OWN ? _("propia") : mpc_family_name(o->fam), rs, ds);
@@ -409,7 +414,7 @@ int cli_main(int argc, char **argv) {
     DetectParams dp;
     if (mode >= 3) config_detect_params(&cfg, &dp); else detect_defaults(&dp);
     const char *csv = NULL, *center = NULL, *logpath = NULL;
-    int save_wcs = 0;
+    int save_wcs = 0, uncal = 0;
     int mid = mode >= 3 ? cfg.date_is_mid : 0, nfiles = 0, bad = 0, show_refs = 0;
     char **files = calloc((size_t)argc, sizeof *files);
     for (int i = 1; i < argc; i++) {
@@ -423,6 +428,7 @@ int cli_main(int argc, char **argv) {
         else if (!strcmp(a, "--refs")) show_refs = 1;
         else if (!strcmp(a, "--log") && more) logpath = argv[++i];
         else if (!strcmp(a, "--wcs")) save_wcs = 1;
+        else if (!strcmp(a, "--uncalibrated")) uncal = 1;
         else if (!strcmp(a, "--sigma") && more) dp.kappa = atof(argv[++i]);
         else if (!strcmp(a, "--minpix") && more) dp.minpix = atoi(argv[++i]);
         else if (!strcmp(a, "--gain") && more) dp.gain = atof(argv[++i]);
@@ -464,6 +470,14 @@ int cli_main(int argc, char **argv) {
         else if (mode == 3) {
             frame_retime(f, mid, cfg.time_offset);
             char msg[400];
+            /* uncalibrated: calibrate it with Photometria first; reduce it as it is only when asked */
+            if (frame_uncalibrated(f->cal) && !uncal) {
+                fprintf(stderr, _("astrographia: %s: sin calibrar (dark, bias u overscan, flat): calibrarla con Photometria, o --uncalibrated "
+                                  "para reducirla igual\n"), f->name);
+                bad++; frame_free(f); continue;
+            }
+            if (frame_uncalibrated(f->cal)) fprintf(stderr, _("astrographia: %s: aviso: se reduce sin calibrar\n"), f->name);
+            int had_wcs = f->wcs.valid;
             if (reduce_frame(f, &cfg, &cc, have_hint ? hint : NULL, msg, sizeof msg)) {
                 fprintf(stderr, "astrographia: %s: %s\n", f->name, msg); bad++;
             } else {
@@ -481,10 +495,11 @@ int cli_main(int argc, char **argv) {
                     if (f->phot_note[0]) printf(_("  atención: %s\n"), f->phot_note);
                 }
                 if (logpath && platelog_append(logpath, f, &cc.cat, &cfg)) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), logpath); bad++; }
-                if (save_wcs) {
+                /* a WCS that was in the header without plate constants is replaced by the reduced plate */
+                if (save_wcs || had_wcs) {
                     char werr[300];
                     if (frame_save_wcs(f, cc.cat.name, cc.cat.mag_band, werr, sizeof werr)) { fprintf(stderr, "astrographia: %s: %s\n", f->name, werr); bad++; }
-                    else printf(_("  WCS guardado en la cabecera\n"));
+                    else printf(had_wcs && !save_wcs ? _("  WCS de la cabecera actualizado con la placa reducida\n") : _("  WCS guardado en la cabecera\n"));
                 }
                 if (show_refs) {
                     printf(_("     n        x        y    mag   dAR\"  dDec\"\n"));

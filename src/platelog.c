@@ -125,6 +125,11 @@ int frame_save_wcs(Frame *f, const char *catname, const char *band_unused, char 
     snprintf(hist, sizeof hist, "Astrographia %s: plate order %d, %d ref. stars, rms %.2f/%.2f arcsec", AG_VERSION,
              f->plate.order, f->plate.nused, f->plate.rms_ra, f->plate.rms_dec);
     hdr_add_history(&add, hist);
+    {   /* say it when it replaces a WCS that came without plate constants */
+        long n0 = 0;
+        if (f->wcs.valid && !(hdr_get_int(&f->im.hdr, "ASTGNREF", &n0) && n0 > 0))
+            hdr_add_history(&add, "Astrographia: this WCS replaces the one in the header, which had no plate constants");
+    }
     int r = fits_update_header(f->path, f->im.hdu, drop, &add, err, errlen);
     if (r == 0) {
         /* the same change in memory, so the header tab shows it */
@@ -150,6 +155,13 @@ int frame_save_wcs(Frame *f, const char *catname, const char *band_unused, char 
 
 int frame_plate_from_header(Frame *f) {
     if (!f->wcs.valid || f->wcs.distorted) return 0;
+    /* only a plate reduced against a catalogue counts: the constants written by Astrographia, with their reference
+     * stars and residuals. Any other WCS says where the image points, and is the start of the reduction. */
+    long nref = 0;
+    if (!hdr_get_int(&f->im.hdr, "ASTGNREF", &nref) || nref <= 0) {
+        snprintf(f->solve_msg, sizeof f->solve_msg, "%s", _("WCS de la cabecera sin constantes de placa: hay que reducir"));
+        return 0;
+    }
     Plate pl;
     if (plate_from_wcs(&f->wcs, f->w, f->h, &pl)) return 0;
     double v; long n;

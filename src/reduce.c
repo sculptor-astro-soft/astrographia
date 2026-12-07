@@ -17,8 +17,15 @@ void config_detect_params(const Config *c, DetectParams *dp) {
     if (c->saturation > 0) dp->satlevel = c->saturation;
 }
 
+/* the scale: from the instrument of Preferences or the header; else from the WCS the image brings */
+static double frame_scale_any(const Config *c, const Frame *f) {
+    double s = config_scale(c, &f->im.hdr);
+    if (s <= 0 && f->wcs.valid) s = wcs_scale(&f->wcs);
+    return s;
+}
+
 int reduce_catalog(CatCache *cc, const Config *c, const Frame *f, double ra, double dec, char *err, size_t errlen) {
-    double scale = config_scale(c, &f->im.hdr);
+    double scale = frame_scale_any(c, f);
     if (scale <= 0) { snprintf(err, errlen, _("falta la focal o el tamaño del píxel (Preferencias → Instrumento)")); return -1; }
     double r = 0.5 * hypot(f->w, f->h) * scale / 3600 + (c->pointing > 0 ? c->pointing : 5) / 60.0;
     /* reuse what is loaded if it covers this field with the same settings */
@@ -62,7 +69,7 @@ int reduce_frame(Frame *f, const Config *c, CatCache *cc, const double *hint, ch
     if (reduce_catalog(cc, c, f, ra, dec, err, sizeof err)) { snprintf(msg, len, "%s", err); return -1; }
     if (f->have_time) cat_propagate(&cc->cat, f->et.jd_mid);
     SolveParams sp; config_solve_params(c, &sp);
-    sp.ra = ra; sp.dec = dec; sp.scale = config_scale(c, &f->im.hdr);
+    sp.ra = ra; sp.dec = dec; sp.scale = frame_scale_any(c, f);
     Plate pl; RefStar *refs; int nr;
     if (plate_solve(f->stars, f->nstars, f->w, f->h, &cc->cat, &sp, &pl, &refs, &nr, msg, len)) {
         /* the guess may be off by more than the pointing error: a solved neighbour may help */
