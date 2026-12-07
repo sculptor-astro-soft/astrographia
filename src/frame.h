@@ -35,6 +35,7 @@ typedef struct {
     int    nrefs;
     char   phot_note[160];        /* why the photometry is not in the band of the filter, if so */
     char   solve_msg[200];
+    char   plate_by[48];          /* who solved the plate read from the header ("Astrographia", "ASTAP"…) */
     /* alignment with the reference image of the series: reference = to_ref(this) */
     int    aligned;
     Affine to_ref, from_ref;

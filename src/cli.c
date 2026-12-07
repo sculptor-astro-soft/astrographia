@@ -477,7 +477,7 @@ int cli_main(int argc, char **argv) {
                 bad++; frame_free(f); continue;
             }
             if (frame_uncalibrated(f->cal)) fprintf(stderr, _("astrographia: %s: aviso: se reduce sin calibrar\n"), f->name);
-            int had_wcs = f->wcs.valid;
+            int had_wcs = f->wcs.valid && !wcs_solver(&f->im.hdr);   /* a bare WCS, without plate constants */
             if (reduce_frame(f, &cfg, &cc, have_hint ? hint : NULL, msg, sizeof msg)) {
                 fprintf(stderr, "astrographia: %s: %s\n", f->name, msg); bad++;
             } else {

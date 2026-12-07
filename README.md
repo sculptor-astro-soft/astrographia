@@ -39,15 +39,21 @@ Toda medición, reducción y comparación (medir el objeto, seguirlo, el reporte
 identificar, las órbitas propias y la posición prevista de la ventana Órbita) se hace **sobre imágenes con solución
 de placa**: constantes ajustadas contra el catálogo, con sus estrellas de referencia y sus residuos.
 
-- Un **WCS que venga en la cabecera** de otro programa (o de la cámara, o del software de adquisición) dice hacia
-  dónde apunta la imagen, pero no trae estrellas de referencia ni residuos: no alcanza. Se usa como punto de partida
+- Cuenta como solución de placa la de **Astrographia** (con sus estrellas de referencia y el rms en la cabecera) y
+  la de **cualquier otro programa** que la haya resuelto contra un catálogo y lo diga en la cabecera:
+  astrometry.net, ASTAP, PinPoint (MaxIm), PixInsight (ImageSolver), Siril, SCAMP, PlateSolve, Astrometrica, o
+  cualquiera que marque `PLTSOLVD = T`, o que traiga términos de distorsión (SIP, TPV) o las constantes de placa del
+  DSS. La línea de información dice de quién es («placa: de ASTAP, orden 1 (la cabecera no trae sus estrellas de
+  referencia ni el rms)»). Una distorsión que Astrographia no lee (TPV, SIP de orden mayor que 3) obliga a reducir.
+- Un **WCS solo**, sin ninguna señal de haberse resuelto (el que escriben algunas cámaras o programas de adquisición
+  con el apuntado de la montura), dice hacia dónde apunta la imagen pero no es una placa: se usa como punto de partida
   de la reducción (el centro y, si Preferencias no tiene la focal o el píxel, la escala). La línea de información lo
   dice («placa: sin reducir (el WCS de la cabecera no trae constantes de placa: R)»), y al pedir los asteroides o la
   identificación se ofrece **reducir la serie**.
-- Al reducir una imagen que traía un WCS sin constantes de placa, **el WCS de la cabecera se reemplaza siempre** por
-  el de la placa reducida (aunque esté apagado guardar el WCS en Preferencias), con PLTSOLVD, las constantes, el rms,
-  el punto cero y una línea HISTORY que dice que reemplazó al anterior. Solo se cuenta como reducida la placa que
-  Astrographia escribió (ASTGNREF, con sus estrellas de referencia).
+- Al reducir una imagen que traía un WCS solo, **el WCS de la cabecera se reemplaza siempre** por el de la placa
+  reducida (aunque esté apagado guardar el WCS en Preferencias), con PLTSOLVD, las constantes, el rms, el punto cero y
+  una línea HISTORY que dice que reemplazó al anterior. Si traía la placa de otro programa y se reduce de nuevo con
+  Astrographia, el WCS se escribe según Preferencias, como siempre.
 - Si la imagen **no dice a dónde apunta** (ni WCS, ni OBJCTRA/OBJCTDEC ni RA/DEC), se pide el centro aproximado antes
   de reducir, también al reducir toda la serie.
 - Las imágenes **sin calibrar** (sin dark y bias, u overscan, y flat según la cabecera) deberían calibrarse primero con
@@ -79,11 +85,11 @@ de placa**: constantes ajustadas contra el catálogo, con sus estrellas de refer
   rechazada (X) o saturada (S); las de referencia llevan la posición del catálogo y los residuos en AR y Dec.
 - La placa se **guarda en la cabecera de cada imagen como WCS** (TAN, o TAN-SIP para los órdenes 2 y 3), legible por
   DS9, astropy o Aladin, con PLTSOLVD y el rms. Los datos de la imagen no se tocan.
-- Al abrir imágenes que ya tienen ese WCS **escrito por Astrographia** (con ASTGNREF y el rms), quedan reducidas sin
-  hacer nada, y la serie **se alinea por las placas**, sin detectar ni emparejar estrellas. Un WCS de otro origen no
-  cuenta: hay que reducir (ver arriba).
-- Las dos cosas se pueden apagar en Preferencias → Reducción (salvo el reemplazo de un WCS sin constantes de placa,
-  que se hace siempre).
+- Al abrir imágenes que ya tienen una solución de placa (la de Astrographia o la de otro programa, ver arriba),
+  quedan reducidas sin hacer nada, y la serie **se alinea por las placas**, sin detectar ni emparejar estrellas. Un
+  WCS solo, sin señal de haberse resuelto, no cuenta: hay que reducir.
+- Las dos cosas se pueden apagar en Preferencias → Reducción (salvo el reemplazo de un WCS solo, sin constantes de
+  placa, que se hace siempre).
 
 ### Órbitas (Ctrl+B)
 - **Una noche: órbita provisoria de Väisälä.** Con dos o más posiciones de la misma noche supone que el objeto está en
@@ -508,7 +514,7 @@ los planetas), con su licencia BSD.
 | 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
 | 0.8 | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
 | 0.9 | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
-| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; elipses de incertidumbre (U del MPCORB, CEU del astorb, covarianza de JPL, ajuste propio y familia de Väisälä); vista girada 90° y norte arriba; toda comparación sobre imágenes con solución de placa (el WCS de otro origen se reemplaza al reducir), aviso y Photometria para las sin calibrar |
+| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; elipses de incertidumbre (U del MPCORB, CEU del astorb, covarianza de JPL, ajuste propio y familia de Väisälä); vista girada 90° y norte arriba; toda comparación sobre imágenes con solución de placa (de Astrographia o de otro programa; un WCS solo se reemplaza al reducir), aviso y Photometria para las sin calibrar |
 | 0.11 | Cometas conocidos en el campo (CometEls); objetos móviles: *track & stack* |
 | 0.12 | Búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |

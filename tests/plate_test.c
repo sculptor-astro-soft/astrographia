@@ -24,9 +24,38 @@ int main(void) {
     f.w = 1530; f.h = 1020;
     wcs_header(&f.im.hdr);
     wcs_from_header(&f.im.hdr, &f.wcs);
-    CHECK(f.wcs.valid && !frame_plate_from_header(&f) && !f.solved, "un WCS de otro programa, sin constantes de placa, no cuenta como placa: %s", f.solve_msg);
+    CHECK(f.wcs.valid && !frame_plate_from_header(&f) && !f.solved, "un WCS solo (de la cámara o del apuntado), sin señal de haberse resuelto, no cuenta como placa: %s", f.solve_msg);
     hdr_set_int(&f.im.hdr, "ASTGNREF", 0, NULL);
     CHECK(!frame_plate_from_header(&f) && !f.solved, "ni con ASTGNREF = 0");
+    /* the solutions of other programs, as they leave their mark */
+    {
+        static const char *const mark[][2] = {
+            { "HISTORY", "Created by the Astrometry.net suite." }, { "HISTORY", "Solved by ASTAP." },
+            { "HISTORY", "PinPoint plate solution" }, { "HISTORY", "ImageSolver: plate solved" }, { NULL, NULL } };
+        for (int i = 0; mark[i][0]; i++) {
+            Frame g; memset(&g, 0, sizeof g); g.w = 1530; g.h = 1020;
+            wcs_header(&g.im.hdr);
+            char c[81]; snprintf(c, sizeof c, "%-8s%-72s", mark[i][0], mark[i][1]);
+            hdr_append_raw(&g.im.hdr, c);
+            wcs_from_header(&g.im.hdr, &g.wcs);
+            CHECK(frame_plate_from_header(&g) && g.solved, "placa de otro programa («%s»): de %s", mark[i][1], g.plate_by);
+            hdr_free(&g.im.hdr);
+        }
+        Frame g; memset(&g, 0, sizeof g); g.w = 1530; g.h = 1020;
+        wcs_header(&g.im.hdr);
+        char c[81]; snprintf(c, sizeof c, "%-8s= %20s / %-47s", "PLTSOLVD", "T", "plate solved");
+        hdr_append_raw(&g.im.hdr, c);
+        wcs_from_header(&g.im.hdr, &g.wcs);
+        CHECK(frame_plate_from_header(&g) && g.solved, "PLTSOLVD = T (MaxIm, ASTAP, Siril): de %s", g.plate_by);
+        hdr_free(&g.im.hdr);
+        memset(&g, 0, sizeof g); g.w = 1530; g.h = 1020;
+        wcs_header(&g.im.hdr);
+        snprintf(c, sizeof c, "%-8s= %20s / %-47s", "PLTSOLVD", "F", "");
+        hdr_append_raw(&g.im.hdr, c);
+        wcs_from_header(&g.im.hdr, &g.wcs);
+        CHECK(!frame_plate_from_header(&g) && !g.solved, "PLTSOLVD = F: no");
+        hdr_free(&g.im.hdr);
+    }
     hdr_set_int(&f.im.hdr, "ASTGNREF", 41, NULL); hdr_set_double(&f.im.hdr, "ASTGRMSA", 0.09, NULL); hdr_set_double(&f.im.hdr, "ASTGRMSD", 0.13, NULL);
     CHECK(frame_plate_from_header(&f) && f.solved && f.plate.nref == 41, "la placa reducida por Astrographia sí: %d estrellas, rms %.2f\"", f.plate.nref, f.plate.rms_ra);
     hdr_free(&f.im.hdr);

@@ -681,6 +681,8 @@ static void update_frame_info(void) {
     if (f->detected) g_snprintf(det, sizeof det, _("  %d estrellas, FWHM %.2f px"), f->nstars, f->fwhm);
     if (!f->solved && f->wcs.valid) g_snprintf(pl, sizeof pl, _("  │ placa: sin reducir (el WCS de la cabecera no trae constantes de placa: R)"));
     else if (!f->solved) g_snprintf(pl, sizeof pl, _("  │ placa: sin reducir (R)"));
+    else if (f->solved && f->plate_from_header && f->plate.nref == 0)
+        g_snprintf(pl, sizeof pl, _("  │ placa: de %s, orden %d (la cabecera no trae sus estrellas de referencia ni el rms)"), f->plate_by, f->plate.order);
     else if (f->solved) g_snprintf(pl, sizeof pl, _("  │ placa: orden %d, %d/%d ref., rms %.2f\" %.2f\"%s"), f->plate.order, f->plate.nused,
                               f->plate.nref, f->plate.rms_ra, f->plate.rms_dec, f->plate_from_header ? _(" (WCS guardado)") : "");
     char calt[48] = "";
@@ -1494,7 +1496,7 @@ static int reduce_one(int i, const double *hint, char *msg, size_t len) {
     Frame *f = A.fr[i];
     if (!frame_ready(f)) { g_snprintf(msg, len, _("no se pudo leer la imagen")); return -1; }
     if (frame_uncalibrated(f->cal) && !confirm_uncalibrated()) { g_snprintf(msg, len, _("cancelado: imágenes sin calibrar")); return -2; }
-    int had_wcs = f->wcs.valid;   /* a WCS without plate constants: it is replaced by the reduced plate */
+    int had_wcs = f->wcs.valid && !wcs_solver(&f->im.hdr);   /* a bare WCS, without plate constants: replaced by the reduced plate */
     const double *h = hint ? hint : (A.have_hint ? A.hint : NULL);
     int r = reduce_frame(f, &A.cfg, &A.cc, h, msg, len);
     if (r == 0) {
