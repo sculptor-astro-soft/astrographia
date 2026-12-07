@@ -1,4 +1,4 @@
-/* Astrographia — the known asteroids: the MPCORB.DAT of the Minor Planet Center (or its NEA.txt, or the astorb.dat
+/* Sculptor Astro Core — the known asteroids: the MPCORB.DAT of the Minor Planet Center (or its NEA.txt, or the astorb.dat
  * of Lowell Observatory) turned into a compact binary file that is read by mmap, and the search of the asteroids
  * that fall in a field at a given instant.
  *

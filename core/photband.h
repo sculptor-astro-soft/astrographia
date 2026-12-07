@@ -1,5 +1,5 @@
-/* Astrographia — photometric bands: what the filter of an image is, and catalogue magnitudes in that band.
- * Part of the core shared with Photometria. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
+/* Sculptor Astro Core — photometric bands: what the filter of an image is, and catalogue magnitudes in that band.
+ * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  * Gaia G is turned into Johnson-Cousins V, R, I and SDSS g, r, i with the polynomials in BP - RP of the Gaia DR3
  * documentation (section 5.5.1, Tables 5.8 and 5.9; Riello et al. 2021, Table C.2), within their colour ranges. */

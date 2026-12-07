@@ -1,4 +1,4 @@
-/* Astrographia — FITS images. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — FITS images. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #define _GNU_SOURCE
 #include "fits.h"
 #include "gettext.h"

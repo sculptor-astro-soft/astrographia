@@ -1,4 +1,4 @@
-/* Astrographia — plate reduction: standard coordinates as a polynomial of order 1, 2 or 3 in x and y.
+/* Sculptor Astro Core — plate reduction: standard coordinates as a polynomial of order 1, 2 or 3 in x and y.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  *   xi  = a0 + a1 u + a2 v [+ a3 u^2 + a4 uv + a5 v^2 [+ a6 u^3 + a7 u^2 v + a8 u v^2 + a9 v^3]]
@@ -10,7 +10,7 @@
 
 #include <stddef.h>
 #include "catalog.h"
-#include "detect.h"
+#include "star.h"
 #include "match.h"
 #include "wcs.h"
 

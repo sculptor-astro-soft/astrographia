@@ -1,4 +1,4 @@
-/* Astrographia — the orbit and its covariance from the Small-Body DataBase of JPL (sbdb.api with cov=mat), and the
+/* Sculptor Astro Core — the orbit and its covariance from the Small-Body DataBase of JPL (sbdb.api with cov=mat), and the
  * uncertainty ellipse it gives on the sky at another date: the covariance of the elements (e, q, tp, node, peri, i)
  * carried to the place by numerical differences through the integration with the planets.
  * C99 + libm; the download is done by whoever calls (curl). Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */

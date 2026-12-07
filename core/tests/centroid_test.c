@@ -7,8 +7,8 @@
  * The Gaussian fit is used on Gaussian and on Moffat stars (real stars have Moffat wings).
  * From SNR ~5 (the detection threshold) up; below it the fit is not meaningful.
  */
-#include "../core/detect.h"
-#include "../core/fits.h"
+#include "../detect.h"
+#include "../fits.h"
 
 #include <math.h>
 #include <stdio.h>

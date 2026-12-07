@@ -184,7 +184,7 @@ la ganancia de la cabecera (`EGAIN` o `GAIN`). Así el centro de la estrella, do
 posición, pesa lo que tiene que pesar.
 
 El error se calcula con la covarianza «sándwich», que sigue siendo correcta aunque la estrella no sea una gaussiana
-(alas de Moffat, seeing, guiado). En una simulación de Monte Carlo, `tests/centroid_test`, con estrellas
+(alas de Moffat, seeing, guiado). En una simulación de Monte Carlo, `core/tests/centroid_test`, con estrellas
 gaussianas y de Moffat de SNR 5 a 400, la dispersión real de la posición queda entre 0.96 y 1.12 veces el error
 informado. Antes, sin pesos, las estrellas gaussianas brillantes daban un error hasta 2 veces optimista, y las de
 Moffat hasta 2 veces pesimista. Este error, sumado en cuadratura con el rms de la placa, es el `rmsRA`/`rmsDec`
@@ -512,11 +512,18 @@ El idioma de la interfaz se comparte con las demás apps de la familia, en `~/.c
 
 ## Núcleo común
 
-La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS, tiempos, catálogos, emparejado
-por triángulos y alineado, reducción de placa, órbitas, catálogo de asteroides y sus incertidumbres, covarianzas de
-JPL, saneamiento de cabeceras) es C99 con libm, sin GTK, y se comparte con Photometria. Se
-prueba sola con `make check`. `core/erfa/` trae dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y
-los planetas), con su licencia BSD.
+La carpeta `core/` es [**Sculptor Astro Core**](https://github.com/sculptor-astro-soft/sculptor-astro-core), el núcleo
+que Astrographia comparte con Photometria. Incluye FITS, estadística, fondo, detección, medición de estrellas, WCS,
+tiempos, catálogos, emparejado por triángulos y alineado, reducción de placa, órbitas, el catálogo de asteroides
+con sus incertidumbres, las covarianzas de JPL y el saneamiento de cabeceras. Es C99 con libm, sin GTK, y tiene
+sus propias pruebas en `core/tests`, que `make check` corre junto con las de la aplicación.
+
+Está como subárbol de git: viene con el código de Astrographia y no hace falta bajarlo aparte. Los arreglos se hacen
+en el repositorio del núcleo, y se traen con:
+
+```
+git subtree pull --prefix=core https://github.com/sculptor-astro-soft/sculptor-astro-core main
+```
 
 ## Hoja de ruta
 
@@ -542,7 +549,7 @@ los planetas), con su licencia BSD.
 - Módulos comunes de la familia (iguales en todas las apps): `splash` (la presentación), `i18n` (los idiomas),
   `app_icon` (el ícono) y `sculptor_icons` (la barra de herramientas).
 - Dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y los planetas), en `core/erfa/`, con su licencia BSD.
-- El núcleo (`core/`) se comparte con Photometria.
+- El núcleo (`core/`) es [Sculptor Astro Core](https://github.com/sculptor-astro-soft/sculptor-astro-core), compartido con Photometria.
 - Órbitas de los asteroides: el **MPCORB** y el **NEA.txt** del [Minor Planet Center](https://minorplanetcenter.net/iau/MPCORB.html)
   (IAU), y el **astorb** del [Observatorio Lowell](https://asteroid.lowell.edu/astorb/) (E. Bowell y colaboradores),
   cuya preparación se financió con fondos de la NASA y del Observatorio Lowell. La lista de observatorios es la del MPC.
