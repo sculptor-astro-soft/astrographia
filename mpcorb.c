@@ -453,12 +453,13 @@ static int along_dir(const State *st, const double O[3], double t, double *ex, d
     return isfinite(*ex) && isfinite(*ny) && hypot(*ex, *ny) > 0;
 }
 
+/* The error of a catalogue orbit is along the orbit: the major axis always goes that way. When the floor of the width
+ * would be larger than the length (an orbit known to a few hundredths of arcsec) the ellipse is a circle, never one
+ * turned 90° across the orbit. */
 static void ell_along(double along, double across, double ex, double ny, MpcEll *e) {
     e->ok = 1;
-    e->a = fmax(along, across); e->b = fmin(along, across);
-    double pa = atan2(ex, ny) * R2D;                       /* the direction of the orbit on the sky */
-    if (across > along) pa += 90;
-    e->pa = fmod(pa + 360, 180);
+    e->a = along; e->b = fmin(along, across);
+    e->pa = fmod(atan2(ex, ny) * R2D + 360, 180);          /* the direction of the orbit on the sky */
 }
 
 void mpc_ell_from_u(const State *st, const double O[3], double t, int u, double rms, double last_jd, MpcEll *e) {
