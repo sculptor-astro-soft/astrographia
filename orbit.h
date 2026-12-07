@@ -116,7 +116,8 @@ void orbit_estimate_H(Orbit *orb, const Obs *o, int n);
 typedef struct {
     double jd_utc, ra, dec, delta, r, elong, phase, mag;
     double rate, pa;            /* "/min and position angle of the motion (deg) */
-    double sig_ra, sig_dec;     /* 1-sigma uncertainty, arcsec (0 if unknown) */
+    double sig_ra, sig_dec;     /* 1-sigma uncertainty, arcsec (0 if unknown); in RA, times cos dec */
+    double cov_ad;              /* their covariance, arcsec² (so the ellipse is complete) */
 } Ephem;
 
 void ephemeris(const Orbit *orb, const Site *site, double jd_utc, Ephem *e);
@@ -124,5 +125,14 @@ void ephemeris(const Orbit *orb, const Site *site, double jd_utc, Ephem *e);
 /* Search radius at a date (arcsec): spread of the Väisälä family (e = 0 .. 0.3, perihelion and aphelion)
  * combined with the 3-sigma error of the measured motion carried to that date. */
 double vaisala_spread(Obs *o, int n, const Orbit *nominal, const Site *site, double jd_utc);
+
+/* The same family as an ellipse on the sky: the covariance (east, north; arcsec²: vx, vy, cxy) whose 3-sigma ellipse
+ * holds the places of every member of the family, plus the error of the measured motion. 0 = ok. */
+int vaisala_sky_cov(Obs *o, int n, const Orbit *nominal, const Site *site, double jd_utc, double C[3]);
+
+/* Sky covariance (east, north; arcsec²) of a place that depends on 6 parameters p with covariance P, by central
+ * differences with steps of a fraction of each sigma. place() gives RA and Dec (deg) for a parameter vector. 0 = ok. */
+int sky_cov_numeric(int (*place)(const double p[6], void *ud, double *ra, double *dec), void *ud,
+                    const double p0[6], const double P[6][6], double C[3]);
 
 #endif
