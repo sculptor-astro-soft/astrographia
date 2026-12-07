@@ -1,4 +1,4 @@
-/* Astrographia — robust statistics. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — robust statistics. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "stats.h"
 
 #include <math.h>

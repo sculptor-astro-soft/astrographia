@@ -1,4 +1,4 @@
-/* Astrographia — background mesh and star detection.
+/* Sculptor Astro Core — background mesh and star detection.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "detect.h"
 #include "stats.h"

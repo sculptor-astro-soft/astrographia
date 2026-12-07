@@ -23,7 +23,7 @@
 #define HDRFIX_H
 
 #include <stddef.h>
-#include "fits.h"
+#include "fitshdr.h"
 
 enum { HF_ADD = 0, HF_FIX = 1, HF_NOTE = 2 };
 

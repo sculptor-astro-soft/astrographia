@@ -1,4 +1,4 @@
-/* Astrographia — reference catalogues. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — reference catalogues. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #define _GNU_SOURCE
 #include "catalog.h"
 #include "gettext.h"

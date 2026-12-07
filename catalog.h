@@ -1,5 +1,5 @@
-/* Astrographia — reference catalogues: Gaia DR3 from VizieR, the Gaia packs of Uranographia, or a CSV file.
- * Part of the core shared with Photometria. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — reference catalogues: Gaia DR3 from VizieR, the Gaia packs of Uranographia, or a CSV file.
+ * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_CATALOG_H
 #define AG_CATALOG_H
 

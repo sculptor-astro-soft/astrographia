@@ -1,4 +1,4 @@
-/* Astrographia — orbits of minor planets: two-body motion around the Sun, preliminary orbits
+/* Sculptor Astro Core — orbits of minor planets: two-body motion around the Sun, preliminary orbits
  * (Väisälä and Gauss), differential correction by least squares, ephemerides.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *

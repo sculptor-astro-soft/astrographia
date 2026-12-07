@@ -1,4 +1,4 @@
-/* Astrographia — orbits of minor planets. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
+/* Sculptor Astro Core — orbits of minor planets. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  * Two-body motion with universal variables (Vallado, Fundamentals of Astrodynamics, alg. 8);
  * Gauss's method with the refinement of Curtis (Orbital Mechanics for Engineering Students, alg. 5.5-5.6);

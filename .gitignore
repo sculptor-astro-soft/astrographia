@@ -1,0 +1,7 @@
+*.o
+*.a
+/tests/core_test
+/tests/centroid_test
+/tests/orbit_test
+/tests/mpcorb_test
+/tests/uncert_test

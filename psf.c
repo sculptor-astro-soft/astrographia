@@ -1,4 +1,4 @@
-/* Astrographia — measuring one star: centroid by moments, elliptical Gaussian fit,
+/* Sculptor Astro Core — measuring one star: centroid by moments, elliptical Gaussian fit,
  * aperture photometry with a local sky annulus.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
