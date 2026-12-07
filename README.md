@@ -177,6 +177,23 @@ La lista muestra para cada posición su O−C respecto del movimiento uniforme y
 **Incluir** se saca o se vuelve a poner una posición y los controles y el texto se rehacen al instante. Si quedan
 errores, al guardar pide confirmación.
 
+### Error del centroide (desde la 0.10)
+El ajuste gaussiano que da la posición está **pesado**: cada píxel cuenta según su ruido, el del cielo (medido en el
+anillo, ya trae el ruido de lectura y la corriente oscura) más el de Poisson de la estrella, tomado del modelo y con
+la ganancia de la cabecera (`EGAIN` o `GAIN`). Así el centro de la estrella, donde está la información de la
+posición, pesa lo que tiene que pesar.
+
+El error se calcula con la covarianza «sándwich», que sigue siendo correcta aunque la estrella no sea una gaussiana
+(alas de Moffat, seeing, guiado). En una simulación de Monte Carlo, `tests/centroid_test`, con estrellas
+gaussianas y de Moffat de SNR 5 a 400, la dispersión real de la posición queda entre 0.96 y 1.12 veces el error
+informado. Antes, sin pesos, las estrellas gaussianas brillantes daban un error hasta 2 veces optimista, y las de
+Moffat hasta 2 veces pesimista. Este error, sumado en cuadratura con el rms de la placa, es el `rmsRA`/`rmsDec`
+del reporte ADES y el que usan los controles de saltos.
+
+Si la cabecera no trae la ganancia, se usa la de Preferencias → Detección (1 e⁻/ADU si no se cambió). Para las
+estrellas brillantes el error queda bien solo si la ganancia es la verdadera; para las débiles manda el cielo, que se
+mide en la imagen.
+
 ### Sanear las cabeceras (desde la 0.9)
 Cada programa de captura escribe la cabecera FITS a su manera, y a muchas les falta algo que otro programa necesita.
 **Imagen → Sanear las cabeceras…** revisa las cabeceras de toda la serie y propone qué **agregar** (lo que falta y se puede deducir), qué
