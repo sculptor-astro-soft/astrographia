@@ -108,7 +108,7 @@ static struct {
     int orb_use_meas, orb_ver;
     OrbitJob orb;
     int have_orb;
-    struct { const Frame *f; int ver; double x, y, r; int ok; } pred[128];
+    struct { const Frame *f; int ver; double x, y, r; int ok; MpcEll ell; } pred[128];
     int npred;
 
     /* known asteroids (MPCORB / astorb) and own orbits on the images */
@@ -117,6 +117,8 @@ static struct {
     AstField af;
     int af_ok, af_stale, show_ast, ast_busy, ast_pending, ast_req_ver, ast_reopen_pending, ast_identify_after, ast_updating;
     int ast_sel, astc_ver;
+    GQueue *jpl_q; int jpl_busy, unc_updating;
+    GtkWidget *ell_cb[3];   /* covariances asked of JPL, one at a time; the other catalogue */
     struct { const Frame *f; int ver; double *xy; } astc[16];
     OrbitJob *own;
     int nown;
@@ -457,31 +459,48 @@ static void draw_north_east(cairo_t *cr, const Frame *f, int w, int h) {
 }
 
 /* where the orbit puts the object on this image (cached per image and orbit) */
-static int predicted_place(const Frame *f, double *x, double *y, double *r) {
+static int predicted_place(const Frame *f, double *x, double *y, double *r, MpcEll *ell) {
     if (!A.have_orb || !A.orb.ok || !f->solved || !f->have_time) return 0;
     for (int i = 0; i < A.npred; i++)
-        if (A.pred[i].f == f && A.pred[i].ver == A.orb_ver) { *x = A.pred[i].x; *y = A.pred[i].y; *r = A.pred[i].r; return A.pred[i].ok; }
+        if (A.pred[i].f == f && A.pred[i].ver == A.orb_ver) {
+            *x = A.pred[i].x; *y = A.pred[i].y; *r = A.pred[i].r; if (ell) *ell = A.pred[i].ell; return A.pred[i].ok;
+        }
     Site own; int own_ok = site_from_config(&A.cfg, &own);
     const Site *s = own_ok ? &own : &A.orb.eph_site;
     Ephem e; ephemeris(&A.orb.orb, s, f->et.jd_mid, &e);
-    double rad;
-    if (A.orb.orb.method == ORB_VAISALA) rad = vaisala_spread(A.orb.o, A.orb.n, &A.orb.orb, s, f->et.jd_mid);
-    else rad = 3 * fmax(e.sig_ra, e.sig_dec);
+    double rad, C[3] = { 0, 0, 0 };
+    if (A.orb.orb.method == ORB_VAISALA) {
+        rad = vaisala_spread(A.orb.o, A.orb.n, &A.orb.orb, s, f->et.jd_mid);
+        vaisala_sky_cov(A.orb.o, A.orb.n, &A.orb.orb, s, f->et.jd_mid, C);   /* the same family, as an ellipse */
+    } else {
+        rad = 3 * fmax(e.sig_ra, e.sig_dec);
+        C[0] = e.sig_ra * e.sig_ra; C[1] = e.sig_dec * e.sig_dec; C[2] = e.cov_ad;
+    }
+    MpcEll el; mpc_ell_from_cov(C, &el);
     int ok = isfinite(e.ra) && plate_sky2pix(&f->plate, e.ra, e.dec, x, y);
     *r = rad / fmax(f->plate.scale, 1e-3);           /* image pixels */
+    if (ell) *ell = el;
     int k = A.npred < 128 ? A.npred++ : (int)(A.tick % 128);
-    A.pred[k].f = f; A.pred[k].ver = A.orb_ver; A.pred[k].x = *x; A.pred[k].y = *y; A.pred[k].r = *r; A.pred[k].ok = ok;
+    A.pred[k].f = f; A.pred[k].ver = A.orb_ver; A.pred[k].x = *x; A.pred[k].y = *y; A.pred[k].r = *r; A.pred[k].ok = ok; A.pred[k].ell = el;
     return ok;
 }
 
+static int draw_sky_ellipse(cairo_t *cr, const Frame *f, double x, double y, const MpcEll *e, double k, double de, double dn);
 static void draw_prediction(cairo_t *cr, const Frame *f) {
     double x, y, r;
-    if (!predicted_place(f, &x, &y, &r)) return;
+    MpcEll el;
+    if (!predicted_place(f, &x, &y, &r, &el)) return;
     double sx, sy; f2s(f, x, y, &sx, &sy);
     double rs = r * A.zoom;
     if (A.night) cairo_set_source_rgb(cr, 0.8, 0, 0.3); else cairo_set_source_rgb(cr, 0.95, 0.35, 0.95);
     cairo_set_line_width(cr, 1.4);
-    if (rs > 10 && rs < 20000) {
+    /* the uncertainty: the ellipse of the family of Väisälä or of the covariance of the fit; the circle if there is none */
+    if (el.ok && draw_sky_ellipse(cr, f, x, y, &el, A.cfg.ell_sigma, 0, 0)) {
+        double dash[] = { 5, 4 };
+        cairo_set_dash(cr, dash, 2, 0);
+        cairo_stroke(cr);
+        cairo_set_dash(cr, NULL, 0, 0);
+    } else if (rs > 10 && rs < 20000) {
         double dash[] = { 5, 4 };
         cairo_set_dash(cr, dash, 2, 0);
         cairo_new_path(cr); cairo_arc(cr, sx, sy, rs, 0, 2 * M_PI); cairo_stroke(cr);
@@ -3062,6 +3081,53 @@ static const double *ast_xy(const Frame *f) {
     return xy;
 }
 
+/* An uncertainty ellipse around an image point: semi-axes (1 sigma, arcsec) times k, centred de, dn arcsec east
+ * and north of it. Builds the path (returns 0 if it cannot or it is too big to mean anything); the caller strokes. */
+static int draw_sky_ellipse(cairo_t *cr, const Frame *f, double x, double y, const MpcEll *e, double k, double de, double dn) {
+    if (!e->ok || !(e->a > 0)) return 0;
+    double ra, dec, xe, ye, xn, yn;
+    if (!frame_pix2sky(f, x, y, &ra, &dec)) return 0;
+    double st = 10.0 / 3600;
+    if (!sky2pix_any(f, ra + st / fmax(cos(dec * M_PI / 180), 1e-3), dec, &xe, &ye) || !sky2pix_any(f, ra, dec + st, &xn, &yn)) return 0;
+    /* image pixels per arcsec east and north */
+    double ex = (xe - x) / 10, ey = (ye - y) / 10, nx = (xn - x) / 10, ny = (yn - y) / 10;
+    double scale = hypot(ex, ey);
+    if (!(scale > 0) || k * e->a * scale * A.zoom > 50000) return 0;
+    double pa = e->pa * M_PI / 180;
+    double ue = sin(pa), un = cos(pa), ve = cos(pa), vn = -sin(pa);   /* major and minor axes, east and north */
+    cairo_new_path(cr);
+    if (k * e->a * scale * A.zoom < 4) {
+        /* smaller than a few screen pixels: a short stroke along its major axis, so it is seen and its direction too */
+        double cx, cy, tx, ty; f2s(f, x + de * ex + dn * nx, y + de * ey + dn * ny, &cx, &cy);
+        f2s(f, x + de * ex + dn * nx + ue * ex + un * nx, y + de * ey + dn * ny + ue * ey + un * ny, &tx, &ty);
+        double dx = tx - cx, dy = ty - cy, l = hypot(dx, dy);
+        if (!(l > 0)) return 0;
+        dx /= l; dy /= l;
+        cairo_move_to(cr, cx - 7 * dx, cy - 7 * dy); cairo_line_to(cr, cx + 7 * dx, cy + 7 * dy);
+        return 2;
+    }
+    for (int i = 0; i <= 72; i++) {
+        double t = i * 2 * M_PI / 72;
+        double oe = de + k * (e->a * cos(t) * ue + e->b * sin(t) * ve), on = dn + k * (e->a * cos(t) * un + e->b * sin(t) * vn);
+        double sx, sy; f2s(f, x + oe * ex + on * nx, y + oe * ey + on * ny, &sx, &sy);
+        if (i) cairo_line_to(cr, sx, sy); else cairo_move_to(cr, sx, sy);
+    }
+    cairo_close_path(cr);
+    return 1;
+}
+
+/* the look of each kind of ellipse, so they can be told apart when they overlap */
+static void ell_style(cairo_t *cr, int m) {
+    static const double C[ELL_N][3] = { { 1.0, 0.62, 0.15 }, { 0.30, 0.95, 0.65 }, { 0.70, 0.62, 1.0 } };
+    static const double D1[] = { 7, 4 }, D2[] = { 2, 3 };
+    if (A.night) cairo_set_source_rgba(cr, m == ELL_COV ? 1.0 : m == ELL_U ? 0.85 : 0.65, 0, 0, 0.95);
+    else cairo_set_source_rgba(cr, C[m][0], C[m][1], C[m][2], 0.95);
+    cairo_set_line_width(cr, m == ELL_COV ? 1.5 : 1.2);
+    if (m == ELL_U) cairo_set_dash(cr, D1, 2, 0);
+    else if (m == ELL_CEU) cairo_set_dash(cr, D2, 2, 0);
+    else cairo_set_dash(cr, NULL, 0, 0);
+}
+
 static void draw_asteroids(cairo_t *cr, const Frame *f, int w, int h) {
     if (!A.show_ast) return;
     const double *xy = ast_xy(f);
@@ -3084,8 +3150,30 @@ static void draw_asteroids(cairo_t *cr, const Frame *f, int w, int h) {
         cairo_new_path(cr);
         cairo_arc(cr, sx, sy, r, 0, 2 * M_PI);
         cairo_stroke(cr);
-        /* own orbits: how far it may be */
-        if (o->fam == FAM_OWN && o->unc > 0 && scale > 0) {
+        /* the uncertainty ellipses chosen; they overlap, each with its look */
+        for (int m = 0; m < ELL_N; m++) {
+            int want = o->fam == FAM_OWN ? m == ELL_COV : (A.cfg.ell_show >> m) & 1;
+            if (!want || !o->ell[m].ok) continue;
+            double de = m == ELL_COV ? o->cov_de : 0, dn = m == ELL_COV ? o->cov_dn : 0;
+            if (draw_sky_ellipse(cr, f, xy[4 * i], xy[4 * i + 1], &o->ell[m], A.cfg.ell_sigma, de, dn)) {
+                ell_style(cr, m);
+                if (o->fam == FAM_OWN) fam_color(cr, FAM_OWN, 1);     /* the own ones keep their colour */
+                cairo_stroke(cr);
+                /* JPL's orbit puts the object a little elsewhere: its centre */
+                if (m == ELL_COV && hypot(de, dn) > 0.5) {
+                    double cx, cy; MpcEll pt = { 1, 0.0001, 0.0001, 0 };
+                    if (draw_sky_ellipse(cr, f, xy[4 * i], xy[4 * i + 1], &pt, 1, de, dn)) {
+                        cairo_get_current_point(cr, &cx, &cy); cairo_new_path(cr);
+                        cairo_move_to(cr, cx - 4, cy); cairo_line_to(cr, cx + 4, cy); cairo_move_to(cr, cx, cy - 4); cairo_line_to(cr, cx, cy + 4);
+                        cairo_stroke(cr);
+                    }
+                }
+                cairo_set_dash(cr, NULL, 0, 0);
+            }
+        }
+        fam_color(cr, o->fam, 1);
+        /* own orbits without an ellipse: how far it may be */
+        if (o->fam == FAM_OWN && !o->ell[ELL_COV].ok && o->unc > 0 && scale > 0) {
             double ru = o->unc / scale * A.zoom;
             if (ru > r + 3 && ru < 20000) {
                 double dash[] = { 5, 4 };
@@ -3197,6 +3285,7 @@ typedef struct {
     Site site;
     int site_ok;
     double jd, ra0, dec0, rad, mag;
+    char jpl_dir[1024];
 } AstJob;
 
 static int ast_job_progress(void *ud, double fr) { Task *t = ud; task_progress(t, fr, NULL); return task_cancelled(t); }
@@ -3205,12 +3294,14 @@ static int ast_job_run(Task *t, gpointer ud, char *err, size_t errlen) {
     AstJob *j = ud;
     int n = astfield_search(&j->f, j->db, j->own, j->nown, &j->site, j->site_ok, j->jd, j->ra0, j->dec0, j->rad, j->mag, ast_job_progress, t);
     if (n < 0) { g_snprintf(err, errlen, "%s", _("cancelado")); return -1; }
+    astfield_apply_jpl_cache(&j->f, j->jpl_dir, 30);    /* the covariances already asked of JPL, for a month */
     return 0;
 }
 
 static void own_copy_free(OrbitJob *o, int n) { for (int i = 0; i < n; i++) free(o[i].o); g_free(o); }
 
 static void ast_request(void);
+static void ast_show_info(void);
 static void act_identify(GtkAction *a, gpointer d);
 static void ast_reopen_db(void);
 
@@ -3219,11 +3310,17 @@ static void ast_job_done(Task *t, int ok, const char *err, gpointer ud) {
     AstJob *j = ud;
     A.ast_busy = 0;
     if (ok && j->ver == A.ast_req_ver) {
+        /* keep the selection on the same object */
+        char selp[40] = "";
+        if (A.af_ok && A.ast_sel >= 0 && A.ast_sel < A.af.n) g_snprintf(selp, sizeof selp, "%s", A.af.o[A.ast_sel].name);
         astfield_free(&A.af);
         A.af = j->f;
         A.af_ok = 1;
         A.astc_ver++;
+        A.ast_sel = -1;
+        for (int i = 0; selp[0] && i < A.af.n; i++) if (!strcmp(A.af.o[i].name, selp)) { A.ast_sel = i; break; }
         ast_fill_list();
+        if (A.ast_sel >= 0) ast_show_info();
         redraw();
         int nv = 0;
         for (int i = 0; i < A.af.n; i++) if (ast_visible(&A.af.o[i])) nv++;
@@ -3240,6 +3337,7 @@ static void ast_job_done(Task *t, int ok, const char *err, gpointer ud) {
 }
 
 static void ast_offer_download(void);
+static void ast_show_info(void);
 
 /* look for the asteroids of the series again (in the background) */
 static void ast_request(void) {
@@ -3249,6 +3347,11 @@ static void ast_request(void) {
     if (!ast_geometry(&ra0, &dec0, &rad, &jd)) {
         if (A.nfr) say(_("Para mostrar los asteroides hace falta la placa (R) o un WCS en la cabecera, y la hora de las imágenes"));
         return;
+    }
+    if (!A.astdb_ok) {   /* not opened yet (the button remembered on at start comes before the opening) */
+        char err[256];
+        A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+        if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
     }
     if (!A.astdb_ok && !A.nown) { ast_offer_download(); return; }
     AstJob *j = g_new0(AstJob, 1);
@@ -3261,6 +3364,7 @@ static void ast_request(void) {
         memcpy(j->own[i].o, A.own[i].o, (size_t)A.own[i].n * sizeof(Obs));
     }
     j->site_ok = site_from_config(&A.cfg, &j->site);
+    g_snprintf(j->jpl_dir, sizeof j->jpl_dir, "%s", config_jpl_dir());
     j->jd = jd; j->ra0 = ra0; j->dec0 = dec0; j->rad = rad;
     j->mag = fmax(A.cfg.ast_mag, 18) + 1;
     j->ver = ++A.ast_req_ver;
@@ -3301,13 +3405,41 @@ static void on_ast_row(GtkTreeView *tv, GtkTreePath *path, GtkTreeViewColumn *c,
     redraw();
 }
 
+/* what is known of the uncertainty of the selected asteroid, under the list */
+static void ast_show_info(void) {
+    if (!A.ast_info || !A.af_ok) return;
+    if (A.ast_sel < 0 || A.ast_sel >= A.af.n) { ast_fill_list(); return; }
+    const AstObj *o = &A.af.o[A.ast_sel];
+    GString *b = g_string_new(o->name);
+    int k = A.cfg.ell_sigma;
+    g_string_append_printf(b, _(" · elipses de %dσ:"), k);
+    static const char *const LAB[ELL_N] = { "U", "CEU", N_("covarianza") };
+    int any = 0;
+    for (int m = 0; m < ELL_N; m++) {
+        const MpcEll *e = &o->ell[m];
+        if (!e->ok) continue;
+        any = 1;
+        const char *lab = m == ELL_COV ? (o->fam == FAM_OWN ? _("ajuste propio") : "JPL") : m == ELL_U ? LAB[0] : LAB[1];
+        if (m == ELL_U) g_string_append_printf(b, "\n  U %d: ", o->u); else g_string_append_printf(b, "\n  %s: ", lab);
+        if (k * e->a >= 3600) g_string_append_printf(b, "%.2f° × %.2f°", k * e->a / 3600, k * e->b / 3600);
+        else if (k * e->a >= 60) g_string_append_printf(b, "%.1f′ × %.1f′", k * e->a / 60, k * e->b / 60);
+        else g_string_append_printf(b, "%.1f″ × %.1f″", k * e->a, k * e->b);
+        g_string_append_printf(b, _(", AP %.0f°"), e->pa);
+        if (m == ELL_COV && hypot(o->cov_de, o->cov_dn) > 0.5) g_string_append_printf(b, _(", centro a %.1f″"), hypot(o->cov_de, o->cov_dn));
+    }
+    if (!any) g_string_append(b, _("\n  ninguna (la fuente de las órbitas no las trae: ver Órbitas de asteroides…, o pedir la covarianza a JPL)"));
+    else g_string_append(b, _("\n  U a trazos, CEU punteada, JPL continua; las propias, en su color. Si es más chica que unos píxeles, una rayita en la dirección de su eje mayor."));
+    gtk_label_set_text(GTK_LABEL(A.ast_info), b->str);
+    g_string_free(b, TRUE);
+}
+
 static void on_ast_cursor(GtkTreeView *tv, gpointer d) {
     (void)d;
     GtkTreePath *p = NULL;
     gtk_tree_view_get_cursor(tv, &p, NULL);
     if (!p) return;
     GtkTreeIter it;
-    if (gtk_tree_model_get_iter(gtk_tree_view_get_model(tv), &it, p)) { int k; gtk_tree_model_get(gtk_tree_view_get_model(tv), &it, AC_IDX, &k, -1); A.ast_sel = k; redraw(); }
+    if (gtk_tree_model_get_iter(gtk_tree_view_get_model(tv), &it, p)) { int k; gtk_tree_model_get(gtk_tree_view_get_model(tv), &it, AC_IDX, &k, -1); A.ast_sel = k; ast_show_info(); redraw(); }
     gtk_tree_path_free(p);
 }
 
@@ -3318,6 +3450,7 @@ static void ast_reopen_db(void) {
     if (A.astdb_ok) mpcorb_close(&A.astdb);
     char err[512] = "";
     A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+    if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
     A.af_ok = 0; A.astc_ver++;
     if (A.show_ast) ast_request(); else A.af_stale = 1;
 }
@@ -3372,6 +3505,148 @@ static void dl_done(Task *t, int ok, const char *err, gpointer ud) {
     if (ok) ast_convert(dest, 1);
     else { A.ast_updating = 0; say(_("No se pudo descargar el catálogo de órbitas: %s"), err); }
     g_free(dest);
+}
+
+/* ---- the uncertainties of the other catalogue (CEU of the astorb when the orbits are the MPC's, U of the MPCORB
+ * when they are the astorb) */
+static int unc_other_source(void) { return A.cfg.ast_source == 2 ? 0 : 2; }
+
+static int unc_run(Task *t, gpointer ud, char *err, size_t errlen) {
+    long n = mpcorb_convert_unc(ud, config_unc_path(), conv_progress, t, err, errlen);
+    return n > 0 ? 0 : -1;
+}
+
+static void unc_conv_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t;
+    A.unc_updating = 0;
+    unlink(ud);
+    g_free(ud);
+    if (ok) { ast_reopen_db(); say(_("Incertidumbres de la otra fuente al día: %zu órbitas"), A.astdb.nunc); }
+    else say(_("No se pudieron preparar las incertidumbres: %s"), err);
+}
+
+static void unc_dl_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t;
+    if (ok) {
+        char *base = g_path_get_basename(ud);
+        char lab[96]; g_snprintf(lab, sizeof lab, _("Preparando %s"), base);
+        g_free(base);
+        task_thread(lab, unc_run, unc_conv_done, ud);
+    } else { A.unc_updating = 0; say(_("No se pudo descargar el catálogo de órbitas: %s"), err); g_free(ud); }
+}
+
+static void unc_update(void) {
+    if (A.unc_updating) { say(_("Las órbitas ya se están descargando")); return; }
+    int src = unc_other_source();
+    char *name = g_strdup_printf("unc-%s", config_ast_name(src));
+    char *dest = g_build_filename(g_get_user_data_dir(), "astrographia", name, NULL);
+    g_free(name);
+    A.unc_updating = 1;
+    task_download(src == 2 ? _("astorb (CEU)") : _("MPCORB (U)"), config_ast_url(src), dest, unc_dl_done, dest);
+}
+
+/* ---- the covariance of JPL, asked object by object (one request at a time, as JPL asks) */
+static void jpl_next(void);
+
+static void jpl_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t;
+    char *q = ud;
+    char file[96], path[1200];
+    {   /* the file name of the query */
+        size_t k = 0;
+        for (const char *p = q; *p && k + 6 < sizeof file; p++) file[k++] = (*p == ' ' || *p == '/' || *p == '\\') ? '_' : *p;
+        file[k] = 0; g_strlcat(file, ".json", sizeof file);
+    }
+    g_snprintf(path, sizeof path, "%s/%s", config_jpl_dir(), file);
+    if (!ok) say(_("JPL: no se pudo descargar la covarianza de %s: %s"), q, err);
+    else {
+        char *js = NULL, msg[160] = "";
+        SbdbOrbit so;
+        if (!g_file_get_contents(path, &js, NULL, NULL) || sbdb_parse(js, &so, msg, sizeof msg)) {
+            say(_("JPL no da una covarianza para %s (%s)"), q, msg[0] ? msg : "?");
+            unlink(path);
+        } else {
+            int applied = 0;
+            for (int i = 0; A.af_ok && i < A.af.n; i++) {
+                char qi[64];
+                astfield_jpl_query(&A.af.o[i], qi, sizeof qi, NULL, 0);
+                if (!strcmp(qi, q) && !astfield_apply_jpl(&A.af, i, &so)) applied = 1;
+            }
+            if (applied) {
+                if (!(A.cfg.ell_show & 4)) gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "EllCov")), TRUE);
+                say(_("Covarianza de JPL para %s (%s)"), q, so.fullname);
+                ast_show_info();
+                redraw();
+            }
+        }
+        g_free(js);
+    }
+    g_free(q);
+    A.jpl_busy = 0;
+    jpl_next();
+}
+
+static void jpl_next(void) {
+    if (A.jpl_busy || !A.jpl_q || g_queue_is_empty(A.jpl_q)) return;
+    char *q = g_queue_pop_head(A.jpl_q);
+    g_mkdir_with_parents(config_jpl_dir(), 0755);
+    char *esc = g_uri_escape_string(q, NULL, FALSE);
+    char *url = g_strdup_printf("https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=%s&cov=mat&full-prec=1", esc);
+    char file[96];
+    size_t k = 0;
+    for (const char *p = q; *p && k + 6 < sizeof file; p++) file[k++] = (*p == ' ' || *p == '/' || *p == '\\') ? '_' : *p;
+    file[k] = 0; g_strlcat(file, ".json", sizeof file);
+    char *dest = g_build_filename(config_jpl_dir(), file, NULL);
+    char lab[80]; g_snprintf(lab, sizeof lab, "JPL %s", q);
+    A.jpl_busy = 1;
+    task_download(lab, url, dest, jpl_done, q);
+    g_free(esc); g_free(url); g_free(dest);
+}
+
+static void jpl_ask(const AstObj *o) {
+    if (o->own >= 0) return;
+    if (!A.jpl_q) A.jpl_q = g_queue_new();
+    char q[64]; astfield_jpl_query(o, q, sizeof q, NULL, 0);
+    for (GList *l = A.jpl_q->head; l; l = l->next) if (!strcmp(l->data, q)) return;
+    g_queue_push_tail(A.jpl_q, g_strdup(q));
+}
+
+static void act_jpl_sel(GtkAction *a, gpointer d) {
+    (void)a; (void)d;
+    if (!A.af_ok || A.ast_sel < 0 || A.ast_sel >= A.af.n || A.af.o[A.ast_sel].own >= 0) {
+        say(_("Elegí un asteroide conocido en la pestaña Asteroides para pedir su covarianza a JPL")); return;
+    }
+    jpl_ask(&A.af.o[A.ast_sel]);
+    jpl_next();
+}
+
+static void act_jpl_all(GtkAction *a, gpointer d) {
+    (void)a; (void)d;
+    if (!A.af_ok) { say(_("Primero: Mostrar asteroides en la región (K)")); return; }
+    int n = 0;
+    for (int i = 0; i < A.af.n && n < 100; i++) if (A.af.o[i].own < 0 && ast_visible(&A.af.o[i])) { jpl_ask(&A.af.o[i]); n++; }
+    say(ngettext("Pidiendo la covarianza de %d asteroide a JPL, de a uno", "Pidiendo la covarianza de %d asteroides a JPL, de a uno", n), n);
+    jpl_next();
+}
+
+static void on_ell_toggle(GtkToggleAction *t, gpointer d) {
+    int bit = GPOINTER_TO_INT(d);
+    (void)bit;
+    const char *nm = gtk_action_get_name(GTK_ACTION(t));
+    int m = !strcmp(nm, "EllU") ? 1 : !strcmp(nm, "EllCEU") ? 2 : 4;
+    if (gtk_toggle_action_get_active(t)) A.cfg.ell_show |= m; else A.cfg.ell_show &= ~m;
+    if (gtk_toggle_action_get_active(t) && !A.show_ast)
+        gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "ShowAst")), TRUE);
+    save_settings();
+    redraw();
+}
+
+static void on_ell_sigma(GtkRadioAction *a, GtkRadioAction *cur, gpointer d) {
+    (void)a; (void)d;
+    A.cfg.ell_sigma = gtk_radio_action_get_current_value(cur) ? 3 : 1;
+    save_settings();
+    ast_show_info();
+    redraw();
 }
 
 static void obscodes_done(Task *t, int ok, const char *err, gpointer ud) {
@@ -3575,7 +3850,7 @@ static void act_load_orbit(GtkAction *a, gpointer d) {
 
 /* ---- the window of the catalogue */
 
-typedef struct { GtkWidget *dlg, *status, *src, *days, *arrow; GtkListStore *own; } AstDlg;
+typedef struct { GtkWidget *dlg, *status, *src, *days, *arrow, *unc_lab, *unc_btn; GtkListStore *own; } AstDlg;
 
 static void astdlg_status(AstDlg *d) {
     char t[400];
@@ -3589,6 +3864,18 @@ static void astdlg_status(AstDlg *d) {
     } else g_snprintf(t, sizeof t, "%s", _("<b>No hay catálogo de órbitas.</b> Elegí la fuente y «Actualizar ahora»."));
     if (tasks_busy()) g_strlcat(t, _("\nSe está descargando o preparando algo: el avance está arriba a la derecha."), sizeof t);
     gtk_label_set_markup(GTK_LABEL(d->status), t);
+    if (d->unc_lab) {   /* the other catalogue, for the ellipses */
+        int other = unc_other_source();
+        char u[300];
+        if (A.astdb.unc) {
+            time_t c = (time_t)A.astdb.unc_created;
+            char made[32]; strftime(made, sizeof made, "%Y-%m-%d", localtime(&c));
+            g_snprintf(u, sizeof u, _("Incertidumbres de %s: %zu órbitas, preparado el %s."), A.astdb.unc_source, A.astdb.nunc, made);
+        } else g_snprintf(u, sizeof u, other == 2 ? _("Para las elipses del astorb (CEU) con las órbitas del MPC hace falta también el astorb.")
+                                                  : _("Para las elipses del MPCORB (U) con las órbitas del astorb hace falta también el MPCORB."));
+        gtk_label_set_text(GTK_LABEL(d->unc_lab), u);
+        gtk_button_set_label(GTK_BUTTON(d->unc_btn), other == 2 ? _("Descargar el astorb (solo las CEU)") : _("Descargar el MPCORB (solo U)"));
+    }
     gtk_list_store_clear(d->own);
     for (int i = 0; i < A.nown; i++) {
         GtkTreeIter it;
@@ -3629,6 +3916,13 @@ static void astdlg_import(GtkButton *b, gpointer p) {
         g_free(path);
     }
     gtk_widget_destroy(fc);
+    astdlg_status(d);
+}
+
+static void astdlg_unc(GtkButton *b, gpointer p) {
+    (void)b; AstDlg *d = p;
+    A.cfg.ast_source = gtk_combo_box_get_active(GTK_COMBO_BOX(d->src));
+    unc_update();
     astdlg_status(d);
 }
 
@@ -3694,6 +3988,33 @@ static void act_ast_catalog(GtkAction *a, gpointer p) {
     gtk_table_attach(GTK_TABLE(t), l, 0, 1, 3, 4, GTK_FILL, 0, 0, 0);
     gtk_table_attach(GTK_TABLE(t), ah, 1, 2, 3, 4, GTK_FILL, 0, 0, 0);
     gtk_box_pack_start(GTK_BOX(box), t, FALSE, FALSE, 0);
+
+    /* the uncertainties of the other catalogue */
+    {
+        GtkWidget *uf = gtk_frame_new(_("Elipses de incertidumbre"));
+        GtkWidget *ub = gtk_vbox_new(FALSE, 4);
+        gtk_container_set_border_width(GTK_CONTAINER(ub), 6);
+        GtkWidget *ut = gtk_label_new(_("El MPCORB trae el parámetro U de cada órbita y el astorb la incertidumbre de efemérides (CEU): para "
+                                        "ver las dos elipses a la vez se descarga también la otra fuente, de la que se guardan solo las "
+                                        "incertidumbres (unos 60 MB). La covarianza se pide a JPL objeto por objeto, desde la pestaña Asteroides."));
+        gtk_label_set_line_wrap(GTK_LABEL(ut), TRUE);
+        gtk_widget_set_size_request(ut, 590, -1);
+        gtk_misc_set_alignment(GTK_MISC(ut), 0, 0.5);
+        gtk_box_pack_start(GTK_BOX(ub), ut, FALSE, FALSE, 0);
+        GtkWidget *uh = gtk_hbox_new(FALSE, 8);
+        d.unc_lab = gtk_label_new("");
+        gtk_label_set_line_wrap(GTK_LABEL(d.unc_lab), TRUE);
+        gtk_widget_set_size_request(d.unc_lab, 360, -1);
+        gtk_misc_set_alignment(GTK_MISC(d.unc_lab), 0, 0.5);
+        d.unc_btn = gtk_button_new_with_label("");
+        gtk_button_set_image(GTK_BUTTON(d.unc_btn), gtk_image_new_from_stock(GTK_STOCK_REFRESH, GTK_ICON_SIZE_BUTTON));
+        gtk_box_pack_start(GTK_BOX(uh), d.unc_lab, TRUE, TRUE, 0);
+        gtk_box_pack_end(GTK_BOX(uh), d.unc_btn, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(ub), uh, FALSE, FALSE, 0);
+        gtk_container_add(GTK_CONTAINER(uf), ub);
+        gtk_box_pack_start(GTK_BOX(box), uf, FALSE, FALSE, 0);
+        g_signal_connect(d.unc_btn, "clicked", G_CALLBACK(astdlg_unc), &d);
+    }
 
     /* own orbits */
     GtkWidget *fr = gtk_frame_new(_("Órbitas propias que se muestran (guardadas desde la ventana Órbita)"));
@@ -4221,6 +4542,7 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *e, gpointer d) {
     case GDK_c: case GDK_C: toggle("Catalog"); return TRUE;
     case GDK_k: case GDK_K: toggle("ShowAst"); return TRUE;
     case GDK_i: case GDK_I: activate("Identify"); return TRUE;
+    case GDK_j: case GDK_J: activate("JplSel"); return TRUE;
     case GDK_s: case GDK_S: toggle("Stars"); return TRUE;
     case GDK_h: case GDK_H: activate("Auto"); return TRUE;
     case GDK_b: case GDK_B: toggle("Blink"); return TRUE;
@@ -4262,6 +4584,7 @@ static void act_keys(GtkAction *a, gpointer d) {
         { "T", N_("Astrometría sobre la traza: arrastrar del comienzo al final de la traza") },
         { "K", N_("Mostrar los asteroides conocidos del campo y las órbitas propias") },
         { "I", N_("Identificar los objetos medidos con los asteroides conocidos") },
+        { "J", N_("Pedir a JPL la covarianza del asteroide elegido (su elipse de incertidumbre)") },
         { "Ctrl+M", N_("Reporte al MPC") }, { "Ctrl+B", N_("Órbita (Väisälä o mínimos cuadrados) y efemérides") },
         { N_("+ / −, rueda"), N_("Acercar / alejar") }, { "0", N_("Imagen completa") }, { "1", N_("Escala 1:1") },
         { N_("Flechas, arrastrar"), N_("Mover la imagen") },
@@ -4798,6 +5121,9 @@ static const GtkActionEntry ACTIONS[] = {
     { "AstMenu", NULL, N_("Ast_eroides"), NULL, NULL, NULL },
     { "Identify", "ag-identify", N_("_Identificar los objetos medidos…"), NULL, N_("Comparar lo medido con los asteroides conocidos y las órbitas propias: posición, movimiento y brillo (I)"), G_CALLBACK(act_identify) },
     { "AstCatalog", NULL, N_("Órbitas de _asteroides…"), NULL, N_("Descargar o actualizar el MPCORB o el astorb, y las órbitas propias que se muestran"), G_CALLBACK(act_ast_catalog) },
+    { "EllMenu", NULL, N_("_Elipses de incertidumbre"), NULL, NULL, NULL },
+    { "JplSel", NULL, N_("Pedir la covarianza a _JPL del seleccionado"), NULL, N_("La órbita de JPL con su covarianza: la elipse verdadera, con su orientación (J)"), G_CALLBACK(act_jpl_sel) },
+    { "JplAll", NULL, N_("Pedir la covarianza a JPL de _todos los del campo"), NULL, N_("De a uno, como pide JPL; hasta 100"), G_CALLBACK(act_jpl_all) },
     { "LoadOrbit", NULL, N_("_Cargar una órbita propia…"), NULL, N_("Una órbita guardada desde la ventana Órbita, para verla sobre las imágenes"), G_CALLBACK(act_load_orbit) },
     { "Prev", GTK_STOCK_GO_BACK, N_("Imagen _anterior"), NULL, N_("Imagen anterior (Retroceso)"), G_CALLBACK(act_prev) },
     { "Next", GTK_STOCK_GO_FORWARD, N_("Imagen _siguiente"), NULL, N_("Imagen siguiente (Espacio)"), G_CALLBACK(act_next) },
@@ -4826,6 +5152,9 @@ static const GtkToggleActionEntry TOGGLES[] = {
     { "Measure", "ag-measure", N_("_Medir el objeto"), NULL, N_("Clic sobre el objeto en cada imagen (M)"), NULL, FALSE },
     { "Trail", "ag-trail", N_("Astrometría sobre la _traza"), NULL, N_("Arrastrar a lo largo de la traza de un objeto rápido: posiciones a lo largo de la exposición (T)"), G_CALLBACK(on_trail_toggle), FALSE },
     { "Catalog", "ag-catalog", N_("Mostrar el _catálogo"), NULL, N_("Estrellas del catálogo sobre la imagen (C)"), NULL, FALSE },
+    { "EllU", NULL, N_("Del _MPCORB (parámetro U)"), NULL, N_("Estimada con el U del MPC: la deriva a lo largo de la órbita desde la última observación"), G_CALLBACK(on_ell_toggle), FALSE },
+    { "EllCEU", NULL, N_("Del _astorb (CEU)"), NULL, N_("La incertidumbre de efemérides de Lowell, a lo largo de la órbita"), G_CALLBACK(on_ell_toggle), FALSE },
+    { "EllCov", NULL, N_("De la _covarianza (JPL)"), NULL, N_("La covarianza de la órbita de JPL, pedida por objeto; las órbitas propias muestran siempre la suya"), G_CALLBACK(on_ell_toggle), FALSE },
     { "ShowAst", "ag-asteroids", N_("Mostrar asteroides en la _región"), NULL, N_("Los asteroides conocidos del campo, con la dirección de su movimiento, y las órbitas propias (K)"), G_CALLBACK(on_ast_toggle), FALSE },
     { "FlipX", "ag-flipx", N_("_Espejo este-oeste"), NULL, N_("Espejar la imagen (X)"), NULL, FALSE },
     { "FlipY", NULL, N_("_Invertir arriba-abajo"), NULL, N_("Fila 1 arriba en lugar de abajo (Y)"), NULL, FALSE },
@@ -4838,6 +5167,11 @@ static const GtkRadioActionEntry SPEEDS[] = {
     { "Speed2", NULL, "_2×", NULL, NULL, 1 },
     { "Speed5", NULL, "_5×", NULL, NULL, 2 },
     { "Speed10", NULL, "1_0×", NULL, NULL, 3 },
+};
+
+static const GtkRadioActionEntry ELLSIG[] = {
+    { "Ell1", NULL, N_("1σ (una desviación estándar)"), NULL, NULL, 0 },
+    { "Ell3", NULL, N_("3σ (casi seguro adentro: para buscar)"), NULL, NULL, 1 },
 };
 
 static const GtkRadioActionEntry THEMES[] = {
@@ -4855,7 +5189,10 @@ static const char *UI =
     "   <menuitem action='Prev'/><menuitem action='Next'/><menuitem action='Align'/><menuitem action='Blink'/>"
     "   <menu action='SpeedMenu'><menuitem action='Speed1'/><menuitem action='Speed2'/><menuitem action='Speed5'/><menuitem action='Speed10'/></menu><separator/>"
     "   <menuitem action='Measure'/><menuitem action='Track'/><menuitem action='Trail'/><menuitem action='Report'/><menuitem action='Orbit'/><separator/>"
-    "   <menu action='AstMenu'><menuitem action='ShowAst'/><menuitem action='Identify'/><separator/><menuitem action='LoadOrbit'/><menuitem action='AstCatalog'/></menu></menu>"
+    "   <menu action='AstMenu'><menuitem action='ShowAst'/><menuitem action='Identify'/>"
+    "    <menu action='EllMenu'><menuitem action='EllU'/><menuitem action='EllCEU'/><menuitem action='EllCov'/><separator/>"
+    "     <menuitem action='Ell1'/><menuitem action='Ell3'/><separator/><menuitem action='JplSel'/><menuitem action='JplAll'/></menu>"
+    "    <separator/><menuitem action='LoadOrbit'/><menuitem action='AstCatalog'/></menu></menu>"
     "  <menu action='ViewMenu'><menuitem action='ZoomIn'/><menuitem action='ZoomOut'/><menuitem action='Fit'/><menuitem action='Zoom1'/><separator/>"
     "   <menuitem action='FlipX'/><menuitem action='FlipY'/><menuitem action='RotCCW'/><menuitem action='RotCW'/><menuitem action='NorthUp'/><menuitem action='OrientReset'/><separator/><menuitem action='Auto'/><separator/>"
     "   <menuitem action='Night'/><menuitem action='Full'/>"
@@ -5414,6 +5751,32 @@ static GtkWidget *build_right(void) {
         g_signal_connect(A.ast_view, "row-activated", G_CALLBACK(on_ast_row), NULL);
         g_signal_connect(A.ast_view, "cursor-changed", G_CALLBACK(on_ast_cursor), NULL);
         gtk_box_pack_start(GTK_BOX(ab), scrolled(A.ast_view), TRUE, TRUE, 0);
+        {   /* the ellipses, at hand: each one can go with the others */
+            GtkWidget *eb = gtk_hbox_new(FALSE, 2);
+            const char *an[] = { "EllU", "EllCEU", "EllCov" };
+            const char *lb[] = { "U", "CEU", N_("Cov.") };
+            PangoFontDescription *sf = pango_font_description_from_string("Sans 8");
+            GtkWidget *el = gtk_label_new(_("Elipses:"));
+            gtk_widget_modify_font(el, sf);
+            gtk_box_pack_start(GTK_BOX(eb), el, FALSE, FALSE, 0);
+            for (int k = 0; k < 3; k++) {
+                GtkWidget *cb = gtk_check_button_new_with_label(k == 2 ? _(lb[k]) : lb[k]);
+                A.ell_cb[k] = cb;
+                gtk_activatable_set_use_action_appearance(GTK_ACTIVATABLE(cb), FALSE);
+                gtk_activatable_set_related_action(GTK_ACTIVATABLE(cb), gtk_action_group_get_action(A.actions, an[k]));
+                GtkWidget *child = gtk_bin_get_child(GTK_BIN(cb));
+                if (child) gtk_widget_modify_font(child, sf);
+                gtk_box_pack_start(GTK_BOX(eb), cb, FALSE, FALSE, 0);
+            }
+            GtkWidget *jb = gtk_button_new_with_label("JPL");
+            GtkWidget *jc = gtk_bin_get_child(GTK_BIN(jb));
+            if (jc) gtk_widget_modify_font(jc, sf);
+            gtk_widget_set_tooltip_text(jb, _("Pedir a JPL la covarianza del asteroide elegido (J)"));
+            g_signal_connect(jb, "clicked", G_CALLBACK(act_jpl_sel), NULL);
+            gtk_box_pack_end(GTK_BOX(eb), jb, FALSE, FALSE, 0);
+            pango_font_description_free(sf);
+            gtk_box_pack_start(GTK_BOX(ab), eb, FALSE, FALSE, 0);
+        }
         A.ast_info = gtk_label_new(_("Imagen → Asteroides → Mostrar asteroides en la región (K)"));
         gtk_label_set_line_wrap(GTK_LABEL(A.ast_info), TRUE);
         gtk_widget_set_size_request(A.ast_info, 220, -1);
@@ -5466,6 +5829,13 @@ static void build_window(void) {
     gtk_action_group_add_toggle_actions(A.actions, TOGGLES, G_N_ELEMENTS(TOGGLES), NULL);
     gtk_action_group_add_radio_actions(A.actions, THEMES, G_N_ELEMENTS(THEMES), A.theme, G_CALLBACK(on_theme_radio), NULL);
     gtk_action_group_add_radio_actions(A.actions, SPEEDS, G_N_ELEMENTS(SPEEDS), A.blink_speed, G_CALLBACK(on_speed_radio), NULL);
+    gtk_action_group_add_radio_actions(A.actions, ELLSIG, G_N_ELEMENTS(ELLSIG), A.cfg.ell_sigma == 1 ? 0 : 1, G_CALLBACK(on_ell_sigma), NULL);
+    {   /* the ellipses chosen last time (their handler only sets the bits back) */
+        int m = A.cfg.ell_show;
+        gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "EllU")), (m & 1) != 0);
+        gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "EllCEU")), (m & 2) != 0);
+        gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "EllCov")), (m & 4) != 0);
+    }
     A.ui = gtk_ui_manager_new();
     gtk_ui_manager_insert_action_group(A.ui, A.actions, 0);
     gtk_ui_manager_add_ui_from_string(A.ui, UI, -1, NULL);
@@ -5676,7 +6046,10 @@ int main(int argc, char **argv) {
     if (A.orb_files->len) say(_("%u reportes para la órbita: Imagen → Órbita… (Ctrl+B)"), A.orb_files->len);
     {   /* the orbits of the asteroids, the own ones, and whether to update them */
         char err[256];
-        A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+        if (!A.astdb_ok) {
+            A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+            if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
+        }
         A.ast_sel = -1;
         own_load_saved();
         g_timeout_add(1200, ast_startup_check, NULL);

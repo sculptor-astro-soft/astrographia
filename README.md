@@ -223,11 +223,55 @@ El archivo es el informe de la órbita para leer, más un bloque que Astrographi
 covarianza y las observaciones.
 
 Con la casilla **Mostrarla sobre las imágenes** (o con **Cargar una órbita propia…**) se dibuja junto con los asteroides
-del MPCORB o del astorb, en otro color y con su **radio de búsqueda** punteado. Al cargarla, un **aviso** dice que es
+del MPCORB o del astorb, en otro color y con su **elipse de incertidumbre**: la de la covarianza del ajuste por mínimos
+cuadrados o, en una órbita de Väisälä de una sola noche, la de la familia de órbitas de Väisälä (excentricidad de 0 a
+0,3, en el perihelio y en el afelio) más el error del movimiento medido, escalada para que su 3σ contenga a toda la
+familia. La misma elipse se dibuja en la posición prevista de la ventana **Órbita** sobre las imágenes de la noche
+siguiente, y la tabla de efemérides la da para cada fecha (ejes y ángulo de posición, a 3σ). Al cargarla, un **aviso** dice que es
 una órbita preliminar, con cuántas observaciones y qué arco, **cuántos días sigue sirviendo** (hasta que la
 incertidumbre de la posición pasa de 30′: el abanico de Väisälä o 3σ de la covarianza) y cuántos días pasaron desde la
 última observación hasta las imágenes abiertas; si pasaron más, advierte que ya no es confiable. La lista de órbitas
 propias de **Órbitas de asteroides…** muestra cuáles están vencidas.
+
+### Elipses de incertidumbre (desde la 0.10)
+**Imagen → Asteroides → Elipses de incertidumbre** (o las casillas **U**, **CEU** y **Cov.** debajo de la lista de la
+pestaña Asteroides) dibuja cuánto puede apartarse cada asteroide conocido de su lugar calculado. Hay tres maneras, y
+se pueden ver solas o **superpuestas**, cada una con su trazo, a 1σ o a 3σ:
+
+- **Del MPCORB (U)**, a trazos. El MPC resume cada órbita con el parámetro U (0 a 9): la deriva en longitud a lo
+  largo de la órbita, en segundos de arco por década (`U = INT(ln RUNOFF / CONS) + 1`, `CONS = ln(648000)/9`). Se
+  toma el medio de la clase de U, se lleva desde la fecha de la última observación hasta la de la imagen y se pasa al
+  cielo con la geometría del momento, a lo largo de la dirección de la órbita; de ancho, el rms del ajuste o un
+  vigésimo del largo. Es una **estimación**: U es entero y cada clase abarca un factor 4,4, y el MPC advierte que no
+  predice bien el movimiento futuro de los NEOs.
+- **Del astorb (CEU)**, punteada. El astorb del Observatorio Lowell trae la incertidumbre de efemérides actual (CEU,
+  1σ en el cielo, en ″), su ritmo de cambio (″/día) y su fecha: la elipse mide CEU + ritmo × días hasta la imagen, a
+  lo largo de la órbita. Es significativa para los del cinturón principal con varias oposiciones; para los NEAs, menos.
+- **De la covarianza (JPL)**, continua. La única con su forma y orientación verdaderas: se pide la órbita con su
+  covarianza a la API del Small-Body Database de JPL (`sbdb.api` con `cov=mat`), **objeto por objeto** (tecla **J**
+  o el botón **JPL** para el elegido, o **Pedir la covarianza a JPL de todos los del campo**, de a uno y hasta 100,
+  como pide JPL). La covarianza de los elementos (e, q, tp, nodo, perihelio, i) se lleva hasta la hora de la imagen
+  integrando con los ocho planetas y diferencias numéricas (13 integraciones). Si el lugar nominal de JPL no coincide
+  con el del catálogo, la elipse se centra en el de JPL, marcado con una cruz. Las respuestas se guardan un mes.
+
+Como el MPCORB trae U y el astorb la CEU, para ver las dos a la vez se descarga también la otra fuente desde
+**Órbitas de asteroides…**: de ella se guardan solo las incertidumbres (`asteroids-unc.bin`), y se buscan por la
+designación empaquetada de cada asteroide del campo. Debajo de la lista, el asteroide elegido muestra los ejes y el
+ángulo de posición de cada elipse. Una elipse más chica que unos píxeles de pantalla se dibuja como una rayita en la
+dirección de su eje mayor, para que se vea.
+
+Las tres elipses de un asteroide del catálogo tienen el eje mayor **a lo largo de la órbita**: un error en el
+elemento que más cuesta, el tiempo, adelanta o atrasa al asteroide sobre su órbita, y en el cielo eso es la dirección
+de su velocidad heliocéntrica proyectada. No es la flecha del movimiento aparente, que suma el movimiento de la
+Tierra: cerca de un punto estacionario las dos direcciones pueden diferir mucho. La elipse de una órbita propia de
+pocas noches es de otra naturaleza: lo que no se conoce es sobre todo la distancia, y las órbitas posibles se abren
+cerca de la dirección del movimiento aparente. Por eso, para el mismo objeto, la elipse del catálogo y la de una
+órbita propia de una noche pueden quedar casi perpendiculares. **Identificar** usa la mejor que haya (covarianza, CEU, U) como tolerancia en
+posición.
+
+Verificado: la elipse lineal de la covarianza coincide con la de 400 clones sacados de la misma covarianza (eje mayor
+3 % más grande, la misma orientación); la del ajuste propio contiene a la posición verdadera a 0,7σ tres días después,
+y la de Väisälä a 2,2σ al día siguiente.
 
 ### Orientación de la vista (desde la 0.10)
 Para sistemas ópticos con un número impar de espejos (un newtoniano con diagonal, un refractor con prisma) o cámaras
@@ -357,6 +401,8 @@ astrographia --update-asteroids                  # descarga y prepara las órbit
 astrographia --update-asteroids --file MPCORB.DAT.gz  # prepara un archivo ya descargado
 astrographia --asteroids --mag 18 imagen.fits    # los asteroides conocidos del campo (hace falta WCS)
 astrographia --asteroids --orbit X0001.agorb imagen.fits  # y también una órbita propia
+astrographia --asteroids --ellipses --jpl imagen.fits     # con las elipses de incertidumbre (U, CEU, JPL)
+astrographia --update-asteroids --uncertainties --file astorb.dat.gz  # las CEU del astorb, además del MPCORB
 ```
 
 Opciones de `--orbit`: `--object D` (si no, el objeto con más posiciones), `--ephem "2026-12-02 03:00"` (comienzo de
@@ -375,11 +421,15 @@ esas palabras). El sitio, el observador y el equipo salen de la configuración.
 
 Opciones de `--update-asteroids`: `--source mpcorb|nea|astorb` (si no, la elegida en la ventana) y `--file F` (un
 archivo ya descargado, también `.gz`). Usa `curl` o, si no está, `wget`. Opciones de `--asteroids`: `--mag M`
-(magnitud límite V, 19) y `--orbit F.agorb` (una órbita propia; se puede repetir).
+(magnitud límite V, 19), `--orbit F.agorb` (una órbita propia; se puede repetir), `--ellipses` (los ejes y el ángulo
+de posición de las tres elipses), `--sigma 1|3` y `--jpl` (pide antes la covarianza a JPL de cada asteroide). Con
+`--uncertainties`, `--update-asteroids` guarda de ese archivo solo las incertidumbres, para las elipses de la otra
+fuente.
 
 ### Teclas
 
-**K** muestra los asteroides del campo, **I** identifica los objetos medidos, **M** mide, **F** sigue el objeto en la
+**K** muestra los asteroides del campo, **I** identifica los objetos medidos, **J** pide a JPL la covarianza del
+asteroide elegido, **M** mide, **F** sigue el objeto en la
 serie, **T** mide sobre la traza, **C** el catálogo. **X** e **Y** espejan la vista, **]** y **[** la giran 90° en
 sentido horario y antihorario, **N** pone el norte arriba. **F1** las lista todas.
 
@@ -390,6 +440,10 @@ sentido horario y antihorario, **N** pone el norte arriba. **F1** las lista toda
 - `~/.cache/astrographia/`: las estrellas de Gaia DR3 bajadas de VizieR, por campo.
 - `~/.local/share/astrographia/asteroids.bin`: las órbitas de los asteroides ya preparadas (unos 130 MB con el MPCORB
   completo). El archivo descargado se borra después de convertirlo.
+- `~/.local/share/astrographia/asteroids-unc.bin`: las incertidumbres de la otra fuente (U del MPCORB o CEU del
+  astorb), si se descargaron (unos 60 MB).
+- `~/.cache/astrographia/jpl/`: las órbitas con covarianza pedidas a JPL, una por asteroide (`596.json`); se vuelven
+  a pedir después de un mes.
 - `~/.local/share/astrographia/orbitas/`: las órbitas propias (`.agorb`), guardadas desde la ventana Órbita.
 - `~/.local/share/astrographia/ObsCodes.html`: la lista de observatorios del MPC, para las órbitas; se actualiza
   junto con las órbitas si tiene más de seis meses.
@@ -410,7 +464,8 @@ El idioma de la interfaz se comparte con las demás apps de la familia, en `~/.c
 ## Núcleo común
 
 La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS, tiempos, catálogos, emparejado
-por triángulos y alineado, reducción de placa, órbitas, saneamiento de cabeceras) es C99 con libm, sin GTK, y se comparte con Photometria. Se
+por triángulos y alineado, reducción de placa, órbitas, catálogo de asteroides y sus incertidumbres, covarianzas de
+JPL, saneamiento de cabeceras) es C99 con libm, sin GTK, y se comparte con Photometria. Se
 prueba sola con `make check`. `core/erfa/` trae dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y
 los planetas), con su licencia BSD.
 
@@ -427,7 +482,7 @@ los planetas), con su licencia BSD.
 | 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
 | 0.8 | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
 | 0.9 | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
-| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; vista girada 90° y norte arriba |
+| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; elipses de incertidumbre (U del MPCORB, CEU del astorb, covarianza de JPL, ajuste propio y familia de Väisälä); vista girada 90° y norte arriba |
 | 0.11 | Cometas conocidos en el campo (CometEls); objetos móviles: *track & stack* |
 | 0.12 | Búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
@@ -443,6 +498,9 @@ los planetas), con su licencia BSD.
   (IAU), y el **astorb** del [Observatorio Lowell](https://asteroid.lowell.edu/astorb/) (E. Bowell y colaboradores),
   cuya preparación se financió con fondos de la NASA y del Observatorio Lowell. La lista de observatorios es la del MPC.
 - Las posiciones, magnitudes y movimientos de los asteroides se compararon con [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/).
+- Las covarianzas de las órbitas vienen de la [API del Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb.html)
+  de JPL (NASA). El parámetro U, de la [definición del MPC](https://docs.minorplanetcenter.net/mpc-ops-docs/orbits/uncertainty-parameter/);
+  la CEU, de Muinonen y Bowell (1993), como la calcula el astorb.
 - El saneamiento de cabeceras (`core/hdrfix` y la ventana `src/hdrfixui`) es el mismo archivo en Photometria. Usa la
   precesión y el Sol de Meeus (*Astronomical Algorithms*), la masa de aire de Hardie (1962) y de Kasten y Young
   (1989), y las palabras clave de la norma FITS 4.0, de la convención SBFITSEXT (SBIG, MaxIm DL) y de NOAO/IRAF.

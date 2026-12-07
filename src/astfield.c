@@ -7,6 +7,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <time.h>
 
 #if defined(__GNUC__) && __GNUC__ >= 7
 #pragma GCC diagnostic ignored "-Wformat-truncation"
@@ -28,6 +30,13 @@ static double known_unc(const MpcHit *h) {
     if (h->rec->flags & MPC_FLAG_ONE_OPP) u = 60;
     if (!h->refined) u += 120;
     return u;
+}
+
+/* the uncertainty for the identification: 3 sigma of the best ellipse there is (covariance, CEU, U), else by quality */
+static void update_unc(AstObj *a, double base) {
+    const MpcEll *e = a->ell[ELL_COV].ok ? &a->ell[ELL_COV] : a->ell[ELL_CEU].ok ? &a->ell[ELL_CEU] : a->ell[ELL_U].ok ? &a->ell[ELL_U] : NULL;
+    if (e) a->unc = fmax(3 * e->a + hypot(a->cov_de, a->cov_dn), 1) + (a->refined ? 0 : 120);
+    else a->unc = base;
 }
 
 int astfield_search(AstField *f, const MpcDb *db, const OrbitJob *own, int nown, const Site *site, int site_ok,
@@ -62,9 +71,23 @@ int astfield_search(AstField *f, const MpcDb *db, const OrbitJob *own, int nown,
         a->H = r->H < 90 ? r->H : NAN; a->G = r->G;
         a->ra = h[i].ra; a->dec = h[i].dec; a->mag = h[i].mag < 90 ? h[i].mag : NAN;
         a->rate = h[i].rate; a->pa = h[i].pa; a->sep = h[i].sep;
-        a->unc = known_unc(&h[i]);
         a->refined = h[i].refined;
         a->st = h[i].st;
+        /* the ellipses of the catalogues: from this record, or from the other catalogue */
+        int u = r->u; double rms = r->rms, ceu = r->ceu, rate = r->ceu_rate;
+        double ceu_jd = r->ceu > 0 ? r->epoch + r->ceu_dt : 0, last_jd = r->last_dt != 0 ? r->epoch + r->last_dt : 0;
+        const MpcUnc *x = mpcorb_unc_find(db, r->packed);
+        if (x) {
+            if (u < 0 && x->u >= 0) { u = x->u; rms = x->rms; last_jd = x->last_jd; }
+            if (!(ceu > 0) && x->ceu > 0) { ceu = x->ceu; rate = x->ceu_rate; ceu_jd = x->ceu_jd; }
+        }
+        a->u = u;
+        double t = utc_to_tdb(jd_utc), O[3];
+        observer_helio(&f->site, jd_utc, O, NULL);
+        mpc_ell_from_u(&a->st, O, t, u, rms, last_jd, &a->ell[ELL_U]);
+        mpc_ell_from_ceu(&a->st, O, t, ceu, rate, ceu_jd, &a->ell[ELL_CEU]);
+        a->ceu = a->ell[ELL_CEU].ok ? a->ell[ELL_CEU].a : 0;
+        update_unc(a, known_unc(&h[i]));
     }
     free(h);
     /* the own orbits */
@@ -89,8 +112,64 @@ int astfield_search(AstField *f, const MpcDb *db, const OrbitJob *own, int nown,
         a->ra = e.ra; a->dec = e.dec; a->mag = e.mag; a->rate = e.rate; a->pa = e.pa; a->sep = sep;
         a->unc = unc; a->refined = 1;
         a->st = own[k].orb.st;
+        a->u = -1;
+        /* its ellipse: the Väisälä family, or the covariance of the fit */
+        double C[3] = { 0, 0, 0 };
+        if (own[k].orb.method == ORB_VAISALA && own[k].n >= 2)
+            vaisala_sky_cov((Obs *)own[k].o, own[k].n, &own[k].orb, &f->site, jd_utc, C);
+        else if (own[k].orb.have_cov) { C[0] = e.sig_ra * e.sig_ra; C[1] = e.sig_dec * e.sig_dec; C[2] = e.cov_ad; }
+        mpc_ell_from_cov(C, &a->ell[ELL_COV]);
     }
     return f->n;
+}
+
+void astfield_jpl_query(const AstObj *a, char *q, size_t qlen, char *file, size_t flen) {
+    if (a->own < 0 && a->desig[0]) snprintf(q, qlen, "%s", a->desig);
+    else snprintf(q, qlen, "%s", a->name);
+    if (file) {
+        size_t k = 0;
+        for (const char *p = q; *p && k + 6 < flen; p++) file[k++] = (*p == ' ' || *p == '/' || *p == '\\') ? '_' : *p;
+        file[k] = 0;
+        snprintf(file + k, flen - k, ".json");
+    }
+}
+
+int astfield_apply_jpl(AstField *f, int idx, const SbdbOrbit *so) {
+    if (idx < 0 || idx >= f->n) return -1;
+    AstObj *a = &f->o[idx];
+    double O[3], ra, dec, C[3];
+    observer_helio(&f->site, f->jd_ref, O, NULL);
+    if (sbdb_sky(so, O, utc_to_tdb(f->jd_ref), &ra, &dec, C)) return -1;
+    mpc_ell_from_cov(C, &a->ell[ELL_COV]);
+    if (!a->ell[ELL_COV].ok) return -1;
+    double dx = ra - a->ra; if (dx > 180) dx -= 360; if (dx < -180) dx += 360;
+    a->cov_de = dx * cos(a->dec * D2R) * 3600;
+    a->cov_dn = (dec - a->dec) * 3600;
+    update_unc(a, a->unc);
+    return 0;
+}
+
+int astfield_apply_jpl_cache(AstField *f, const char *dir, double max_age_days) {
+    int n = 0;
+    for (int i = 0; i < f->n; i++) {
+        if (f->o[i].own >= 0) continue;
+        char q[64], file[80], path[1024];
+        astfield_jpl_query(&f->o[i], q, sizeof q, file, sizeof file);
+        snprintf(path, sizeof path, "%s/%s", dir, file);
+        struct stat st;
+        if (stat(path, &st) || (max_age_days > 0 && difftime(time(NULL), st.st_mtime) > max_age_days * 86400)) continue;
+        FILE *fp = fopen(path, "r");
+        if (!fp) continue;
+        char *buf = malloc((size_t)st.st_size + 1);
+        size_t got = buf ? fread(buf, 1, (size_t)st.st_size, fp) : 0;
+        fclose(fp);
+        if (!buf) continue;
+        buf[got] = 0;
+        SbdbOrbit so; char msg[128];
+        if (!sbdb_parse(buf, &so, msg, sizeof msg) && !astfield_apply_jpl(f, i, &so)) n++;
+        free(buf);
+    }
+    return n;
 }
 
 void astfield_place(const AstField *f, const AstObj *a, const OrbitJob *own, double jd_utc, double *ra, double *dec, double *mag) {

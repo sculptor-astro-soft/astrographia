@@ -32,8 +32,10 @@ static void usage(FILE *o) {
         "  astrographia --fix-header IMAGEN.fits ...  lista lo que se puede completar o corregir en la cabecera\n"
         "  astrographia --asteroids IMAGEN.fits ...   los asteroides conocidos en el campo de cada imagen (hace falta WCS)\n"
         "  astrographia --update-asteroids          descarga y prepara las órbitas de los asteroides (MPCORB del MPC)\n\n"
-        "Opciones de --asteroids: --mag M (magnitud límite V, 19 por omisión), --orbit F.agorb (también una órbita propia).\n"
-        "Opciones de --update-asteroids: --source mpcorb|nea|astorb, --file F (un archivo ya descargado, también .gz).\n\n"
+        "Opciones de --asteroids: --mag M (magnitud límite V, 19 por omisión), --orbit F.agorb (también una órbita propia),\n"
+        "  --ellipses (las elipses de incertidumbre: U, CEU y covarianza), --sigma 1|3, --jpl (pide la covarianza a JPL).\n"
+        "Opciones de --update-asteroids: --source mpcorb|nea|astorb, --file F (un archivo ya descargado, también .gz),\n"
+        "  --uncertainties (de ese archivo se guardan solo las incertidumbres, para las elipses de la otra fuente).\n\n"
         "Opciones de --fix-header (el sitio, el observador y el equipo salen de la configuración):\n"
         "  --apply         escribe los cambios en las cabeceras (los píxeles no se tocan)\n"
         "  --backup        antes guarda una copia de cada archivo (.bak)\n"
@@ -241,13 +243,14 @@ static int cli_fix_header(int argc, char **argv, const Config *cfg) {
 static int conv_tick(void *ud, long lines) { (void)ud; fprintf(stderr, "\r  %ld líneas", lines); return 0; }
 
 static int cli_update_asteroids(int argc, char **argv, const Config *cfg) {
-    int source = cfg->ast_source;
+    int source = cfg->ast_source, unc = 0;
     const char *file = NULL;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--source") && i + 1 < argc) {
             const char *v = argv[++i];
             source = !strcmp(v, "nea") ? 1 : !strcmp(v, "astorb") ? 2 : 0;
         } else if (!strcmp(argv[i], "--file") && i + 1 < argc) file = argv[++i];
+        else if (!strcmp(argv[i], "--uncertainties")) unc = 1;
     }
     char *dir = g_build_filename(g_get_user_data_dir(), "astrographia", NULL);
     g_mkdir_with_parents(dir, 0755);
@@ -272,25 +275,29 @@ static int cli_update_asteroids(int argc, char **argv, const Config *cfg) {
     }
     printf(_("Preparando %s\n"), file);
     char msg[512] = "";
-    long n = mpcorb_convert(file, config_ast_path(), conv_tick, NULL, msg, sizeof msg);
+    long n = unc ? mpcorb_convert_unc(file, config_unc_path(), conv_tick, NULL, msg, sizeof msg)
+                 : mpcorb_convert(file, config_ast_path(), conv_tick, NULL, msg, sizeof msg);
     fprintf(stderr, "\n");
     if (dl) { unlink(dl); g_free(dl); }
     g_free(dir);
     if (n < 0) { fprintf(stderr, "astrographia: %s\n", msg); return 1; }
-    printf(_("%ld órbitas en %s\n"), n, config_ast_path());
+    printf(_("%ld órbitas en %s\n"), n, unc ? config_unc_path() : config_ast_path());
     return 0;
 }
 
 /* --asteroids: the known asteroids in the field of each image */
 static int cli_asteroids(int argc, char **argv, const Config *cfg) {
     double mag = 19;
-    int bad = 0;
+    int bad = 0, ell = 0, jpl = 0, ksig = 3;
     OrbitJob own[16]; int nown = 0;
     SiteList sites = { 0 };
     Site site; int site_ok = site_from_config(cfg, &site);
     char err[512];
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--mag") && i + 1 < argc) mag = atof(argv[++i]);
+        else if (!strcmp(argv[i], "--ellipses")) ell = 1;
+        else if (!strcmp(argv[i], "--jpl")) ell = jpl = 1;
+        else if (!strcmp(argv[i], "--sigma") && i + 1 < argc) ksig = atoi(argv[++i]) == 1 ? 1 : 3;
         else if (!strcmp(argv[i], "--orbit") && i + 1 < argc && nown < 16) {
             if (orbit_job_load(argv[++i], &own[nown], &sites, &site, site_ok, err, sizeof err)) { fprintf(stderr, "astrographia: %s\n", err); return 1; }
             nown++;
@@ -298,11 +305,13 @@ static int cli_asteroids(int argc, char **argv, const Config *cfg) {
     }
     MpcDb db;
     int dbok = mpcorb_open(&db, config_ast_path(), err, sizeof err) == 0;
+    if (dbok) mpcorb_open_unc(&db, config_unc_path(), err, sizeof err);
     if (!dbok && !nown) { fprintf(stderr, _("astrographia: no hay órbitas de asteroides (astrographia --update-asteroids)\n")); return 1; }
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "--asteroids")) continue;
-        if (!strcmp(a, "--mag") || !strcmp(a, "--orbit")) { i++; continue; }
+        if (!strcmp(a, "--mag") || !strcmp(a, "--orbit") || !strcmp(a, "--sigma")) { i++; continue; }
+        if (!strcmp(a, "--ellipses") || !strcmp(a, "--jpl")) continue;
         if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); return 2; }
         char warn[512];
         Frame *f = frame_open(a, cfg->date_is_mid, err, sizeof err, warn, sizeof warn);
@@ -320,6 +329,22 @@ static int cli_asteroids(int argc, char **argv, const Config *cfg) {
         }
         AstField af;
         int n = astfield_search(&af, dbok ? &db : NULL, own, nown, &site, site_ok, f->et.jd_mid, ra0, dec0, rad, mag, NULL, NULL);
+        if (jpl) {   /* the covariance of JPL, object by object, into the cache */
+            g_mkdir_with_parents(config_jpl_dir(), 0755);
+            for (int k = 0; k < n; k++) {
+                if (af.o[k].own >= 0) continue;
+                char q[64], file[96];
+                astfield_jpl_query(&af.o[k], q, sizeof q, file, sizeof file);
+                char *path = g_build_filename(config_jpl_dir(), file, NULL), *esc = g_uri_escape_string(q, NULL, FALSE);
+                char *url = g_strdup_printf("https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=%s&cov=mat&full-prec=1", esc);
+                char *argvc[] = { "curl", "-s", "-f", "-L", "-o", path, url, NULL };
+                gint st = -1;
+                if (!g_spawn_sync(NULL, argvc, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL, &st, NULL) || st != 0)
+                    fprintf(stderr, _("astrographia: JPL no respondió para %s\n"), q);
+                g_free(path); g_free(esc); g_free(url);
+            }
+        }
+        if (ell) astfield_apply_jpl_cache(&af, config_jpl_dir(), 30);
         printf("%s\n", f->path);
         printf("  %-28s %6s %9s %9s %7s %6s %5s %s\n", _("objeto"), "V", "x", "y", "\"/min", _("AP"), _("tipo"), _("AR, Dec"));
         for (int k = 0; k < n; k++) {
@@ -329,6 +354,21 @@ static int cli_asteroids(int argc, char **argv, const Config *cfg) {
             char rs[24], ds[24]; fmt_ra(o->ra, rs, sizeof rs, 2); fmt_dec(o->dec, ds, sizeof ds, 1);
             printf("  %-28s %6.1f %9.1f %9.1f %7.2f %5.0f° %5s %s %s\n", o->name, o->mag, x + 1, y + 1, o->rate, o->pa,
                    o->fam == FAM_OWN ? _("propia") : mpc_family_name(o->fam), rs, ds);
+        }
+        if (ell && n) {
+            printf(_("  elipses de incertidumbre de %dσ (ejes en \", ángulo de posición del eje mayor):\n"), ksig);
+            printf("  %-28s %-24s %-24s %s\n", _("objeto"), "U (MPCORB)", "CEU (astorb)", _("covarianza (JPL / propia)"));
+            for (int k = 0; k < n; k++) {
+                const AstObj *o = &af.o[k];
+                char c[ELL_N][40];
+                for (int m = 0; m < ELL_N; m++) {
+                    const MpcEll *e = &o->ell[m];
+                    if (!e->ok) snprintf(c[m], sizeof c[m], "-");
+                    else if (m == ELL_U) snprintf(c[m], sizeof c[m], "U%d %.1f×%.1f %3.0f°", o->u, ksig * e->a, ksig * e->b, e->pa);
+                    else snprintf(c[m], sizeof c[m], "%.1f×%.1f %3.0f°", ksig * e->a, ksig * e->b, e->pa);
+                }
+                printf("  %-28s %-24s %-24s %s\n", o->name, c[ELL_U], c[ELL_CEU], c[ELL_COV]);
+            }
         }
         if (!n) printf(_("  ninguno hasta V %.1f\n"), mag);
         if (af.db_epoch > 0 && fabs(af.jd_ref - af.db_epoch) > 730)

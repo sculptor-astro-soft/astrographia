@@ -14,7 +14,7 @@
 #include <stdint.h>
 #include "orbit.h"
 
-/* One orbit: 88 bytes. Elements ecliptic and equinox J2000, as in the MPCORB. */
+/* One orbit: 112 bytes. Elements ecliptic and equinox J2000, as in the MPCORB. */
 typedef struct {
     double   epoch;             /* TT Julian date */
     double   a, M;              /* au, deg */
@@ -24,7 +24,24 @@ typedef struct {
     uint32_t number;            /* 0 if not numbered */
     char     packed[8];         /* packed designation of the MPC, e.g. "00596", "K10A12B" */
     char     name[24];          /* readable: "(596) Scheila", "2010 AB12" */
+    /* what each catalogue says about the uncertainty of the orbit (0 or -1 when it does not say) */
+    float    rms;               /* MPCORB: rms of the residuals of the fit, arcsec */
+    float    ceu, ceu_rate;     /* astorb: current 1-sigma ephemeris uncertainty (arcsec) and its rate (arcsec/day) */
+    float    ceu_dt;            /* astorb: date of the CEU minus the epoch, days */
+    float    last_dt;           /* MPCORB: date of the last observation used minus the epoch, days (0 = unknown) */
+    int8_t   u;                 /* MPCORB: uncertainty parameter U, 0..9; E, D, F count as 9; -1 = none */
+    char     pad[3];
 } MpcRec;
+
+/* The uncertainty data of the other catalogue (U and rms of the MPCORB, CEU of the astorb), so that both can be
+ * seen whichever gives the orbits: a file sorted by packed designation, looked up for the asteroids of the field. */
+typedef struct {
+    char     packed[8];
+    double   ceu_jd, last_jd;   /* TT JD; 0 = unknown */
+    float    rms, ceu, ceu_rate;
+    int8_t   u;
+    char     pad[3];
+} MpcUnc;                       /* 40 bytes */
 
 /* Orbit classes (the low 6 bits of the MPCORB flags) */
 enum {
@@ -51,6 +68,14 @@ typedef struct {
     void         *map;          /* the mapping (or malloc copy) */
     size_t        maplen;
     int           mapped;
+    /* the uncertainties of the other catalogue, if loaded (mpcorb_open_unc) */
+    const MpcUnc *unc;
+    size_t        nunc;
+    char          unc_source[16];
+    double        unc_created;
+    void         *umap;
+    size_t        umaplen;
+    int           umapped;
 } MpcDb;
 
 /* Converts a text file (MPCORB.DAT, NEA.txt, astorb.dat; also .gz, through «gzip -dc») to the binary file out.
@@ -59,12 +84,32 @@ typedef struct {
 long mpcorb_convert(const char *in, const char *out, int (*progress)(void *ud, long lines), void *ud,
                     char *msg, size_t msglen);
 
+/* The same, but keeps only the uncertainties, sorted by designation (for the other catalogue). */
+long mpcorb_convert_unc(const char *in, const char *out, int (*progress)(void *ud, long lines), void *ud,
+                        char *msg, size_t msglen);
+
 /* Parses one line; 1 if it held an orbit. Public for the tests. */
 int  mpcorb_parse_line(const char *line, MpcRec *r);
 int  astorb_parse_line(const char *line, MpcRec *r);
 
 int  mpcorb_open(MpcDb *db, const char *path, char *msg, size_t msglen);
-void mpcorb_close(MpcDb *db);
+void mpcorb_close(MpcDb *db);            /* also closes the uncertainties */
+/* Opens the uncertainties of the other catalogue next to an open db (0 = ok). */
+int  mpcorb_open_unc(MpcDb *db, const char *path, char *msg, size_t msglen);
+void mpcorb_close_unc(MpcDb *db);
+const MpcUnc *mpcorb_unc_find(const MpcDb *db, const char *packed);
+
+/* The uncertainty of a found asteroid on the sky, as an ellipse: 1-sigma semi-axes (arcsec) and the position angle
+ * of the major axis (deg, from north through east). Along the orbit it is the in-orbit error carried to the sky;
+ * across it, a small fraction of that or the rms of the fit. */
+typedef struct { int ok; double a, b, pa; } MpcEll;
+/* From the U of the MPCORB: the runoff in longitude (arcsec per decade, the middle of the class of U) grows from
+ * the last observation. u < 0: none. rms (arcsec) is the floor. */
+void mpc_ell_from_u(const State *st, const double O[3], double jd_tdb, int u, double rms, double last_jd, MpcEll *e);
+/* From the CEU of the astorb: CEU + rate · (t − date of the CEU), already on the sky, along the orbit. */
+void mpc_ell_from_ceu(const State *st, const double O[3], double jd_tdb, double ceu, double rate, double ceu_jd, MpcEll *e);
+/* From a 2×2 sky covariance (east, north; arcsec²): vx, vy, cxy. */
+void mpc_ell_from_cov(const double C[3], MpcEll *e);
 
 /* What the search gives for every asteroid that falls in the circle. */
 typedef struct {

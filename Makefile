@@ -25,7 +25,7 @@ MO      = $(LINGUAS:%=locale/%/LC_MESSAGES/astrographia.mo)
 
 # core/: shared with Photometria; C99 + libm only, no GTK
 CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o core/photband.o core/track.o \
-       core/orbit.o core/hdrfix.o core/mpcorb.o core/erfa/epv00.o core/erfa/plan94.o
+       core/orbit.o core/hdrfix.o core/mpcorb.o core/sbdb.o core/erfa/epv00.o core/erfa/plan94.o
 APP  = astrographia
 
 all: $(APP) $(MO)
@@ -42,7 +42,7 @@ core/%.o: core/%.c core/*.h
 core/erfa/epv00.o core/erfa/plan94.o: core/erfa/%.o: core/erfa/%.c core/erfa/erfa_epv00.h
 	$(CC) $(CFLAGS) -std=gnu99 -c -o $@ $<
 
-core/orbit.o core/mpcorb.o: core/%.o: core/%.c core/*.h core/erfa/erfa_epv00.h
+core/orbit.o core/mpcorb.o core/sbdb.o: core/%.o: core/%.c core/*.h core/erfa/erfa_epv00.h
 	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
 
 src/frame.o: src/frame.c src/*.h core/*.h
@@ -88,14 +88,18 @@ tests/orbit_test: tests/orbit_test.c $(CORE)
 tests/mpcorb_test: tests/mpcorb_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
+tests/uncert_test: tests/uncert_test.c $(CORE)
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+
 tests/astfield_test: tests/astfield_test.c src/astfield.o src/orbreport.o src/obsparse.o src/report.o src/repcheck.o src/config.o $(CORE)
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
 
-check: tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/astfield_test
+check: tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/uncert_test tests/astfield_test
 	./tests/core_test
 	./tests/report_test
 	./tests/orbit_test
 	./tests/mpcorb_test
+	./tests/uncert_test
 	./tests/astfield_test
 
 # El mismo nombre que en las demás apps de la familia
@@ -146,6 +150,6 @@ uninstall:
 
 clean:
 	rm -rf locale
-	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/astfield_test tests/make_series
+	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/uncert_test tests/astfield_test tests/make_series
 
 .PHONY: icon install-icon all check test demo install uninstall clean pot update-po
