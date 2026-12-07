@@ -65,6 +65,7 @@ int frame_calibration(const Header *h) {
         { "ZEROCOR", CAL_BIAS }, { "BIASCOR", CAL_BIAS }, { "BIASCORR", CAL_BIAS }, { "BIASSUB", CAL_BIAS }, { "BIAS_SUB", CAL_BIAS },
         { "DARKCOR", CAL_DARK }, { "DARKCORR", CAL_DARK }, { "DARKSUB", CAL_DARK }, { "DARK_SUB", CAL_DARK },
         { "FLATCOR", CAL_FLAT }, { "FLATCORR", CAL_FLAT }, { "FLATFLD", CAL_FLAT }, { "FLAT_COR", CAL_FLAT },
+        { "OVERSCAN", CAL_BIAS }, { "OVERSCN", CAL_BIAS },            /* the overscan takes the place of the bias */
         { NULL, 0 } };
     for (int i = 0; K[i].key; i++) {
         int k = hdr_find(h, K[i].key);
@@ -81,7 +82,7 @@ int frame_calibration(const Header *h) {
         const char *t = c + 8;
         int about = ci_has(t, "calibrat") || ci_has(t, "subtract") || ci_has(t, "master") || ci_has(t, "divid") || ci_has(t, "correct");
         if (!about) continue;
-        if (ci_has(t, "bias") || ci_has(t, "offset") || ci_has(t, "zero")) cal |= CAL_BIAS | CAL_KNOWN;
+        if (ci_has(t, "bias") || ci_has(t, "offset") || ci_has(t, "zero") || ci_has(t, "overscan")) cal |= CAL_BIAS | CAL_KNOWN;
         if (ci_has(t, "dark")) cal |= CAL_DARK | CAL_KNOWN;
         if (ci_has(t, "flat")) cal |= CAL_FLAT | CAL_KNOWN;
     }

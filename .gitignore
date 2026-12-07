@@ -11,3 +11,4 @@ locale/
 tests/mpcorb_test
 tests/astfield_test
 tests/uncert_test
+tests/plate_test

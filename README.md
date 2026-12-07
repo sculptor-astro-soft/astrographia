@@ -34,6 +34,34 @@ para verlas sobre las imágenes de las noches siguientes.
   azules y las estrellas rechazadas con una X roja (C para mostrarlo u ocultarlo).
 - **Punto cero fotométrico** contra el catálogo: magnitud de cualquier estrella bajo el cursor y del objeto medido.
 
+### Solución de placa antes que nada (desde la 0.10)
+Toda medición, reducción y comparación (medir el objeto, seguirlo, el reporte, los asteroides conocidos, las elipses,
+identificar, las órbitas propias y la posición prevista de la ventana Órbita) se hace **sobre imágenes con solución
+de placa**: constantes ajustadas contra el catálogo, con sus estrellas de referencia y sus residuos.
+
+- Cuenta como solución de placa la de **Astrographia** (con sus estrellas de referencia y el rms en la cabecera) y
+  la de **cualquier otro programa** que la haya resuelto contra un catálogo y lo diga en la cabecera:
+  astrometry.net, ASTAP, PinPoint (MaxIm), PixInsight (ImageSolver), Siril, SCAMP, PlateSolve, Astrometrica, o
+  cualquiera que marque `PLTSOLVD = T`, o que traiga términos de distorsión (SIP, TPV) o las constantes de placa del
+  DSS. La línea de información dice de quién es («placa: de ASTAP, orden 1 (la cabecera no trae sus estrellas de
+  referencia ni el rms)»). Una distorsión que Astrographia no lee (TPV, SIP de orden mayor que 3) obliga a reducir.
+- Un **WCS solo**, sin ninguna señal de haberse resuelto (el que escriben algunas cámaras o programas de adquisición
+  con el apuntado de la montura), dice hacia dónde apunta la imagen pero no es una placa: se usa como punto de partida
+  de la reducción (el centro y, si Preferencias no tiene la focal o el píxel, la escala). La línea de información lo
+  dice («placa: sin reducir (el WCS de la cabecera no trae constantes de placa: R)»), y al pedir los asteroides o la
+  identificación se ofrece **reducir la serie**.
+- Al reducir una imagen que traía un WCS solo, **el WCS de la cabecera se reemplaza siempre** por el de la placa
+  reducida (aunque esté apagado guardar el WCS en Preferencias), con PLTSOLVD, las constantes, el rms, el punto cero y
+  una línea HISTORY que dice que reemplazó al anterior. Si traía la placa de otro programa y se reduce de nuevo con
+  Astrographia, el WCS se escribe según Preferencias, como siempre.
+- Si la imagen **no dice a dónde apunta** (ni WCS, ni OBJCTRA/OBJCTDEC ni RA/DEC), se pide el centro aproximado antes
+  de reducir, también al reducir toda la serie.
+- Las imágenes **sin calibrar** (sin dark y bias, u overscan, y flat según la cabecera) deberían calibrarse primero con
+  **Photometria** (Calibración → Calibrar imágenes). Al reducirlas, Astrographia avisa y ofrece **Abrir en
+  Photometria** (si está instalada) o **Reducir igual**; la respuesta vale para toda la serie. Por línea de comandos,
+  `--solve` no reduce una imagen sin calibrar salvo con `--uncalibrated`.
+- `--asteroids` solo trabaja sobre imágenes reducidas (`--solve --wcs` antes).
+
 ### Fotometría por banda
 - La banda sale del **filtro de cada imagen** (FILTER): V, R, I, B, g′, r′, i′, y los rojo/verde/azul de un juego
   RGB como R, V y B aproximadas. Las imágenes **sin filtro** (clear, luminancia) se reducen en la banda elegida en
@@ -57,9 +85,11 @@ para verlas sobre las imágenes de las noches siguientes.
   rechazada (X) o saturada (S); las de referencia llevan la posición del catálogo y los residuos en AR y Dec.
 - La placa se **guarda en la cabecera de cada imagen como WCS** (TAN, o TAN-SIP para los órdenes 2 y 3), legible por
   DS9, astropy o Aladin, con PLTSOLVD y el rms. Los datos de la imagen no se tocan.
-- Al abrir imágenes que ya tienen ese WCS, quedan reducidas sin hacer nada, y la serie **se alinea por las placas**,
-  sin detectar ni emparejar estrellas.
-- Las dos cosas se pueden apagar en Preferencias → Reducción.
+- Al abrir imágenes que ya tienen una solución de placa (la de Astrographia o la de otro programa, ver arriba),
+  quedan reducidas sin hacer nada, y la serie **se alinea por las placas**, sin detectar ni emparejar estrellas. Un
+  WCS solo, sin señal de haberse resuelto, no cuenta: hay que reducir.
+- Las dos cosas se pueden apagar en Preferencias → Reducción (salvo el reemplazo de un WCS solo, sin constantes de
+  placa, que se hace siempre).
 
 ### Órbitas (Ctrl+B)
 - **Una noche: órbita provisoria de Väisälä.** Con dos o más posiciones de la misma noche supone que el objeto está en
@@ -106,8 +136,9 @@ para verlas sobre las imágenes de las noches siguientes.
 - **Blink** con velocidad 1×, 2×, 5× o 10× (selector junto al botón, o Imagen → Velocidad del blink); 1× es el
   intervalo de Preferencias y el cambio vale al instante, aun con el blink andando.
 - Al abrir la serie avisa, arriba de la imagen, si **no están calibradas** según la cabecera (CALSTAT de MaxIm,
-  ZEROCOR/DARKCOR/FLATCOR de IRAF, el historial de PixInsight o Siril) o si les falta el flat o el dark; la línea de
-  información de cada imagen lo repite y `--info` también.
+  ZEROCOR/DARKCOR/FLATCOR y OVERSCAN de IRAF, el historial de PixInsight o Siril) o si les falta el flat o el dark (el
+  overscan cuenta como bias); la línea de información de cada imagen lo repite y `--info` también. Antes de reducir
+  la placa vuelve a avisar y ofrece calibrarlas con Photometria.
 - **Alinear la serie** (A) con la imagen del medio (por hora), por las estrellas de cada imagen (la misma rutina de
   emparejado sirve para Photometria). Con la serie alineada, espacio y retroceso pasan de cuadro manteniendo las
   estrellas quietas, y B la anima: el objeto que se mueve salta a la vista. S (o el botón Estrellas) oculta los
@@ -402,6 +433,7 @@ astrographia --update-asteroids --file MPCORB.DAT.gz  # prepara un archivo ya de
 astrographia --asteroids --mag 18 imagen.fits    # los asteroides conocidos del campo (hace falta WCS)
 astrographia --asteroids --orbit X0001.agorb imagen.fits  # y también una órbita propia
 astrographia --asteroids --ellipses --jpl imagen.fits     # con las elipses de incertidumbre (U, CEU, JPL)
+astrographia --solve --uncalibrated --wcs cruda.fits      # reducir una imagen sin calibrar, a sabiendas
 astrographia --update-asteroids --uncertainties --file astorb.dat.gz  # las CEU del astorb, además del MPCORB
 ```
 
@@ -482,7 +514,7 @@ los planetas), con su licencia BSD.
 | 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
 | 0.8 | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
 | 0.9 | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
-| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; elipses de incertidumbre (U del MPCORB, CEU del astorb, covarianza de JPL, ajuste propio y familia de Väisälä); vista girada 90° y norte arriba |
+| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; elipses de incertidumbre (U del MPCORB, CEU del astorb, covarianza de JPL, ajuste propio y familia de Väisälä); vista girada 90° y norte arriba; toda comparación sobre imágenes con solución de placa (de Astrographia o de otro programa; un WCS solo se reemplaza al reducir), aviso y Photometria para las sin calibrar |
 | 0.11 | Cometas conocidos en el campo (CometEls); objetos móviles: *track & stack* |
 | 0.12 | Búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |

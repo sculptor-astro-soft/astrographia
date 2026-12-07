@@ -88,18 +88,22 @@ tests/orbit_test: tests/orbit_test.c $(CORE)
 tests/mpcorb_test: tests/mpcorb_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
+tests/plate_test: tests/plate_test.c src/frame.o src/platelog.o src/config.o $(CORE)
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
+
 tests/uncert_test: tests/uncert_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
 tests/astfield_test: tests/astfield_test.c src/astfield.o src/orbreport.o src/obsparse.o src/report.o src/repcheck.o src/config.o $(CORE)
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
 
-check: tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/uncert_test tests/astfield_test
+check: tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/uncert_test tests/plate_test tests/astfield_test
 	./tests/core_test
 	./tests/report_test
 	./tests/orbit_test
 	./tests/mpcorb_test
 	./tests/uncert_test
+	./tests/plate_test
 	./tests/astfield_test
 
 # El mismo nombre que en las demás apps de la familia
@@ -150,6 +154,6 @@ uninstall:
 
 clean:
 	rm -rf locale
-	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/uncert_test tests/astfield_test tests/make_series
+	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/uncert_test tests/plate_test tests/astfield_test tests/make_series
 
 .PHONY: icon install-icon all check test demo install uninstall clean pot update-po

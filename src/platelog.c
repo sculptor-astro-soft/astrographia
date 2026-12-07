@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <time.h>
 
 void platelog_path_for(const Frame *f, char *out, size_t len) {
@@ -125,6 +126,11 @@ int frame_save_wcs(Frame *f, const char *catname, const char *band_unused, char 
     snprintf(hist, sizeof hist, "Astrographia %s: plate order %d, %d ref. stars, rms %.2f/%.2f arcsec", AG_VERSION,
              f->plate.order, f->plate.nused, f->plate.rms_ra, f->plate.rms_dec);
     hdr_add_history(&add, hist);
+    {   /* say it when it replaces a WCS that came without plate constants */
+        long n0 = 0;
+        if (f->wcs.valid && !(hdr_get_int(&f->im.hdr, "ASTGNREF", &n0) && n0 > 0))
+            hdr_add_history(&add, "Astrographia: this WCS replaces the one in the header, which had no plate constants");
+    }
     int r = fits_update_header(f->path, f->im.hdu, drop, &add, err, errlen);
     if (r == 0) {
         /* the same change in memory, so the header tab shows it */
@@ -148,8 +154,54 @@ int frame_save_wcs(Frame *f, const char *catname, const char *band_unused, char 
     return r;
 }
 
+static int hdr_text_has(const Header *h, const char *w) {
+    size_t n = strlen(w);
+    for (int i = 0; i < h->n; i++) {
+        const char *c = h->card[i];
+        if (strncmp(c, "HISTORY", 7) && strncmp(c, "COMMENT", 7) && strncmp(c, "        ", 8)) continue;
+        for (const char *p = c + 8; p + n <= c + 80; p++) if (!strncasecmp(p, w, n)) return 1;
+    }
+    return 0;
+}
+
+const char *wcs_solver(const Header *h) {
+    long n = 0;
+    char v[72];
+    if (hdr_get_int(h, "ASTGNREF", &n) && n > 0) return "Astrographia";
+    /* the programs that solve the plate against a catalogue and say so in the header */
+    static const struct { const char *text, *name; } T[] = {
+        { "Astrometry.net", "astrometry.net" }, { "ASTAP", "ASTAP" }, { "PinPoint", "PinPoint" },
+        { "ImageSolver", "PixInsight" }, { "Siril", "Siril" }, { "PlateSolve", "PlateSolve" }, { "SCAMP", "SCAMP" },
+        { "Astrometrica", "Astrometrica" }, { "Astro Tortilla", "AstroTortilla" }, { "All Sky Plate Solver", "ASPS" },
+        { NULL, NULL } };
+    for (int i = 0; T[i].text; i++) if (hdr_text_has(h, T[i].text)) return T[i].name;
+    if (hdr_text_has(h, "plate solved") || hdr_text_has(h, "plate-solved") || hdr_text_has(h, "platesolved")) return _("otro programa");
+    if (hdr_find(h, "AN_JOBID") >= 0 || hdr_find(h, "AN_INDEX") >= 0) return "astrometry.net";
+    if (hdr_get_str(h, "SWCREATE", v, sizeof v) && strstr(v, "ASTAP")) return "ASTAP";
+    /* MaxIm, PinPoint, ASTAP, Siril and others mark a solved plate with PLTSOLVD = T */
+    int k = hdr_find(h, "PLTSOLVD");
+    if (k >= 0 && strchr(h->card[k] + 10, 'T') && !strstr(h->card[k] + 10, " F")) return _("otro programa (PLTSOLVD)");
+    /* distortion terms are only fitted against a catalogue */
+    if (hdr_find(h, "A_ORDER") >= 0 || hdr_find(h, "PV1_1") >= 0) return _("otro programa (con distorsión)");
+    if (hdr_find(h, "AMDX1") >= 0) return _("constantes de placa del DSS");
+    return NULL;
+}
+
 int frame_plate_from_header(Frame *f) {
-    if (!f->wcs.valid || f->wcs.distorted) return 0;
+    if (!f->wcs.valid) return 0;
+    /* a plate solved against a catalogue counts, by Astrographia or by another program that says so; a bare WCS
+     * (from the camera or the acquisition, with the pointing of the mount) only says where the image points, and is
+     * the start of the reduction */
+    const char *by = wcs_solver(&f->im.hdr);
+    if (!by) {
+        snprintf(f->solve_msg, sizeof f->solve_msg, "%s", _("WCS de la cabecera sin constantes de placa: hay que reducir"));
+        return 0;
+    }
+    if (f->wcs.distorted) {
+        snprintf(f->solve_msg, sizeof f->solve_msg, _("placa de %s con una distorsión que Astrographia no lee (TPV o SIP de orden > 3): hay que reducir"), by);
+        return 0;
+    }
+    snprintf(f->plate_by, sizeof f->plate_by, "%s", by);
     Plate pl;
     if (plate_from_wcs(&f->wcs, f->w, f->h, &pl)) return 0;
     double v; long n;
@@ -166,7 +218,6 @@ int frame_plate_from_header(Frame *f) {
     f->solved = 1;
     f->plate_from_header = 1;
     free(f->refs); f->refs = NULL; f->nrefs = 0;
-    snprintf(f->solve_msg, sizeof f->solve_msg, _("WCS de la cabecera (orden %d%s)"), pl.order,
-             pl.rms_ra > 0 ? _(", de Astrographia") : "");
+    snprintf(f->solve_msg, sizeof f->solve_msg, _("placa de la cabecera, de %s (orden %d)"), by, pl.order);
     return 1;
 }

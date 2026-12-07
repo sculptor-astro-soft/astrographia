@@ -99,6 +99,7 @@ static struct {
     int nmeas;
     double hint[2];
     int have_hint;
+    int uncal_ok;                 /* the observer chose to reduce uncalibrated images of this series anyway */
     GtkWidget *ref_view, *meas_view, *advance_check, *notebook;
     char last_desig[24];
     GtkListStore *ref_store, *meas_store;
@@ -678,7 +679,10 @@ static void update_frame_info(void) {
     double scale = frame_scale(f);
     if (scale > 0) g_snprintf(sc, sizeof sc, "  %.3f\"/px", scale);
     if (f->detected) g_snprintf(det, sizeof det, _("  %d estrellas, FWHM %.2f px"), f->nstars, f->fwhm);
-    if (f->solved && f->plate_from_header && f->plate.nref == 0) g_snprintf(pl, sizeof pl, _("  │ placa: WCS de la cabecera (sin reducir)"));
+    if (!f->solved && f->wcs.valid) g_snprintf(pl, sizeof pl, _("  │ placa: sin reducir (el WCS de la cabecera no trae constantes de placa: R)"));
+    else if (!f->solved) g_snprintf(pl, sizeof pl, _("  │ placa: sin reducir (R)"));
+    else if (f->solved && f->plate_from_header && f->plate.nref == 0)
+        g_snprintf(pl, sizeof pl, _("  │ placa: de %s, orden %d (la cabecera no trae sus estrellas de referencia ni el rms)"), f->plate_by, f->plate.order);
     else if (f->solved) g_snprintf(pl, sizeof pl, _("  │ placa: orden %d, %d/%d ref., rms %.2f\" %.2f\"%s"), f->plate.order, f->plate.nused,
                               f->plate.nref, f->plate.rms_ra, f->plate.rms_dec, f->plate_from_header ? _(" (WCS guardado)") : "");
     char calt[48] = "";
@@ -903,7 +907,7 @@ static void check_calibration(void) {
         g_string_truncate(t, t->len - 1);
         g_string_append(t, ".");
     }
-    g_string_append(t, _("\nLa astrometría funciona igual, pero puede haber detecciones falsas en píxeles calientes y la fotometría pierde precisión."));
+    g_string_append(t, _("\nConviene calibrarlas con Photometria antes de reducir la placa: hay detecciones falsas en píxeles calientes y la astrometría y la fotometría pierden precisión. Se puede reducir igual, después de un aviso."));
     gtk_label_set_markup(GTK_LABEL(A.cal_lab), t->str);
     g_string_free(t, TRUE);
     gtk_widget_show(A.cal_lab);
@@ -1087,7 +1091,7 @@ static void close_frame(int i) {
 }
 
 static void act_close(GtkAction *a, gpointer d) { (void)a; (void)d; close_frame(A.cur); }
-static void act_close_all(GtkAction *a, gpointer d) { (void)a; (void)d; while (A.nfr) close_frame(A.nfr - 1); }
+static void act_close_all(GtkAction *a, gpointer d) { (void)a; (void)d; while (A.nfr) close_frame(A.nfr - 1); A.uncal_ok = 0; }
 
 /* ------------------------------------------------------------------ detection */
 
@@ -1443,11 +1447,56 @@ static void after_solve_refresh(void) {
 
 static int ask_center(const char *why);
 
+/* Uncalibrated images: Photometria calibrates them (dark, bias or overscan, flat); reducing them anyway needs a yes.
+ * Asked once per series. 1 = go on. */
+static int confirm_uncalibrated(void) {
+    if (A.uncal_ok) return 1;
+    int n = 0;
+    for (int k = 0; k < A.nfr; k++) if (frame_uncalibrated(A.fr[k]->cal)) n++;
+    if (!n) return 1;
+    char *ph = g_find_program_in_path("photometria");
+    GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE, "%s",
+                                          _("Las imágenes no están calibradas"));
+    char t[700];
+    g_snprintf(t, sizeof t, ngettext("%d imagen de la serie no indica en la cabecera que se le haya restado el dark y el bias (o el overscan) "
+                                     "ni dividido por el flat. Los píxeles calientes, el viñeteo y el polvo dan detecciones falsas, empeoran "
+                                     "los centroides de las estrellas de referencia y sesgan la fotometría.\n\nLo correcto es calibrarla "
+                                     "primero con Photometria (Calibración → Calibrar imágenes) y reducir la imagen calibrada.%s",
+                                     "%d imágenes de la serie no indican en la cabecera que se les haya restado el dark y el bias (o el overscan) "
+                                     "ni dividido por el flat. Los píxeles calientes, el viñeteo y el polvo dan detecciones falsas, empeoran "
+                                     "los centroides de las estrellas de referencia y sesgan la fotometría.\n\nLo correcto es calibrarlas "
+                                     "primero con Photometria (Calibración → Calibrar imágenes) y reducir las imágenes calibradas.%s", n),
+               n, ph ? "" : _("\n\n(Photometria no está instalada en este equipo.)"));
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s", t);
+    gtk_dialog_add_button(GTK_DIALOG(q), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL);
+    if (ph) gtk_dialog_add_button(GTK_DIALOG(q), _("Abrir en _Photometria"), 1);
+    gtk_dialog_add_button(GTK_DIALOG(q), _("_Reducir igual"), 2);
+    gtk_dialog_set_default_response(GTK_DIALOG(q), ph ? 1 : GTK_RESPONSE_CANCEL);
+    int r = gtk_dialog_run(GTK_DIALOG(q));
+    gtk_widget_destroy(q);
+    if (r == 1 && ph) {
+        gchar **argv = g_new0(gchar *, A.nfr + 2);
+        argv[0] = ph;
+        for (int k = 0; k < A.nfr; k++) argv[k + 1] = A.fr[k]->path;
+        GError *e = NULL;
+        if (!g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, &e)) {
+            error_box(_("No se pudo abrir Photometria"), e ? e->message : "");
+            if (e) g_error_free(e);
+        } else say(_("Imágenes abiertas en Photometria: al calibrarlas, abrí las calibradas aquí y reducí"));
+        g_free(argv);
+    }
+    g_free(ph);
+    if (r == 2) { A.uncal_ok = 1; return 1; }
+    return 0;
+}
+
 static int reduce_one(int i, const double *hint, char *msg, size_t len) {
     A.orb_ver++;                  /* the plate changes: the predicted places of the orbit too */
     ast_series_changed();
     Frame *f = A.fr[i];
     if (!frame_ready(f)) { g_snprintf(msg, len, _("no se pudo leer la imagen")); return -1; }
+    if (frame_uncalibrated(f->cal) && !confirm_uncalibrated()) { g_snprintf(msg, len, _("cancelado: imágenes sin calibrar")); return -2; }
+    int had_wcs = f->wcs.valid && !wcs_solver(&f->im.hdr);   /* a bare WCS, without plate constants: replaced by the reduced plate */
     const double *h = hint ? hint : (A.have_hint ? A.hint : NULL);
     int r = reduce_frame(f, &A.cfg, &A.cc, h, msg, len);
     if (r == 0) {
@@ -1457,7 +1506,7 @@ static int reduce_one(int i, const double *hint, char *msg, size_t len) {
             char lp[1200]; platelog_path_for(f, lp, sizeof lp);
             if (platelog_append(lp, f, &A.cc.cat, &A.cfg)) g_strlcat(extra, _("; no se pudo escribir el registro"), sizeof extra);
         }
-        if (A.cfg.save_wcs) {
+        if (A.cfg.save_wcs || had_wcs) {
             char err[300];
             if (frame_save_wcs(f, A.cc.cat.name, A.cc.cat.mag_band, err, sizeof err)) {
                 g_strlcat(extra, _("; WCS no guardado: "), sizeof extra); g_strlcat(extra, err, sizeof extra);
@@ -1487,6 +1536,7 @@ static void act_reduce(GtkAction *a, gpointer d) {
     busy_cursor(1);
     int r = reduce_one(A.cur, NULL, msg, sizeof msg);
     busy_cursor(0);
+    if (r == -2) { say("%s", msg); return; }
     if (r && strstr(msg, "OBJCTRA") && ask_center(msg)) {
         busy_cursor(1);
         r = reduce_one(A.cur, NULL, msg, sizeof msg);
@@ -1513,7 +1563,15 @@ static void act_reduce_all(GtkAction *a, gpointer d) {
         say(_("Reduciendo %d de %d: %s…   (Esc para cancelar)"), i + 1, A.nfr, A.fr[i]->name);
         while (gtk_events_pending()) gtk_main_iteration();
         char msg[400];
-        if (reduce_one(i, have ? hint : NULL, msg, sizeof msg)) { bad++; g_string_append_printf(errs, "%s: %s\n", A.fr[i]->name, msg); continue; }
+        int r = reduce_one(i, have ? hint : NULL, msg, sizeof msg);
+        if (r == -2) { A.cancel = 1; break; }
+        /* nothing says where the images point: ask once, then go on */
+        if (r && !have && !A.have_hint && strstr(msg, "OBJCTRA")) {
+            busy_cursor(0);
+            if (ask_center(msg)) { busy_cursor(1); r = reduce_one(i, NULL, msg, sizeof msg); }
+            else { A.cancel = 1; break; }
+        }
+        if (r) { bad++; g_string_append_printf(errs, "%s: %s\n", A.fr[i]->name, msg); continue; }
         ok++;
         /* the centre of a solved image helps the next one if its header has none */
         frame_guess_center(A.fr[i], &hint[0], &hint[1]);
@@ -3061,7 +3119,7 @@ static int ast_visible(const AstObj *o) {
 
 /* places on one image, cached: x, y now and at the end of the arrow (image pixels from 0) */
 static const double *ast_xy(const Frame *f) {
-    if (!A.af_ok || !f->have_time || (!f->solved && !f->wcs.valid)) return NULL;
+    if (!A.af_ok || !f->have_time || !f->solved) return NULL;    /* only on reduced images */
     for (int i = 0; i < 16; i++)
         if (A.astc[i].f == f && A.astc[i].ver == A.astc_ver && A.astc[i].xy) return A.astc[i].xy;
     int k = (int)(A.tick++ % 16);
@@ -3254,7 +3312,7 @@ static int ast_geometry(double *ra0, double *dec0, double *rad, double *jd) {
     for (int i = 0; i < A.nfr; i++) {
         const Frame *f = A.fr[i];
         double ra, dec;
-        if (!f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra, &dec)) continue;
+        if (!f->solved || !f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra, &dec)) continue;
         ux += cos(dec * M_PI / 180) * cos(ra * M_PI / 180); uy += cos(dec * M_PI / 180) * sin(ra * M_PI / 180); uz += sin(dec * M_PI / 180);
         t += f->et.jd_mid; n++;
     }
@@ -3265,6 +3323,7 @@ static int ast_geometry(double *ra0, double *dec0, double *rad, double *jd) {
     double rmax = 0;
     for (int i = 0; i < A.nfr; i++) {
         const Frame *f = A.fr[i];
+        if (!f->solved) continue;
         double cx[4] = { 0, f->w, 0, f->w }, cy[4] = { 0, 0, f->h, f->h };
         for (int k = 0; k < 4; k++) {
             double ra, dec;
@@ -3345,7 +3404,7 @@ static void ast_request(void) {
     if (A.ast_busy) { A.ast_pending = 1; return; }
     double ra0, dec0, rad, jd;
     if (!ast_geometry(&ra0, &dec0, &rad, &jd)) {
-        if (A.nfr) say(_("Para mostrar los asteroides hace falta la placa (R) o un WCS en la cabecera, y la hora de las imágenes"));
+        if (A.nfr) say(_("Para comparar con los asteroides hace falta reducir la placa de las imágenes (R) y la hora de cada una"));
         return;
     }
     if (!A.astdb_ok) {   /* not opened yet (the button remembered on at start comes before the opening) */
@@ -3372,9 +3431,42 @@ static void ast_request(void) {
     task_thread(_("Asteroides del campo"), ast_job_run, ast_job_done, j);
 }
 
+/* The comparisons with the known asteroids are made on reduced images only: offer to reduce the series. 1 = ready. */
+static int need_plate(const char *what) {
+    if (!A.nfr) return 0;
+    int n = 0;
+    for (int k = 0; k < A.nfr; k++) if (!A.fr[k]->solved) n++;
+    if (!n) return 1;
+    GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s",
+                                          _("Primero hay que reducir la placa"));
+    char t[600];
+    g_snprintf(t, sizeof t, ngettext("%s se hace sobre imágenes con solución de placa: constantes ajustadas contra el catálogo, con sus "
+                                     "estrellas de referencia y residuos. %d imagen no la tiene (un WCS en la cabecera dice hacia dónde "
+                                     "apunta, pero no alcanza: se usa para empezar la reducción).",
+                                     "%s se hace sobre imágenes con solución de placa: constantes ajustadas contra el catálogo, con sus "
+                                     "estrellas de referencia y residuos. %d imágenes no la tienen (un WCS en la cabecera dice hacia dónde "
+                                     "apuntan, pero no alcanza: se usa para empezar la reducción).", n), what, n);
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s", t);
+    gtk_dialog_add_buttons(GTK_DIALOG(q), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, _("_Reducir la serie"), GTK_RESPONSE_OK, NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(q), GTK_RESPONSE_OK);
+    int r = gtk_dialog_run(GTK_DIALOG(q));
+    gtk_widget_destroy(q);
+    if (r != GTK_RESPONSE_OK) return 0;
+    act_reduce_all(NULL, NULL);
+    for (int k = 0; k < A.nfr; k++) if (A.fr[k]->solved) return 1;   /* what could be reduced is enough to go on */
+    return 0;
+}
+
 static void on_ast_toggle(GtkToggleAction *t, gpointer d) {
     (void)d;
     A.show_ast = gtk_toggle_action_get_active(t);
+    /* asked by the observer (not on start): the images must be reduced */
+    if (A.show_ast && A.nfr && gtk_widget_get_realized(A.win) && gtk_widget_get_visible(A.win) && !need_plate(_("Comparar con los asteroides conocidos"))) {
+        say(_("Asteroides: hace falta reducir la placa (R)"));
+        A.af_stale = 1;
+        redraw();
+        return;
+    }
     if (A.show_ast && (!A.af_ok || A.af_stale)) { A.af_stale = 0; ast_request(); }
     redraw();
 }
@@ -4070,6 +4162,7 @@ enum { IC_OBJ, IC_VERDICT, IC_DPOS, IC_DRATE, IC_DPA, IC_DMAG, IC_V, IC_FAM, IC_
 static void act_identify(GtkAction *a, gpointer p) {
     (void)a; (void)p;
     if (!A.nmeas) { error_box(_("No hay mediciones"), _("Medí el objeto (M) en las imágenes y después identificalo.")); return; }
+    if (!need_plate(_("Identificar con los asteroides conocidos"))) return;
     if (!A.af_ok) {
         A.ast_identify_after = 1;
         if (!A.astdb_ok && !A.nown) { ast_offer_download(); A.ast_identify_after = 0; return; }
