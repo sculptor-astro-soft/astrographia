@@ -3,13 +3,8 @@
 /astrographia
 /demo/
 /pkg/
-/tests/core_test
 /tests/make_series
-/tests/orbit_test
 /tests/report_test
 locale/
-tests/mpcorb_test
 tests/astfield_test
-tests/uncert_test
 tests/plate_test
-tests/centroid_test

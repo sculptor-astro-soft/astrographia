@@ -1,9 +1,9 @@
-/* Astrographia — dates and times of an exposure.
+/* Sculptor Astro Core — dates and times of an exposure.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_TIMECONV_H
 #define AG_TIMECONV_H
 
-#include "fits.h"
+#include "fitshdr.h"
 
 double jd_from_cal(int y, int mo, int d, int h, int mi, double s);       /* JD (UTC scale) */
 void   cal_from_jd(double jd, int *y, int *mo, int *d, int *h, int *mi, double *s);

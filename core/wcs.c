@@ -1,4 +1,4 @@
-/* Astrographia — world coordinates. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — world coordinates. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "wcs.h"
 
 #include <math.h>

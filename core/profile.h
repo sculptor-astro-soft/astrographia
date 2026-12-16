@@ -1,4 +1,4 @@
-/* Astrographia — radial profiles and Moffat / Gaussian fits to them.
+/* Sculptor Astro Core — radial profiles and Moffat / Gaussian fits to them.
  * The fits come from Photometria (core/profile.c), to share them later in the common core.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_PROFILE_H

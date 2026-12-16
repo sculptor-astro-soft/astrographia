@@ -23,7 +23,8 @@ LIBS     = $(shell pkg-config --libs gtk+-2.0) -lm
 LINGUAS = en fr pt
 MO      = $(LINGUAS:%=locale/%/LC_MESSAGES/astrographia.mo)
 
-# core/: shared with Photometria; C99 + libm only, no GTK
+# core/: Sculptor Astro Core (github.com/sculptor-astro-soft/sculptor-astro-core), a git subtree shared with
+# Photometria; C99 + libm only, no GTK. Its own tests live in core/tests (also: make -C core check)
 CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o core/photband.o core/track.o \
        core/orbit.o core/hdrfix.o core/mpcorb.o core/sbdb.o core/erfa/epv00.o core/erfa/plan94.o
 APP  = astrographia
@@ -76,37 +77,37 @@ update-po: pot
 	for l in $(LINGUAS); do msgmerge -q --backup=none -U po/$$l.po po/astrographia.pot; msgattrib --no-obsolete -o po/$$l.po po/$$l.po; done
 
 # the tests use only the core: no GTK and no display needed
-tests/core_test: tests/core_test.c $(CORE)
+core/tests/core_test: core/tests/core_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
 tests/report_test: tests/report_test.c src/report.o src/repcheck.o src/obsparse.o src/config.o $(CORE)
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
 
-tests/orbit_test: tests/orbit_test.c $(CORE)
+core/tests/orbit_test: core/tests/orbit_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
-tests/mpcorb_test: tests/mpcorb_test.c $(CORE)
+core/tests/mpcorb_test: core/tests/mpcorb_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
 tests/plate_test: tests/plate_test.c src/frame.o src/platelog.o src/config.o $(CORE)
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
 
-tests/centroid_test: tests/centroid_test.c $(CORE)
+core/tests/centroid_test: core/tests/centroid_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
-tests/uncert_test: tests/uncert_test.c $(CORE)
+core/tests/uncert_test: core/tests/uncert_test.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
 tests/astfield_test: tests/astfield_test.c src/astfield.o src/orbreport.o src/obsparse.o src/report.o src/repcheck.o src/config.o $(CORE)
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
 
-check: tests/core_test tests/centroid_test tests/report_test tests/orbit_test tests/mpcorb_test tests/uncert_test tests/plate_test tests/astfield_test
-	./tests/core_test
-	./tests/centroid_test
+check: core/tests/core_test core/tests/centroid_test tests/report_test core/tests/orbit_test core/tests/mpcorb_test core/tests/uncert_test tests/plate_test tests/astfield_test
+	./core/tests/core_test
+	./core/tests/centroid_test
 	./tests/report_test
-	./tests/orbit_test
-	./tests/mpcorb_test
-	./tests/uncert_test
+	./core/tests/orbit_test
+	./core/tests/mpcorb_test
+	./core/tests/uncert_test
 	./tests/plate_test
 	./tests/astfield_test
 
@@ -158,6 +159,6 @@ uninstall:
 
 clean:
 	rm -rf locale
-	rm -f core/*.o src/*.o $(APP) tests/core_test tests/report_test tests/orbit_test tests/mpcorb_test tests/centroid_test tests/uncert_test tests/plate_test tests/astfield_test tests/make_series
+	rm -f core/*.o src/*.o $(APP) core/erfa/*.o core/tests/core_test core/tests/centroid_test core/tests/orbit_test core/tests/mpcorb_test core/tests/uncert_test tests/report_test tests/plate_test tests/astfield_test tests/make_series
 
 .PHONY: icon install-icon all check test demo install uninstall clean pot update-po

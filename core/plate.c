@@ -1,4 +1,4 @@
-/* Astrographia — plate reduction. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — plate reduction. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "plate.h"
 #include "photband.h"
 #include "gettext.h"

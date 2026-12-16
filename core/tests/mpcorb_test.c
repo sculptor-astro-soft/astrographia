@@ -1,6 +1,6 @@
 /* Known asteroids: parsing of MPCORB / astorb, conversion, search, against JPL Horizons. */
-#include "../core/mpcorb.h"
-#include "../core/orbit.h"
+#include "../mpcorb.h"
+#include "../orbit.h"
 
 #include <math.h>
 #include <stdio.h>

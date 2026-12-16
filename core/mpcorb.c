@@ -1,4 +1,4 @@
-/* Astrographia — known asteroids from MPCORB / astorb. See mpcorb.h.
+/* Sculptor Astro Core — known asteroids from MPCORB / astorb. See mpcorb.h.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "mpcorb.h"
 

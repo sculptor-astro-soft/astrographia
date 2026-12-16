@@ -1,4 +1,4 @@
-/* Astrographia — robust statistics on float pixels (NaN aware).
+/* Sculptor Astro Core — robust statistics on float pixels (NaN aware).
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_STATS_H
 #define AG_STATS_H

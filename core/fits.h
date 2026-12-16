@@ -1,19 +1,12 @@
-/* Astrographia — FITS images: defensive reader, atomic writer, header cards.
- * Part of the Sculptor Astro Soft core shared with Photometria. C99 + libm, no GTK.
+/* Sculptor Astro Core — FITS images: defensive reader, atomic writer, header cards.
+ * C99 + libm, no GTK.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_FITS_H
 #define AG_FITS_H
 
 #include <stddef.h>
 
-#define FITS_CARD 80
-#define FITS_BLOCK 2880
-
-/* Header: the cards exactly as they were read, in order, without END. */
-typedef struct {
-    int n, cap;
-    char (*card)[FITS_CARD + 1];
-} Header;
+#include "fitshdr.h"
 
 /* Image: one plane of float32 pixels. data[y * w + x], x and y from 0.
  * In FITS convention pixel (x, y) here is (x + 1, y + 1), and row 0 is drawn at the bottom. */
@@ -26,24 +19,6 @@ typedef struct {
     int nplanes;          /* NAXIS3 of the source; only the first plane is kept */
     int hdu;              /* which HDU of the file it came from (0 = primary) */
 } Image;
-
-/* The 80 columns of card i (the same macro exists over the Header of Photometria, for the shared code). */
-#define HDR_CARD(h, i) ((h)->card[i])
-
-/* Header */
-void   hdr_init(Header *h);
-void   hdr_free(Header *h);
-int    hdr_copy(Header *dst, const Header *src);
-int    hdr_find(const Header *h, const char *key);                  /* index or -1 */
-int    hdr_get_str(const Header *h, const char *key, char *out, size_t len);   /* 1 if found */
-int    hdr_get_double(const Header *h, const char *key, double *v);
-int    hdr_get_int(const Header *h, const char *key, long *v);
-int    hdr_set_str(Header *h, const char *key, const char *val, const char *comment);
-int    hdr_set_double(Header *h, const char *key, double v, const char *comment);
-int    hdr_set_int(Header *h, const char *key, long v, const char *comment);
-int    hdr_add_history(Header *h, const char *text);
-int    hdr_append_raw(Header *h, const char *card80);
-int    fits_key_valid(const char *key);
 
 /* Image */
 void   image_init(Image *im);

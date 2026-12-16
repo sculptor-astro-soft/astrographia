@@ -1,10 +1,10 @@
-/* Astrographia — world coordinates: gnomonic (TAN) projection with a CD matrix.
+/* Sculptor Astro Core — world coordinates: gnomonic (TAN) projection with a CD matrix.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  * Pixel coordinates here are 0-based (see detect.h); CRPIX in the header is 1-based. */
 #ifndef AG_WCS_H
 #define AG_WCS_H
 
-#include "fits.h"
+#include "fitshdr.h"
 
 typedef struct {
     int valid;

@@ -1,5 +1,5 @@
-/* Astrographia — background, star detection and star measurement.
- * Part of the core shared with Photometria. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
+/* Sculptor Astro Core — background, star detection and star measurement.
+ * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  * Coordinates: x and y from 0, with the centre of the first pixel at (0, 0).
  * Add 1 for the FITS convention (centre of the first pixel at (1, 1)). */
@@ -7,6 +7,7 @@
 #define AG_DETECT_H
 
 #include "fits.h"
+#include "star.h"
 
 /* Background mesh: sigma-clipped median and noise per cell, interpolated between cell centres. */
 typedef struct {
@@ -35,27 +36,6 @@ typedef struct {
 
 void detect_defaults(DetectParams *p);
 void detect_params_from_header(DetectParams *p, const Image *im);   /* gain and saturation */
-
-enum {
-    STAR_SATURATED = 1,   /* a pixel in the aperture reaches the saturation level */
-    STAR_EDGE      = 2,   /* the aperture or the sky annulus leaves the image */
-    STAR_NOFIT     = 4,   /* the Gaussian fit failed; centroid from moments */
-    STAR_ELONGATED = 8,   /* axis ratio above 1.5: blend, trail or bad tracking */
-};
-
-typedef struct {
-    double x, y;          /* centroid */
-    double ex, ey;        /* formal 1-sigma error of the centroid (px), 0 if unknown */
-    double fwhm;          /* mean FWHM (px) */
-    double fwhm_x, fwhm_y;/* along the axes, from the Gaussian fit (or both = fwhm) */
-    double peak;          /* above the background */
-    double flux;          /* net flux in the aperture (data units) */
-    double bg, bgsig;     /* local sky per pixel and its noise */
-    double snr;
-    double rap;           /* aperture radius used (px) */
-    int    npix;          /* pixels above the threshold (0 when measured by hand) */
-    int    flags;
-} Star;
 
 /* Measures a star near (x0, y0): centroid, FWHM, aperture flux and SNR.
  * Returns 0 if a star was measured, -1 if there is nothing there. */

@@ -1,4 +1,4 @@
-/* Astrographia — moving objects. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — moving objects. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "track.h"
 
 #include <math.h>

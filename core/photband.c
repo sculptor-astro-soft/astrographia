@@ -1,4 +1,4 @@
-/* Astrographia — photometric bands. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Sculptor Astro Core — photometric bands. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "photband.h"
 #include "gettext.h"
 

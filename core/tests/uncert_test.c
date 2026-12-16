@@ -1,7 +1,7 @@
 /* Uncertainty ellipses of the known asteroids: U of the MPCORB, CEU of the astorb, covariance of JPL. */
-#include "../core/mpcorb.h"
-#include "../core/sbdb.h"
-#include "../core/timeconv.h"
+#include "../mpcorb.h"
+#include "../sbdb.h"
+#include "../timeconv.h"
 
 #include <math.h>
 #include <stdio.h>
