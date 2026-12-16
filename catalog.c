@@ -15,6 +15,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "sas_compat.h"
 
 #define D2R (M_PI / 180.0)
 
@@ -272,7 +273,7 @@ static char *slurp(const char *path, size_t *len) {
 int cat_load_table(Catalog *c, const char *path, double ra, double dec, double radius, double mb, double mf) {
     char *t = slurp(path, NULL);
     if (!t) return -1;
-    const char *b = strrchr(path, '/');
+    const char *b = sas_last_sep(path);
     snprintf(c->name, sizeof c->name, "%s", b ? b + 1 : path);
     snprintf(c->mag_band, sizeof c->mag_band, "G");
     int vizier = strstr(t, "#RESOURCE") != NULL || strstr(t, "VizieR") != NULL;
@@ -283,19 +284,7 @@ int cat_load_table(Catalog *c, const char *path, double ra, double dec, double r
 
 /* ------------------------------------------------------------------ VizieR */
 
-static int run(char *const argv[]) {
-    pid_t p = fork();
-    if (p < 0) return -1;
-    if (p == 0) {
-        int fd = open("/dev/null", 0);
-        if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
-        execvp(argv[0], argv);
-        _exit(127);
-    }
-    int st;
-    while (waitpid(p, &st, 0) < 0) if (errno != EINTR) return -1;
-    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
-}
+static int run(char *const argv[]) { return sas_run(argv); }   /* sas_compat: fork/exec o CreateProcess */
 
 static void mkdirs(const char *dir) {
     char tmp[4096];
