@@ -1,4 +1,4 @@
-/* Astrographia — are the formal centroid errors honest?
+/* Sculptor Astro Core — are the formal centroid errors honest?
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  * Monte Carlo: one star per stamp, at a random sub-pixel position, with Poisson + read noise,

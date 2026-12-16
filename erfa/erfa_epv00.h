@@ -1,4 +1,4 @@
-/* Astrographia — the Earth and planet ephemerides of ERFA (eraEpv00, eraPlan94), kept as they are in liberfa.
+/* Sculptor Astro Core — the Earth and planet ephemerides of ERFA (eraEpv00, eraPlan94), kept as they are in liberfa.
  * ERFA is distributed under the 3-clause BSD license: see core/erfa/LICENSE. */
 #ifndef AG_ERFA_EPV00_H
 #define AG_ERFA_EPV00_H

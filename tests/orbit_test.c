@@ -1,4 +1,4 @@
-/* Astrographia — tests of the orbit module (no network, no GTK). */
+/* Sculptor Astro Core — tests of the orbit module (no network, no GTK). */
 #include "../orbit.h"
 #include "../erfa/erfa_epv00.h"
 
