@@ -1,5 +1,5 @@
 # Sculptor Astro Core — the C core shared by the desktop apps of Sculptor Astro Soft
-# (Astrographia, Photometria). C99 + libm, no GTK.
+# (Astrometria, Photometria). C99 + libm, no GTK.
 #
 #   make          libsacore.a, for whoever prefers to link it
 #   make check    the tests of the core (each one compiled straight from the sources)

@@ -15,7 +15,7 @@
  * Keywords of other programs that mean the same are read too (EXPOSURE, XPOSURE, ITIME, TIME-OBS, UTSTART, BINX,
  * CCDSUM, PIXSIZE1, CCDTEMP, FILTNAM, OBSTYPE, OBSGEO-B/L/H, LAT-OBS/LONG-OBS, LATITUDE/LONGITUD...).
  *
- * Shared by Astrographia and Photometria, on top of the Header of each one (fitshdr.h, SAC_HOST_HEADER): it only
+ * Shared by Astrometria and Photometria, on top of the Header of each one (fitshdr.h, SAC_HOST_HEADER): it only
  * needs Header with its count n, HDR_CARD(h, i) (the 80 columns of card i), hdr_append_raw and hdr_add_history.
  * C99 + libm.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
@@ -50,7 +50,7 @@ typedef struct {
     char   observer[72], telescope[72];
     double focal_mm, aperture_mm, pixel_um, gain;   /* 0 = not known; pixel after binning, gain e-/ADU */
     int    date_is_mid;     /* the program reads DATE-OBS as the middle of the exposure */
-    char   software[40];    /* "Astrographia 0.9": signs the HISTORY cards */
+    char   software[40];    /* "Astrometria 0.9": signs the HISTORY cards */
 } HfConfig;
 
 void hf_config_init(HfConfig *c);        /* everything unknown */

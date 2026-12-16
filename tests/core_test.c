@@ -1,4 +1,4 @@
-/* Astrographia — tests of the core with synthetic images of known content.
+/* Sculptor Astro Core — tests of the core with synthetic images of known content.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  * Run with: make check */
 #include "../fits.h"
@@ -193,7 +193,7 @@ int main(void) {
     ExpTime et; exposure_times(&a.hdr, 0, &et);
     char iso[40]; fmt_iso(et.jd_mid, iso, sizeof iso, 1);
     CHECK(et.exptime == 60 && !strcmp(iso, "2026-12-01 01:12:30.0"), "mitad de la exposición: %s", iso);
-    hdr_add_history(&a.hdr, "Prueba de Astrographia");
+    hdr_add_history(&a.hdr, "Prueba de Astrometria");
     hdr_set_double(&a.hdr, "PI", M_PI, "una constante");
     CHECK(fits_write(p32, &a, err, sizeof err) == 0, "escribir FITS -32");
     Image b; r = fits_read(p32, &b, err, sizeof err, warn, sizeof warn);
@@ -467,7 +467,7 @@ int main(void) {
     printf("Cabeceras (saneamiento)\n");
     {
         HfConfig cf; hf_config_init(&cf);
-        snprintf(cf.software, sizeof cf.software, "Astrographia 0.9");
+        snprintf(cf.software, sizeof cf.software, "Astrometria 0.9");
         cf.lat = -34.7556; cf.lon = -56.1897; cf.elev = 130;
         snprintf(cf.observer, sizeof cf.observer, "R. Salvo");
         /* MaxIm DL 5 as written at Los Molinos (596 Scheila) */
@@ -498,7 +498,7 @@ int main(void) {
         hf_analyze(&h, 1530, 1020, &cf, &L2);
         CHECK(nchg > 8 && hf_count(&L2, HF_ADD) == 0 && hf_count(&L2, HF_FIX) == 0, "aplicado (%d palabras): la segunda pasada no propone nada (%d, %d)", nchg, hf_count(&L2, HF_ADD), hf_count(&L2, HF_FIX));
         char v[80]; int hist = 0;
-        for (int i = 0; i < h.n; i++) if (!strncmp(h.card[i], "HISTORY Astrographia 0.9", 24)) hist++;
+        for (int i = 0; i < h.n; i++) if (!strncmp(h.card[i], "HISTORY Astrometria 0.9", 23)) hist++;
         CHECK(hist == nchg && hdr_get_str(&h, "UT", v, sizeof v) && !strcmp(v, "07:01:58"), "una línea HISTORY por palabra agregada (%d)", hist);
         hf_list_free(&L); hf_list_free(&L2); hdr_free(&h);
 
