@@ -12,7 +12,7 @@ WARN     = -std=gnu99 -Wall -Wextra -Wno-format-truncation
 AR      ?= ar
 
 SRC = fits.c stats.c detect.c psf.c wcs.c timeconv.c catalog.c match.c plate.c profile.c photband.c track.c \
-      orbit.c hdrfix.c mpcorb.c sbdb.c erfa/epv00.c erfa/plan94.c
+      orbit.c hdrfix.c mpcorb.c sbdb.c sas_compat.c erfa/epv00.c erfa/plan94.c
 OBJ = $(SRC:.c=.o)
 TESTS = tests/core_test tests/centroid_test tests/orbit_test tests/mpcorb_test tests/uncert_test
 
