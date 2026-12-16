@@ -1,4 +1,4 @@
-/* Astrographia — command line without a window.
+/* Astrometria — command line without a window.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "cli.h"
 #include "frame.h"
@@ -22,16 +22,16 @@
 
 static void usage(FILE *o) {
     fprintf(o,
-        _("Astrographia %s — astrometría de imágenes CCD. Sculptor Astro Soft, GPL v3.\n\n"
+        _("Astrometria %s — astrometría de imágenes CCD. Sculptor Astro Soft, GPL v3.\n\n"
         "Uso:\n"
-        "  astrographia [IMAGEN.fits ...]          abre la ventana con esas imágenes\n"
-        "  astrographia --info IMAGEN.fits ...     datos de cada imagen (sin ventana)\n"
-        "  astrographia --detect IMAGEN.fits ...   detecta y mide las estrellas (sin ventana)\n"
-        "  astrographia --solve IMAGEN.fits ...    reduce la placa contra el catálogo (sin ventana)\n"
-        "  astrographia --import-cfg ARCHIVO.cfg   toma la configuración de Astrometrica\n"
-        "  astrographia --fix-header IMAGEN.fits ...  lista lo que se puede completar o corregir en la cabecera\n"
-        "  astrographia --asteroids IMAGEN.fits ...   los asteroides conocidos en el campo de cada imagen (hace falta WCS)\n"
-        "  astrographia --update-asteroids          descarga y prepara las órbitas de los asteroides (MPCORB del MPC)\n\n"
+        "  astrometria [IMAGEN.fits ...]          abre la ventana con esas imágenes\n"
+        "  astrometria --info IMAGEN.fits ...     datos de cada imagen (sin ventana)\n"
+        "  astrometria --detect IMAGEN.fits ...   detecta y mide las estrellas (sin ventana)\n"
+        "  astrometria --solve IMAGEN.fits ...    reduce la placa contra el catálogo (sin ventana)\n"
+        "  astrometria --import-cfg ARCHIVO.cfg   toma la configuración de Astrometrica\n"
+        "  astrometria --fix-header IMAGEN.fits ...  lista lo que se puede completar o corregir en la cabecera\n"
+        "  astrometria --asteroids IMAGEN.fits ...   los asteroides conocidos en el campo de cada imagen (hace falta WCS)\n"
+        "  astrometria --update-asteroids          descarga y prepara las órbitas de los asteroides (MPCORB del MPC)\n\n"
         "Opciones de --asteroids: --mag M (magnitud límite V, 19 por omisión), --orbit F.agorb (también una órbita propia),\n"
         "  --ellipses (las elipses de incertidumbre: U, CEU y covarianza), --sigma 1|3, --jpl (pide la covarianza a JPL).\n"
         "Opciones de --update-asteroids: --source mpcorb|nea|astorb, --file F (un archivo ya descargado, también .gz),\n"
@@ -47,7 +47,7 @@ static void usage(FILE *o) {
         "  --gain G        ganancia en e-/ADU si la cabecera no la trae (1)\n"
         "  --csv ARCHIVO   tabla CSV (\"-\" = salida estándar); con varias imágenes se agrega .N\n"
         "  --mid           DATE-OBS es la mitad de la exposición (por defecto, el comienzo)\n\n"
-        "Opciones de --solve (lo demás sale de ~/.config/astrographia/astrographia.ini):\n"
+        "Opciones de --solve (lo demás sale de ~/.config/astrometria/astrometria.ini):\n"
         "  --order N       orden del ajuste de placa: 1, 2 o 3\n"
         "  --uast DIR      catálogo: paquetes Gaia de Uranographia en DIR\n"
         "  --catalog F     catálogo: tabla CSV/TSV con AR y Dec en grados y magnitud\n"
@@ -123,19 +123,19 @@ static int cli_orbit(int argc, char **argv, const Config *cfg) {
         else if (!strcmp(a, "--out") && more) out = argv[++i];
         else if (!strcmp(a, "--list")) list = 1;
         else if (!strcmp(a, "--obscodes")) refresh = 1;
-        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); free(files); return 2; }
+        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrometria: opción desconocida %s\n\n"), a); usage(stderr); free(files); return 2; }
         else files[nfiles++] = argv[i];
     }
-    if (!nfiles) { fprintf(stderr, _("astrographia: --orbit necesita uno o más reportes\n")); free(files); return 2; }
+    if (!nfiles) { fprintf(stderr, _("astrometria: --orbit necesita uno o más reportes\n")); free(files); return 2; }
     Obs *o = NULL; int n = 0, cap = 0, skipped = 0;
     for (int i = 0; i < nfiles; i++) {
         char err[512] = "";
         int r = obs_read_file(files[i], &o, &n, &cap, &skipped, err, sizeof err);
-        if (r <= 0) fprintf(stderr, "astrographia: %s\n", err);
+        if (r <= 0) fprintf(stderr, "astrometria: %s\n", err);
     }
     free(files);
     if (!n) { free(o); return 1; }
-    if (skipped) fprintf(stderr, _("astrographia: %d renglones de satélite, radar o estación móvil no se usan\n"), skipped);
+    if (skipped) fprintf(stderr, _("astrometria: %d renglones de satélite, radar o estación móvil no se usan\n"), skipped);
     const char **names; int no = obs_objects(o, n, &names);
     if (list) {
         for (int k = 0; k < no; k++) {
@@ -156,8 +156,8 @@ static int cli_orbit(int argc, char **argv, const Config *cfg) {
     for (int i = 0; i < n && !need; i++)
         if (strncmp(o[i].code, "500", 3) && !(own_ok && !strncmp(o[i].code, own.code, 3))) need = 1;
     if (!need) ;
-    else if (obscodes_load(&sites, refresh, err, sizeof err) < 0) fprintf(stderr, _("astrographia: %s; los códigos desconocidos se toman como geocéntricos\n"), err);
-    else if (err[0]) fprintf(stderr, _("astrographia: %s (se usa la lista guardada)\n"), err);
+    else if (obscodes_load(&sites, refresh, err, sizeof err) < 0) fprintf(stderr, _("astrometria: %s; los códigos desconocidos se toman como geocéntricos\n"), err);
+    else if (err[0]) fprintf(stderr, _("astrometria: %s (se usa la lista guardada)\n"), err);
     OrbitJob j;
     int rc = orbit_job_run(&j, o, n, object, &sites, &own, own_ok);
     free(o);
@@ -165,12 +165,12 @@ static int cli_orbit(int argc, char **argv, const Config *cfg) {
         const Site *s = sites_find(&sites, code);
         if (s) j.eph_site = *s;
         else if (own_ok && !strncmp(own.code, code, 3)) j.eph_site = own;
-        else fprintf(stderr, _("astrographia: no conozco el código %s; efemérides para %s\n"), code, j.eph_site.code);
+        else fprintf(stderr, _("astrometria: no conozco el código %s; efemérides para %s\n"), code, j.eph_site.code);
     }
     double jd0 = orbit_job_default_start(&j);
-    if (when && !parse_when(when, &jd0)) fprintf(stderr, _("astrographia: no entiendo la fecha \"%s\"\n"), when);
+    if (when && !parse_when(when, &jd0)) fprintf(stderr, _("astrometria: no entiendo la fecha \"%s\"\n"), when);
     FILE *f = out ? fopen(out, "w") : stdout;
-    if (!f) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), out); orbit_job_free(&j); sites_free(&sites); return 1; }
+    if (!f) { fprintf(stderr, _("astrometria: no se pudo escribir %s\n"), out); orbit_job_free(&j); sites_free(&sites); return 1; }
     orbit_job_report(f, &j, jd0, step / 24.0, rows);
     if (out) { fclose(f); printf("%s: %s\n", out, j.msg); }
     orbit_job_free(&j);
@@ -206,10 +206,10 @@ static int cli_fix_header(int argc, char **argv, const Config *cfg) {
         if (!strcmp(a, "--apply")) { apply = 1; continue; }
         if (!strcmp(a, "--backup")) { backup = 1; continue; }
         if (!strcmp(a, "--only") && i + 1 < argc) { only = argv[++i]; continue; }
-        if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); return 2; }
+        if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrometria: opción desconocida %s\n\n"), a); usage(stderr); return 2; }
         char err[512], warn[512];
         Frame *f = frame_open(a, cfg->date_is_mid, err, sizeof err, warn, sizeof warn);
-        if (!f) { fprintf(stderr, "astrographia: %s: %s\n", a, err); bad++; continue; }
+        if (!f) { fprintf(stderr, "astrometria: %s: %s\n", a, err); bad++; continue; }
         HfList l = {0};
         hf_analyze(&f->im.hdr, f->w, f->h, &hc, &l);
         int nchg = 0;
@@ -230,8 +230,8 @@ static int cli_fix_header(int argc, char **argv, const Config *cfg) {
         }
         if (!nchg) printf(_("  nada que agregar ni corregir\n"));
         else if (apply) {
-            if (backup && hdrfix_file_backup(f->path, err, sizeof err)) { fprintf(stderr, "astrographia: %s: %s\n", f->name, err); bad++; }
-            else if (frame_fix_header(f, &l, hc.software, cfg->date_is_mid, cfg->time_offset, err, sizeof err)) { fprintf(stderr, "astrographia: %s: %s\n", f->name, err); bad++; }
+            if (backup && hdrfix_file_backup(f->path, err, sizeof err)) { fprintf(stderr, "astrometria: %s: %s\n", f->name, err); bad++; }
+            else if (frame_fix_header(f, &l, hc.software, cfg->date_is_mid, cfg->time_offset, err, sizeof err)) { fprintf(stderr, "astrometria: %s: %s\n", f->name, err); bad++; }
             else printf(_("  escritos %d cambios\n"), nchg);
         }
         hf_list_free(&l);
@@ -254,7 +254,7 @@ static int cli_update_asteroids(int argc, char **argv, const Config *cfg) {
         } else if (!strcmp(argv[i], "--file") && i + 1 < argc) file = argv[++i];
         else if (!strcmp(argv[i], "--uncertainties")) unc = 1;
     }
-    char *dir = g_build_filename(g_get_user_data_dir(), "astrographia", NULL);
+    char *dir = g_build_filename(g_get_user_data_dir(), "astrometria", NULL);
     g_mkdir_with_parents(dir, 0755);
     char *dl = NULL;
     if (!file) {
@@ -267,7 +267,7 @@ static int cli_update_asteroids(int argc, char **argv, const Config *cfg) {
         if (!g_spawn_sync(NULL, curl, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_CHILD_INHERITS_STDIN, NULL, NULL, NULL, NULL, &st, &e) || st != 0) {
             if (e) { g_error_free(e); e = NULL; }
             if (!g_spawn_sync(NULL, wget, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL, &st, &e) || st != 0) {
-                fprintf(stderr, _("astrographia: no se pudo descargar %s\n"), config_ast_url(source));
+                fprintf(stderr, _("astrometria: no se pudo descargar %s\n"), config_ast_url(source));
                 if (e) g_error_free(e);
                 g_free(dl); g_free(dir);
                 return 1;
@@ -282,7 +282,7 @@ static int cli_update_asteroids(int argc, char **argv, const Config *cfg) {
     fprintf(stderr, "\n");
     if (dl) { unlink(dl); g_free(dl); }
     g_free(dir);
-    if (n < 0) { fprintf(stderr, "astrographia: %s\n", msg); return 1; }
+    if (n < 0) { fprintf(stderr, "astrometria: %s\n", msg); return 1; }
     printf(_("%ld órbitas en %s\n"), n, unc ? config_unc_path() : config_ast_path());
     return 0;
 }
@@ -301,28 +301,28 @@ static int cli_asteroids(int argc, char **argv, const Config *cfg) {
         else if (!strcmp(argv[i], "--jpl")) ell = jpl = 1;
         else if (!strcmp(argv[i], "--sigma") && i + 1 < argc) ksig = atoi(argv[++i]) == 1 ? 1 : 3;
         else if (!strcmp(argv[i], "--orbit") && i + 1 < argc && nown < 16) {
-            if (orbit_job_load(argv[++i], &own[nown], &sites, &site, site_ok, err, sizeof err)) { fprintf(stderr, "astrographia: %s\n", err); return 1; }
+            if (orbit_job_load(argv[++i], &own[nown], &sites, &site, site_ok, err, sizeof err)) { fprintf(stderr, "astrometria: %s\n", err); return 1; }
             nown++;
         }
     }
     MpcDb db;
     int dbok = mpcorb_open(&db, config_ast_path(), err, sizeof err) == 0;
     if (dbok) mpcorb_open_unc(&db, config_unc_path(), err, sizeof err);
-    if (!dbok && !nown) { fprintf(stderr, _("astrographia: no hay órbitas de asteroides (astrographia --update-asteroids)\n")); return 1; }
+    if (!dbok && !nown) { fprintf(stderr, _("astrometria: no hay órbitas de asteroides (astrometria --update-asteroids)\n")); return 1; }
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
         if (!strcmp(a, "--asteroids")) continue;
         if (!strcmp(a, "--mag") || !strcmp(a, "--orbit") || !strcmp(a, "--sigma")) { i++; continue; }
         if (!strcmp(a, "--ellipses") || !strcmp(a, "--jpl")) continue;
-        if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); return 2; }
+        if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrometria: opción desconocida %s\n\n"), a); usage(stderr); return 2; }
         char warn[512];
         Frame *f = frame_open(a, cfg->date_is_mid, err, sizeof err, warn, sizeof warn);
-        if (!f) { fprintf(stderr, "astrographia: %s: %s\n", a, err); bad++; continue; }
+        if (!f) { fprintf(stderr, "astrometria: %s: %s\n", a, err); bad++; continue; }
         double ra0, dec0;
-        /* only on a reduced image: the plate written by Astrographia (--solve --wcs), not just any WCS */
+        /* only on a reduced image: the plate written by Astrometria (--solve --wcs), not just any WCS */
         frame_plate_from_header(f);
         if (!f->solved || !f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra0, &dec0)) {
-            fprintf(stderr, _("astrographia: %s: sin solución de placa: reducirla antes (astrographia --solve --wcs) y que tenga la hora\n"), a);
+            fprintf(stderr, _("astrometria: %s: sin solución de placa: reducirla antes (astrometria --solve --wcs) y que tenga la hora\n"), a);
             bad++; frame_free(f); continue;
         }
         double rad = 0;
@@ -345,7 +345,7 @@ static int cli_asteroids(int argc, char **argv, const Config *cfg) {
                 char *argvc[] = { "curl", "-s", "-f", "-L", "-o", path, url, NULL };
                 gint st = -1;
                 if (!g_spawn_sync(NULL, argvc, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, NULL, &st, NULL) || st != 0)
-                    fprintf(stderr, _("astrographia: JPL no respondió para %s\n"), q);
+                    fprintf(stderr, _("astrometria: JPL no respondió para %s\n"), q);
                 g_free(path); g_free(esc); g_free(url);
             }
         }
@@ -391,7 +391,7 @@ int cli_main(int argc, char **argv) {
     int mode = 0;   /* 1 info, 2 detect */
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(stdout); return 0; }
-        if (!strcmp(argv[i], "--version")) { printf(_("Astrographia %s\n"), AG_VERSION); return 0; }
+        if (!strcmp(argv[i], "--version")) { printf(_("Astrometria %s\n"), AG_VERSION); return 0; }
         if (!strcmp(argv[i], "--info")) mode = 1;
         if (!strcmp(argv[i], "--detect")) mode = 2;
         if (!strcmp(argv[i], "--solve")) mode = 3;
@@ -405,7 +405,7 @@ int cli_main(int argc, char **argv) {
 
     Config cfg; config_defaults(&cfg);
     char cfgpath[1024];
-    snprintf(cfgpath, sizeof cfgpath, "%s/astrographia/astrographia.ini", g_get_user_config_dir());
+    snprintf(cfgpath, sizeof cfgpath, "%s/astrometria/astrometria.ini", g_get_user_config_dir());
     config_load(&cfg, cfgpath);
     if (mode == 5) return cli_orbit(argc, argv, &cfg);
     if (mode == 6) return cli_fix_header(argc, argv, &cfg);
@@ -435,51 +435,51 @@ int cli_main(int argc, char **argv) {
         else if (!strcmp(a, "--csv") && more) csv = argv[++i];
         else if (!strcmp(a, "--moments")) dp.method = CENTROID_MOMENTS;
         else if (!strcmp(a, "--mid")) mid = 1;
-        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrographia: opción desconocida %s\n\n"), a); usage(stderr); free(files); return 2; }
+        else if (a[0] == '-' && a[1] == '-') { fprintf(stderr, _("astrometria: opción desconocida %s\n\n"), a); usage(stderr); free(files); return 2; }
         else files[nfiles++] = argv[i];
     }
     if (!nfiles) { usage(stderr); free(files); return 2; }
     if (mode == 4) {
         char notes[1024];
         int n = config_import_astrometrica(&cfg, files[0], notes, sizeof notes);
-        if (n < 0) fprintf(stderr, _("astrographia: no se pudo leer %s\n"), files[0]);
+        if (n < 0) fprintf(stderr, _("astrometria: no se pudo leer %s\n"), files[0]);
         free(files);
         if (n < 0) return 1;
-        if (config_save(&cfg, cfgpath)) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), cfgpath); return 1; }
+        if (config_save(&cfg, cfgpath)) { fprintf(stderr, _("astrometria: no se pudo escribir %s\n"), cfgpath); return 1; }
         printf(_("%d valores tomados de Astrometrica y guardados en %s\n%s"), n, cfgpath, notes);
         return 0;
     }
-    if (cfg.order < 1 || cfg.order > 3) { fprintf(stderr, _("astrographia: --order debe ser 1, 2 o 3\n")); free(files); return 2; }
+    if (cfg.order < 1 || cfg.order > 3) { fprintf(stderr, _("astrometria: --order debe ser 1, 2 o 3\n")); free(files); return 2; }
     double hint[2]; int have_hint = 0;
     if (center) {
         char *sp = strpbrk(center + 1, "+-");
         if (sp && parse_sexa(center, &hint[0]) && parse_sexa(sp, &hint[1])) {
             if (strchr(center, ' ') && strchr(center, ' ') < sp) hint[0] *= 15;   /* sexagesimal RA: hours */
             have_hint = 1;
-        } else { fprintf(stderr, _("astrographia: no entiendo --center \"%s\"\n"), center); free(files); return 2; }
+        } else { fprintf(stderr, _("astrometria: no entiendo --center \"%s\"\n"), center); free(files); return 2; }
     }
     CatCache cc; catcache_init(&cc);
-    if (dp.kappa <= 0 || dp.minpix < 1) { fprintf(stderr, _("astrographia: --sigma y --minpix deben ser positivos\n")); free(files); return 2; }
+    if (dp.kappa <= 0 || dp.minpix < 1) { fprintf(stderr, _("astrometria: --sigma y --minpix deben ser positivos\n")); free(files); return 2; }
 
     for (int i = 0; i < nfiles; i++) {
         char err[512], warn[512];
         Frame *f = frame_open(files[i], mid, err, sizeof err, warn, sizeof warn);
-        if (!f) { fprintf(stderr, "astrographia: %s: %s\n", files[i], err); bad++; continue; }
-        if (warn[0]) fprintf(stderr, _("astrographia: %s: aviso: %s\n"), files[i], warn);
+        if (!f) { fprintf(stderr, "astrometria: %s: %s\n", files[i], err); bad++; continue; }
+        if (warn[0]) fprintf(stderr, _("astrometria: %s: aviso: %s\n"), files[i], warn);
         if (mode == 1) info(f);
         else if (mode == 3) {
             frame_retime(f, mid, cfg.time_offset);
             char msg[400];
             /* uncalibrated: calibrate it with Photometria first; reduce it as it is only when asked */
             if (frame_uncalibrated(f->cal) && !uncal) {
-                fprintf(stderr, _("astrographia: %s: sin calibrar (dark, bias u overscan, flat): calibrarla con Photometria, o --uncalibrated "
+                fprintf(stderr, _("astrometria: %s: sin calibrar (dark, bias u overscan, flat): calibrarla con Photometria, o --uncalibrated "
                                   "para reducirla igual\n"), f->name);
                 bad++; frame_free(f); continue;
             }
-            if (frame_uncalibrated(f->cal)) fprintf(stderr, _("astrographia: %s: aviso: se reduce sin calibrar\n"), f->name);
+            if (frame_uncalibrated(f->cal)) fprintf(stderr, _("astrometria: %s: aviso: se reduce sin calibrar\n"), f->name);
             int had_wcs = f->wcs.valid && !wcs_solver(&f->im.hdr);   /* a bare WCS, without plate constants */
             if (reduce_frame(f, &cfg, &cc, have_hint ? hint : NULL, msg, sizeof msg)) {
-                fprintf(stderr, "astrographia: %s: %s\n", f->name, msg); bad++;
+                fprintf(stderr, "astrometria: %s: %s\n", f->name, msg); bad++;
             } else {
                 const Plate *pl = &f->plate;
                 double ra, dec; char a[32], d[32], t[48];
@@ -494,11 +494,11 @@ int cli_main(int argc, char **argv) {
                            pl->nsolar ? _(" de color solar") : "");
                     if (f->phot_note[0]) printf(_("  atención: %s\n"), f->phot_note);
                 }
-                if (logpath && platelog_append(logpath, f, &cc.cat, &cfg)) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), logpath); bad++; }
+                if (logpath && platelog_append(logpath, f, &cc.cat, &cfg)) { fprintf(stderr, _("astrometria: no se pudo escribir %s\n"), logpath); bad++; }
                 /* a WCS that was in the header without plate constants is replaced by the reduced plate */
                 if (save_wcs || had_wcs) {
                     char werr[300];
-                    if (frame_save_wcs(f, cc.cat.name, cc.cat.mag_band, werr, sizeof werr)) { fprintf(stderr, "astrographia: %s: %s\n", f->name, werr); bad++; }
+                    if (frame_save_wcs(f, cc.cat.name, cc.cat.mag_band, werr, sizeof werr)) { fprintf(stderr, "astrometria: %s: %s\n", f->name, werr); bad++; }
                     else printf(had_wcs && !save_wcs ? _("  WCS de la cabecera actualizado con la placa reducida\n") : _("  WCS guardado en la cabecera\n"));
                 }
                 if (show_refs) {
@@ -511,12 +511,12 @@ int cli_main(int argc, char **argv) {
                 }
             }
         } else {
-            if (frame_detect(f, &dp)) { fprintf(stderr, _("astrographia: %s: sin memoria para detectar\n"), files[i]); bad++; frame_free(f); continue; }
+            if (frame_detect(f, &dp)) { fprintf(stderr, _("astrometria: %s: sin memoria para detectar\n"), files[i]); bad++; frame_free(f); continue; }
             if (csv) {
                 char path[4096];
                 if (nfiles > 1 && strcmp(csv, "-")) snprintf(path, sizeof path, "%s.%d", csv, i + 1);
                 else snprintf(path, sizeof path, "%s", csv);
-                if (frame_write_csv(f, path)) { fprintf(stderr, _("astrographia: no se pudo escribir %s\n"), path); bad++; }
+                if (frame_write_csv(f, path)) { fprintf(stderr, _("astrometria: no se pudo escribir %s\n"), path); bad++; }
             }
             if (!csv || strcmp(csv, "-")) {
                 printf(_("%s: %d estrellas, FWHM mediana %.2f px\n"), f->name, f->nstars, f->fwhm);

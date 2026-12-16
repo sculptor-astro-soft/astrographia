@@ -1,4 +1,4 @@
-/* Astrographia — checks before reporting. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — checks before reporting. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "repcheck.h"
 #include "i18n.h"
 #include "../core/timeconv.h"

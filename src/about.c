@@ -10,7 +10,7 @@
 
 /* The programs of Sculptor Observatorium, in the order of the web site. */
 static const struct { const char *id, *name; } SUITE[] = {
-    { "uranographia", "Uranographia" }, { "astrographia", "Astrographia" }, { "heliographia", "Heliographia" },
+    { "uranographia", "Uranographia" }, { "astrometria", "Astrometria" }, { "heliographia", "Heliographia" },
     { "photometria", "Photometria" },   { "ephemerides", "Ephemerides" },   { "mechanica", "Mechanica" },
     { "selenographia", "Selenographia" }, { "planetographia", "Planetographia" }, { "telescopium", "Telescopium" },
 };

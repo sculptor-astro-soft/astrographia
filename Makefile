@@ -1,10 +1,10 @@
-# Astrographia — GTK2 + Cairo. Builds on Slackware 15.0 (gtk+2 2.24) and any Linux with GTK 2.24.
+# Astrometria — GTK2 + Cairo. Builds on Slackware 15.0 (gtk+2 2.24) and any Linux with GTK 2.24.
 PREFIX  ?= /usr/local
-DATADIR ?= $(PREFIX)/share/astrographia
+DATADIR ?= $(PREFIX)/share/astrometria
 LOCALEDIR ?= $(PREFIX)/share/locale
 CC      ?= cc
 CFLAGS  ?= -O2 -g
-WARN     = -std=gnu99 -Wall -Wextra -Wno-format-truncation -DGETTEXT_PACKAGE='"astrographia"' -DLOCALEDIR='"$(LOCALEDIR)"' -DDATADIR='"$(DATADIR)"'
+WARN     = -std=gnu99 -Wall -Wextra -Wno-format-truncation -DGETTEXT_PACKAGE='"astrometria"' -DLOCALEDIR='"$(LOCALEDIR)"' -DDATADIR='"$(DATADIR)"'
 # Without the GTK 2 development files pkg-config returns nothing and the compiler stops at "glib.h: No such file".
 # Better to say what is missing (only "make clean" works without it).
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
@@ -21,13 +21,13 @@ LIBS     = $(shell pkg-config --libs gtk+-2.0) -lm
 
 # Languages: the text in the sources is Spanish; po/<lang>.po translates it (see po/README)
 LINGUAS = en fr pt
-MO      = $(LINGUAS:%=locale/%/LC_MESSAGES/astrographia.mo)
+MO      = $(LINGUAS:%=locale/%/LC_MESSAGES/astrometria.mo)
 
 # core/: Sculptor Astro Core (github.com/sculptor-astro-soft/sculptor-astro-core), a git subtree shared with
 # Photometria; C99 + libm only, no GTK. Its own tests live in core/tests (also: make -C core check)
 CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o core/photband.o core/track.o \
        core/orbit.o core/hdrfix.o core/mpcorb.o core/sbdb.o core/erfa/epv00.o core/erfa/plan94.o
-APP  = astrographia
+APP  = astrometria
 
 all: $(APP) $(MO)
 
@@ -65,16 +65,16 @@ src/tasks.o src/hdrfixui.o src/splash.o src/i18n.o src/app_icon.o src/about.o sr
 src/main.o: src/main.c src/*.h core/*.h
 	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -c -o $@ $<
 
-locale/%/LC_MESSAGES/astrographia.mo: po/%.po
+locale/%/LC_MESSAGES/astrometria.mo: po/%.po
 	@mkdir -p $(dir $@)
 	msgfmt -c -o $@ $<
 
-# po/astrographia.pot from the sources, and the translations brought up to date with it
+# po/astrometria.pot from the sources, and the translations brought up to date with it
 pot:
-	xgettext --from-code=UTF-8 -k_ -kN_ -kg_dngettext:2,3 -kC_:1c,2 --add-comments=TRANSLATORS: --package-name=Astrographia \
-	  --msgid-bugs-address=https://github.com/sculptor-astro-soft/astrographia/issues -o po/astrographia.pot core/*.c src/*.c
+	xgettext --from-code=UTF-8 -k_ -kN_ -kg_dngettext:2,3 -kC_:1c,2 --add-comments=TRANSLATORS: --package-name=Astrometria \
+	  --msgid-bugs-address=https://github.com/sculptor-astro-soft/astrometria/issues -o po/astrometria.pot core/*.c src/*.c
 update-po: pot
-	for l in $(LINGUAS); do msgmerge -q --backup=none -U po/$$l.po po/astrographia.pot; msgattrib --no-obsolete -o po/$$l.po po/$$l.po; done
+	for l in $(LINGUAS); do msgmerge -q --backup=none -U po/$$l.po po/astrometria.pot; msgattrib --no-obsolete -o po/$$l.po po/$$l.po; done
 
 # the tests use only the core: no GTK and no display needed
 core/tests/core_test: core/tests/core_test.c $(CORE)
@@ -114,7 +114,7 @@ check: core/tests/core_test core/tests/centroid_test tests/report_test core/test
 # El mismo nombre que en las demás apps de la familia
 test: check
 
-# a synthetic series to try the program: make demo && ./astrographia demo/*.fits
+# a synthetic series to try the program: make demo && ./astrometria demo/*.fits
 tests/make_series: tests/make_series.c $(CORE)
 	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
 
@@ -128,21 +128,25 @@ install: $(APP) $(MO)
 	install -m 644 data/themes/* $(DESTDIR)$(DATADIR)/themes/
 	install -m 644 data/icons/* $(DESTDIR)$(DATADIR)/icons/
 	for l in $(LINGUAS); do install -d $(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES; \
-	  install -m 644 locale/$$l/LC_MESSAGES/astrographia.mo $(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/; done
+	  install -m 644 locale/$$l/LC_MESSAGES/astrometria.mo $(DESTDIR)$(LOCALEDIR)/$$l/LC_MESSAGES/; done
 	install -d $(DESTDIR)$(DATADIR)/fonts
 	install -m 644 data/fonts/* $(DESTDIR)$(DATADIR)/fonts/
-	sed "s|@DATADIR@|$(DATADIR)|" astrographia.desktop > $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
-	chmod 644 $(DESTDIR)$(PREFIX)/share/applications/astrographia.desktop
+	sed "s|@DATADIR@|$(DATADIR)|" astrometria.desktop > $(DESTDIR)$(PREFIX)/share/applications/astrometria.desktop
+	chmod 644 $(DESTDIR)$(PREFIX)/share/applications/astrometria.desktop
 	$(MAKE) install-icon
 	install -m 755 uninstall.sh $(DESTDIR)$(DATADIR)/uninstall.sh
+	@if [ -z "$(DESTDIR)" ] && [ -x $(PREFIX)/bin/astrographia ]; then \
+	  echo; echo "Aviso: sigue instalada la versión con el nombre anterior (Astrographia)."; \
+	  echo "Para sacarla sin perder la configuración ni las órbitas descargadas:"; \
+	  echo "  $(PREFIX)/share/astrographia/uninstall.sh --keep-data"; echo; fi
 
-# The icon of Astrographia: the drawing of its splash medallion (art/icon, made by `make icon`)
+# The icon of Astrometria: the drawing of its splash medallion (art/icon, made by `make icon`)
 ICON_SIZES = 16 22 24 32 48 64 128 256
 install-icon:
 	for s in $(ICON_SIZES); do install -d $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps; \
-	  install -m 644 art/icon/astrographia-$$s.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps/astrographia.png; done
+	  install -m 644 art/icon/astrometria-$$s.png $(DESTDIR)$(PREFIX)/share/icons/hicolor/$${s}x$${s}/apps/astrometria.png; done
 	install -d $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps
-	install -m 644 art/icon/astrographia.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/
+	install -m 644 art/icon/astrometria.svg $(DESTDIR)$(PREFIX)/share/icons/hicolor/scalable/apps/
 # si ya hay una caché de íconos en este PREFIX, se rehace: con una caché vieja el menú no ve el ícono nuevo
 	if [ -z "$(DESTDIR)" ] && { [ -f $(PREFIX)/share/icons/hicolor/index.theme ] || \
 	     [ -f $(PREFIX)/share/icons/hicolor/icon-theme.cache ]; }; then \
@@ -150,7 +154,7 @@ install-icon:
 
 # Redraws art/icon and src/app_icon_img.h (needs rsvg-convert)
 icon:
-	python3 tools/app_icon.py art/splash/astrographia-cielo.svg astrographia art/icon && mv art/icon/app_icon_img.h src/
+	python3 tools/app_icon.py art/splash/astrometria-cielo.svg astrometria art/icon && mv art/icon/app_icon_img.h src/
 
 # Lo instalado, sin preguntar y sin tocar los archivos del usuario (para eso, ./uninstall.sh).
 # Con un PREFIX en la carpeta personal, deja la carpeta de datos si también tiene archivos del usuario.

@@ -1,4 +1,4 @@
-/* Astrographia — writes a synthetic series of FITS images to try the program:
+/* Astrometria — writes a synthetic series of FITS images to try the program:
  * a star field with a WCS solution, a little tracking drift between frames and a moving asteroid.
  *     make demo        (images in demo/)
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
@@ -108,7 +108,7 @@ int main(int argc, char **argv) {
             hdr_set_str(&im.hdr, "OBJCTRA", a, "nominal RA of the centre");
             hdr_set_str(&im.hdr, "OBJCTDEC", d, "nominal Dec of the centre");
         }
-        hdr_add_history(&im.hdr, "Imagen sintética de Astrographia (tests/make_series.c)");
+        hdr_add_history(&im.hdr, "Imagen sintética de Astrometria (tests/make_series.c)");
         char path[512], err[256];
         snprintf(path, sizeof path, "%s/campo-%03d.fits", dir, f + 1);
         if (fits_write(path, &im, err, sizeof err)) { fprintf(stderr, "%s\n", err); return 1; }

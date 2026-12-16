@@ -1,8 +1,8 @@
-# Astrographia
+# Astrometria
 
 *Astrometry of small Solar System bodies, plate solving and preliminary orbits*
 
-**Astrographia** es astrometría de imágenes CCD y órbitas de asteroides y cometas, para el escritorio (Linux y otros
+**Astrometria** es astrometría de imágenes CCD y órbitas de asteroides y cometas, para el escritorio (Linux y otros
 Unix): reduce la placa, mide las posiciones, arma el reporte al Minor Planet Center y calcula órbitas. El nombre
 viene de la *Carte du Ciel* y del Catálogo Astrográfico, el gran proyecto de astrometría fotográfica que empezó en
 1887.
@@ -11,7 +11,7 @@ Es parte de la suite [Sculptor Observatorium](https://github.com/sculptor-astro-
 Soft, que reúne los programas de escritorio. Está escrita en C con GTK2 y Cairo, sin otras dependencias, y funciona
 bien en una PC con 4 GB de RAM.
 
-**Página oficial:** [sculptor-astro.net/escritorio/astrographia.html](https://sculptor-astro.net/escritorio/astrographia.html)
+**Página oficial:** [sculptor-astro.net/escritorio/astrometria.html](https://sculptor-astro.net/escritorio/astrometria.html)
 
 ## Qué hace (versión 0.10)
 
@@ -39,12 +39,12 @@ Toda medición, reducción y comparación (medir el objeto, seguirlo, el reporte
 identificar, las órbitas propias y la posición prevista de la ventana Órbita) se hace **sobre imágenes con solución
 de placa**: constantes ajustadas contra el catálogo, con sus estrellas de referencia y sus residuos.
 
-- Cuenta como solución de placa la de **Astrographia** (con sus estrellas de referencia y el rms en la cabecera) y
+- Cuenta como solución de placa la de **Astrometria** (con sus estrellas de referencia y el rms en la cabecera) y
   la de **cualquier otro programa** que la haya resuelto contra un catálogo y lo diga en la cabecera:
   astrometry.net, ASTAP, PinPoint (MaxIm), PixInsight (ImageSolver), Siril, SCAMP, PlateSolve, Astrometrica, o
   cualquiera que marque `PLTSOLVD = T`, o que traiga términos de distorsión (SIP, TPV) o las constantes de placa del
   DSS. La línea de información dice de quién es («placa: de ASTAP, orden 1 (la cabecera no trae sus estrellas de
-  referencia ni el rms)»). Una distorsión que Astrographia no lee (TPV, SIP de orden mayor que 3) obliga a reducir.
+  referencia ni el rms)»). Una distorsión que Astrometria no lee (TPV, SIP de orden mayor que 3) obliga a reducir.
 - Un **WCS solo**, sin ninguna señal de haberse resuelto (el que escriben algunas cámaras o programas de adquisición
   con el apuntado de la montura), dice hacia dónde apunta la imagen pero no es una placa: se usa como punto de partida
   de la reducción (el centro y, si Preferencias no tiene la focal o el píxel, la escala). La línea de información lo
@@ -53,11 +53,11 @@ de placa**: constantes ajustadas contra el catálogo, con sus estrellas de refer
 - Al reducir una imagen que traía un WCS solo, **el WCS de la cabecera se reemplaza siempre** por el de la placa
   reducida (aunque esté apagado guardar el WCS en Preferencias), con PLTSOLVD, las constantes, el rms, el punto cero y
   una línea HISTORY que dice que reemplazó al anterior. Si traía la placa de otro programa y se reduce de nuevo con
-  Astrographia, el WCS se escribe según Preferencias, como siempre.
+  Astrometria, el WCS se escribe según Preferencias, como siempre.
 - Si la imagen **no dice a dónde apunta** (ni WCS, ni OBJCTRA/OBJCTDEC ni RA/DEC), se pide el centro aproximado antes
   de reducir, también al reducir toda la serie.
 - Las imágenes **sin calibrar** (sin dark y bias, u overscan, y flat según la cabecera) deberían calibrarse primero con
-  **Photometria** (Calibración → Calibrar imágenes). Al reducirlas, Astrographia avisa y ofrece **Abrir en
+  **Photometria** (Calibración → Calibrar imágenes). Al reducirlas, Astrometria avisa y ofrece **Abrir en
   Photometria** (si está instalada) o **Reducir igual**; la respuesta vale para toda la serie. Por línea de comandos,
   `--solve` no reduce una imagen sin calibrar salvo con `--uncalibrated`.
 - `--asteroids` solo trabaja sobre imágenes reducidas (`--solve --wcs` antes).
@@ -79,13 +79,13 @@ de placa**: constantes ajustadas contra el catálogo, con sus estrellas de refer
   cabecera (ASTGBAND) y en el reporte.
 
 ### Registro y WCS
-- Cada reducción se agrega a **`astrographia.log`**, en la carpeta de las imágenes, como el registro de Astrometrica:
+- Cada reducción se agrega a **`astrometria.log`**, en la carpeta de las imágenes, como el registro de Astrometrica:
   imagen, hora, sitio, escala, centro, catálogo, rms, punto cero, las **constantes de placa** de cada término y **todas
   las estrellas detectadas** con su posición ajustada, magnitud, SNR y FWHM, marcadas como de referencia usada (R),
   rechazada (X) o saturada (S); las de referencia llevan la posición del catálogo y los residuos en AR y Dec.
 - La placa se **guarda en la cabecera de cada imagen como WCS** (TAN, o TAN-SIP para los órdenes 2 y 3), legible por
   DS9, astropy o Aladin, con PLTSOLVD y el rms. Los datos de la imagen no se tocan.
-- Al abrir imágenes que ya tienen una solución de placa (la de Astrographia o la de otro programa, ver arriba),
+- Al abrir imágenes que ya tienen una solución de placa (la de Astrometria o la de otro programa, ver arriba),
   quedan reducidas sin hacer nada, y la serie **se alinea por las placas**, sin detectar ni emparejar estrellas. Un
   WCS solo, sin señal de haberse resuelto, no cuenta: hay que reducir.
 - Las dos cosas se pueden apagar en Preferencias → Reducción (salvo el reemplazo de un WCS solo, sin constantes de
@@ -222,8 +222,8 @@ abrir la serie, la línea de estado dice si hay algo para completar.
 
 La lista agrupa cada cambio por palabra clave, con las imágenes adentro, para tildar o destildar todo junto o
 imagen por imagen. Al escribir, **solo se reescribe la cabecera** (los píxeles quedan iguales byte por byte, por un
-archivo temporal), cada palabra lleva `[Astrographia]` al final del comentario si entra, y una línea HISTORY dice de
-dónde salió: `HISTORY Astrographia 0.9 2026-12-04: AIRMASS added from OBJCTRA, OBJCTDEC, SITELAT, SITELONG, DATE-OBS`.
+archivo temporal), cada palabra lleva `[Astrometria]` al final del comentario si entra, y una línea HISTORY dice de
+dónde salió: `HISTORY Astrometria 0.9 2026-12-04: AIRMASS added from OBJCTRA, OBJCTDEC, SITELAT, SITELONG, DATE-OBS`.
 Opcionalmente guarda antes una copia `.bak` de cada archivo.
 
 ### Asteroides conocidos en el campo (desde la 0.10)
@@ -264,10 +264,10 @@ reporte al MPC.
 
 ### Órbitas propias sobre la imagen (desde la 0.10)
 Una órbita preliminar de Väisälä o de mínimos cuadrados, calculada la noche anterior en la ventana **Órbita**, se guarda
-con **Guardar como…** en la carpeta de órbitas de Astrographia (`~/.local/share/astrographia/orbitas/`), con un nombre
+con **Guardar como…** en la carpeta de órbitas de Astrometria (`~/.local/share/astrometria/orbitas/`), con un nombre
 que dice qué es: el objeto, la fecha de las observaciones, cuántas son, el arco y el método, por ejemplo
 `objeto1_2026-12-05_7obs_arco2.3h_vaisala.agorb` o `X0001_2026-12-04_a_2026-12-05_12obs_arco1.1d_minimos-cuadrados.agorb`.
-El archivo es el informe de la órbita para leer, más un bloque que Astrographia vuelve a leer: el vector de estado, la
+El archivo es el informe de la órbita para leer, más un bloque que Astrometria vuelve a leer: el vector de estado, la
 covarianza y las observaciones.
 
 Con la casilla **Mostrarla sobre las imágenes** (o con **Cargar una órbita propia…**) se dibuja junto con los asteroides
@@ -348,7 +348,7 @@ Preferencias tiene una pestaña por tema: **Sitio** (código MPC del observatori
 opcionalmente la línea TEL, el ACK y un comentario: si TEL queda vacía se arma sola, p. ej. `0.35-m f/3.0 reflector + CCD`),
 **Instrumento** (focal, píxel, saturación, tolerancias), **Catálogo**, **Detección** (umbral, píxeles mínimos, FWHM
 mínima, apertura), **Reducción** (orden del ajuste, residuo máximo, radio de emparejado) y **Tiempo e informe**.
-El botón **Importar de Astrometrica…** lee un archivo `.cfg` de Astrometrica (también `astrographia --import-cfg`).
+El botón **Importar de Astrometrica…** lee un archivo `.cfg` de Astrometrica (también `astrometria --import-cfg`).
 
 ### Lo básico (desde la 0.1)
 Serie de imágenes FITS ordenada por hora, lector FITS propio y desconfiado, visor con niveles y blink, detección de
@@ -359,13 +359,13 @@ nocturna, aspecto clásico Unix y una tecla para cada cosa (F1 las lista).
 
 ### Con la suite
 
-Astrographia se puede instalar sola o junto con las demás apps con el instalador de
+Astrometria se puede instalar sola o junto con las demás apps con el instalador de
 [Sculptor Observatorium](https://github.com/sculptor-astro-soft/observatorium):
 
 ```sh
 git clone https://github.com/sculptor-astro-soft/observatorium.git
 cd observatorium
-./install.sh astrographia          # solo Astrographia; sin nombres, todas las apps
+./install.sh astrometria          # solo Astrometria; sin nombres, todas las apps
 ```
 
 ### Compilar desde el código
@@ -380,7 +380,7 @@ Hace falta GTK 2.24 (con Cairo y Pango), gettext (`msgfmt`) y un compilador de C
 `curl` (o `wget`) se usa para bajar Gaia DR3 de VizieR y la lista de observatorios del MPC.
 
 `make demo` arma en `demo/` una serie sintética de prueba, con un asteroide y su catálogo:
-`./astrographia demo/*.fits`.
+`./astrometria demo/*.fits`.
 
 **Slackware 15.0** (también de 32 bits): en una instalación completa está todo.
 
@@ -388,11 +388,11 @@ Hace falta GTK 2.24 (con Cairo y Pango), gettext (`msgfmt`) y un compilador de C
 
 ```sh
 sudo apt install build-essential pkg-config libgtk2.0-dev gettext git curl
-git clone https://github.com/sculptor-astro-soft/astrographia.git
-cd astrographia
+git clone https://github.com/sculptor-astro-soft/astrometria.git
+cd astrometria
 make
 make test
-sudo make install          # o ./astrographia sin instalar
+sudo make install          # o ./astrometria sin instalar
 ```
 
 **Fedora:** `sudo dnf install gcc make pkgconf-pkg-config gtk2-devel gettext git curl`
@@ -409,16 +409,39 @@ msgfmt --version                      # viene con gettext
 
 Las pruebas (`make test`) no necesitan GTK: alcanza con un compilador de C. `make check` sigue andando: es lo mismo que `make test`.
 
+### Si tenías Astrographia (desde la 0.10)
+
+Astrometria se llamaba **Astrographia** hasta la 0.10. El programa ahora es `astrometria`, y el repositorio es
+`sculptor-astro-soft/astrometria`. Los enlaces viejos de GitHub siguen llevando al nuevo.
+
+- **Tus archivos se mudan solos**. La primera vez que abrís Astrometria, la configuración, los datos y el caché pasan
+  a las carpetas nuevas:
+  - de `~/.config/astrographia` a `~/.config/astrometria`, y `astrographia.ini` pasa a llamarse `astrometria.ini`;
+  - de `~/.local/share/astrographia` a `~/.local/share/astrometria`: las órbitas de los asteroides, tus órbitas
+    propias y la lista de observatorios;
+  - de `~/.cache/astrographia` a `~/.cache/astrometria`.
+
+  En el lugar viejo queda un enlace a la carpeta nueva, así siguen valiendo las rutas guardadas.
+- **El programa viejo hay que sacarlo a mano**. `make install` avisa si lo encuentra. Para sacarlo sin borrar tus
+  archivos, que ya están en las carpetas nuevas:
+
+  ```sh
+  /usr/local/share/astrographia/uninstall.sh --keep-data
+  ```
+- **Las imágenes ya reducidas siguen valiendo**. Las palabras clave `ASTG…` de la cabecera (constantes de placa,
+  punto cero) no cambian de nombre, y la placa se reconoce como de Astrometria. Tampoco cambian los formatos de las
+  órbitas propias (`.agorb`) ni del catálogo de asteroides.
+
 ### Desinstalar
 
 ```sh
 ./uninstall.sh                                   # desde el código fuente
-/usr/local/share/astrographia/uninstall.sh   # sin el código: make install deja una copia
+/usr/local/share/astrometria/uninstall.sh    # sin el código: make install deja una copia
 ```
 
-Borra **solo Astrographia**: el programa, sus datos, las traducciones, la entrada del menú, el ícono y la documentación.
-Después **pregunta si se borran también tus archivos de Astrographia** (`~/.local/share/astrographia`, `~/.config/astrographia`,
-`~/.cache/astrographia`); por omisión se conservan. Si hace falta, pide `sudo` solo; los archivos que borra son los del
+Borra **solo Astrometria**: el programa, sus datos, las traducciones, la entrada del menú, el ícono y la documentación.
+Después **pregunta si se borran también tus archivos de Astrometria** (`~/.local/share/astrometria`, `~/.config/astrometria`,
+`~/.cache/astrometria`); por omisión se conservan. Si hace falta, pide `sudo` solo; los archivos que borra son los del
 usuario que lo llamó.
 
 **Nunca toca lo que comparten todas las apps** (`~/.config/sculptor-astro-soft`: el idioma y el perfil del
@@ -433,25 +456,25 @@ lo instalado.
 ### Línea de comandos
 
 ```sh
-astrographia imagen1.fits imagen2.fits ...      # abre la ventana con la serie
-astrographia --info imagen.fits                  # tamaño, estadística, hora, filtro y WCS
-astrographia --detect imagen.fits                # lista de estrellas en la terminal
-astrographia --detect --csv estrellas.csv *.fits # tablas CSV (estrellas.csv.1, .2, … con varias imágenes)
-astrographia --solve --refs imagen.fits          # reducción de placa y residuos de las estrellas de referencia
-astrographia --import-cfg Astrometrica.cfg       # toma sitio, instrumento y parámetros de Astrometrica
-astrographia --fix-header *.fits                 # lista lo que se puede completar o corregir en las cabeceras
-astrographia --fix-header --apply --backup *.fits  # y lo escribe (solo la cabecera), con copia .bak
-astrographia --solve --wcs --log red.log *.fits  # reduce, guarda el WCS en cada imagen y escribe el registro
-astrographia --orbit noche1.txt noche2.psv       # órbita y efemérides a partir de reportes al MPC
-astrographia --orbit reportes.txt --list         # los objetos que hay en los reportes
-astrographia imagenes*.fits reporte.txt          # abre la serie y deja el reporte listo para la órbita
-astrographia --update-asteroids                  # descarga y prepara las órbitas de los asteroides (MPCORB)
-astrographia --update-asteroids --file MPCORB.DAT.gz  # prepara un archivo ya descargado
-astrographia --asteroids --mag 18 imagen.fits    # los asteroides conocidos del campo (hace falta WCS)
-astrographia --asteroids --orbit X0001.agorb imagen.fits  # y también una órbita propia
-astrographia --asteroids --ellipses --jpl imagen.fits     # con las elipses de incertidumbre (U, CEU, JPL)
-astrographia --solve --uncalibrated --wcs cruda.fits      # reducir una imagen sin calibrar, a sabiendas
-astrographia --update-asteroids --uncertainties --file astorb.dat.gz  # las CEU del astorb, además del MPCORB
+astrometria imagen1.fits imagen2.fits ...      # abre la ventana con la serie
+astrometria --info imagen.fits                  # tamaño, estadística, hora, filtro y WCS
+astrometria --detect imagen.fits                # lista de estrellas en la terminal
+astrometria --detect --csv estrellas.csv *.fits # tablas CSV (estrellas.csv.1, .2, … con varias imágenes)
+astrometria --solve --refs imagen.fits          # reducción de placa y residuos de las estrellas de referencia
+astrometria --import-cfg Astrometrica.cfg       # toma sitio, instrumento y parámetros de Astrometrica
+astrometria --fix-header *.fits                 # lista lo que se puede completar o corregir en las cabeceras
+astrometria --fix-header --apply --backup *.fits  # y lo escribe (solo la cabecera), con copia .bak
+astrometria --solve --wcs --log red.log *.fits  # reduce, guarda el WCS en cada imagen y escribe el registro
+astrometria --orbit noche1.txt noche2.psv       # órbita y efemérides a partir de reportes al MPC
+astrometria --orbit reportes.txt --list         # los objetos que hay en los reportes
+astrometria imagenes*.fits reporte.txt          # abre la serie y deja el reporte listo para la órbita
+astrometria --update-asteroids                  # descarga y prepara las órbitas de los asteroides (MPCORB)
+astrometria --update-asteroids --file MPCORB.DAT.gz  # prepara un archivo ya descargado
+astrometria --asteroids --mag 18 imagen.fits    # los asteroides conocidos del campo (hace falta WCS)
+astrometria --asteroids --orbit X0001.agorb imagen.fits  # y también una órbita propia
+astrometria --asteroids --ellipses --jpl imagen.fits     # con las elipses de incertidumbre (U, CEU, JPL)
+astrometria --solve --uncalibrated --wcs cruda.fits      # reducir una imagen sin calibrar, a sabiendas
+astrometria --update-asteroids --uncertainties --file astorb.dat.gz  # las CEU del astorb, además del MPCORB
 ```
 
 Opciones de `--orbit`: `--object D` (si no, el objeto con más posiciones), `--ephem "2026-12-02 03:00"` (comienzo de
@@ -459,7 +482,7 @@ las efemérides; si no, la noche siguiente a la última posición), `--step H` (
 `--code XXX` (lugar de las efemérides), `--obscodes` (volver a bajar la lista de observatorios) y `--out ARCHIVO`.
 
 Para probar la serie de demostración con su propio catálogo:
-`astrographia --solve demo/*.fits --catalog demo/catalogo.csv`, o en la ventana elegir «Tabla CSV propia» en
+`astrometria --solve demo/*.fits --catalog demo/catalogo.csv`, o en la ventana elegir «Tabla CSV propia» en
 Preferencias → Catálogo.
 
 Opciones de `--detect`: `--sigma K` (umbral, 5), `--minpix N` (5), `--moments` (centroide sin ajuste gaussiano),
@@ -484,19 +507,19 @@ sentido horario y antihorario, **N** pone el norte arriba. **F1** las lista toda
 
 ## Datos y archivos
 
-- `~/.config/astrographia/astrographia.ini`: la configuración (sitio, reporte, instrumento, catálogo, la fuente de las
+- `~/.config/astrometria/astrometria.ini`: la configuración (sitio, reporte, instrumento, catálogo, la fuente de las
   órbitas de asteroides y la lista de órbitas propias que se muestran).
-- `~/.cache/astrographia/`: las estrellas de Gaia DR3 bajadas de VizieR, por campo.
-- `~/.local/share/astrographia/asteroids.bin`: las órbitas de los asteroides ya preparadas (unos 130 MB con el MPCORB
+- `~/.cache/astrometria/`: las estrellas de Gaia DR3 bajadas de VizieR, por campo.
+- `~/.local/share/astrometria/asteroids.bin`: las órbitas de los asteroides ya preparadas (unos 130 MB con el MPCORB
   completo). El archivo descargado se borra después de convertirlo.
-- `~/.local/share/astrographia/asteroids-unc.bin`: las incertidumbres de la otra fuente (U del MPCORB o CEU del
+- `~/.local/share/astrometria/asteroids-unc.bin`: las incertidumbres de la otra fuente (U del MPCORB o CEU del
   astorb), si se descargaron (unos 60 MB).
-- `~/.cache/astrographia/jpl/`: las órbitas con covarianza pedidas a JPL, una por asteroide (`596.json`); se vuelven
+- `~/.cache/astrometria/jpl/`: las órbitas con covarianza pedidas a JPL, una por asteroide (`596.json`); se vuelven
   a pedir después de un mes.
-- `~/.local/share/astrographia/orbitas/`: las órbitas propias (`.agorb`), guardadas desde la ventana Órbita.
-- `~/.local/share/astrographia/ObsCodes.html`: la lista de observatorios del MPC, para las órbitas; se actualiza
+- `~/.local/share/astrometria/orbitas/`: las órbitas propias (`.agorb`), guardadas desde la ventana Órbita.
+- `~/.local/share/astrometria/ObsCodes.html`: la lista de observatorios del MPC, para las órbitas; se actualiza
   junto con las órbitas si tiene más de seis meses.
-- `astrographia.log`, junto a las imágenes: el registro de las reducciones, como el de Astrometrica.
+- `astrometria.log`, junto a las imágenes: el registro de las reducciones, como el de Astrometrica.
 
 El idioma de la interfaz se comparte con las demás apps de la familia, en `~/.config/sculptor-astro-soft/`.
 
@@ -513,12 +536,12 @@ El idioma de la interfaz se comparte con las demás apps de la familia, en `~/.c
 ## Núcleo común
 
 La carpeta `core/` es [**Sculptor Astro Core**](https://github.com/sculptor-astro-soft/sculptor-astro-core), el núcleo
-que Astrographia comparte con Photometria. Incluye FITS, estadística, fondo, detección, medición de estrellas, WCS,
+que Astrometria comparte con Photometria. Incluye FITS, estadística, fondo, detección, medición de estrellas, WCS,
 tiempos, catálogos, emparejado por triángulos y alineado, reducción de placa, órbitas, el catálogo de asteroides
 con sus incertidumbres, las covarianzas de JPL y el saneamiento de cabeceras. Es C99 con libm, sin GTK, y tiene
 sus propias pruebas en `core/tests`, que `make check` corre junto con las de la aplicación.
 
-Está como subárbol de git: viene con el código de Astrographia y no hace falta bajarlo aparte. Los arreglos se hacen
+Está como subárbol de git: viene con el código de Astrometria y no hace falta bajarlo aparte. Los arreglos se hacen
 en el repositorio del núcleo, y se traen con:
 
 ```
@@ -532,13 +555,13 @@ git subtree pull --prefix=core https://github.com/sculptor-astro-soft/sculptor-a
 | 0.1 | Serie FITS, visor, niveles, blink, detección y medición de estrellas, cabecera, visión nocturna |
 | 0.2 | Gaia DR3 (VizieR, paquetes de Uranographia o CSV), reducción de placa de orden 1–3, alineado y animación, medición cuadro por cuadro, reporte MPC (80 columnas y ADES), configuración e importación de Astrometrica |
 | 0.3 | Histograma de Photometria, panel de serie angosto, alineado en la imagen del medio, botón de círculos, ventana de confirmación de cada marca con perfil radial y avisos |
-| 0.4 | Registro de la reducción (astrographia.log), WCS TAN-SIP en la cabecera y alineado por WCS; órbitas: Väisälä para una noche, Gauss y mínimos cuadrados con perturbaciones planetarias para varias, desde mediciones o reportes MPC/ADES; efemérides y posición prevista en la imagen |
+| 0.4 | Registro de la reducción (astrometria.log), WCS TAN-SIP en la cabecera y alineado por WCS; órbitas: Väisälä para una noche, Gauss y mínimos cuadrados con perturbaciones planetarias para varias, desde mediciones o reportes MPC/ADES; efemérides y posición prevista en la imagen |
 | 0.5 | Fotometría en la banda del filtro (G, V, R, I, g, r, i desde Gaia G y BP−RP), estrellas de color solar para el punto cero, aviso de filtros mezclados |
 | 0.6 | Velocidad del blink, aviso de imágenes sin calibrar, panel derecho más angosto |
 | 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
 | 0.8 | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
 | 0.9 | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
-| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; elipses de incertidumbre (U del MPCORB, CEU del astorb, covarianza de JPL, ajuste propio y familia de Väisälä); vista girada 90° y norte arriba; toda comparación sobre imágenes con solución de placa (de Astrographia o de otro programa; un WCS solo se reemplaza al reducir), aviso y Photometria para las sin calibrar |
+| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; elipses de incertidumbre (U del MPCORB, CEU del astorb, covarianza de JPL, ajuste propio y familia de Väisälä); vista girada 90° y norte arriba; toda comparación sobre imágenes con solución de placa (de Astrometria o de otro programa; un WCS solo se reemplaza al reducir), aviso y Photometria para las sin calibrar |
 | 0.11 | Cometas conocidos en el campo (CometEls); objetos móviles: *track & stack* |
 | 0.12 | Búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |

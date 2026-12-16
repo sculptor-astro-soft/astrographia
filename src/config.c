@@ -1,10 +1,12 @@
-/* Astrographia — configuration. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — configuration. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "config.h"
 #include "version.h"
 #include "../core/photband.h"
 #include "i18n.h"
 
 #include <glib.h>
+#include <glib/gstdio.h>
+#include <unistd.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -287,24 +289,24 @@ void config_hfconfig(const Config *c, HfConfig *h) {
     h->gain = c->dp.gain > 0 && c->dp.gain != 1 ? c->dp.gain : 0;
     h->aperture_mm = c->tel_aperture * 1000;
     h->date_is_mid = c->date_is_mid;
-    snprintf(h->software, sizeof h->software, "Astrographia %s", AG_VERSION);
+    snprintf(h->software, sizeof h->software, "Astrometria %s", AG_VERSION);
 }
 
 const char *config_ast_path(void) {
     static char p[1024];
-    if (!p[0]) snprintf(p, sizeof p, "%s/astrographia/asteroids.bin", g_get_user_data_dir());
+    if (!p[0]) snprintf(p, sizeof p, "%s/astrometria/asteroids.bin", g_get_user_data_dir());
     return p;
 }
 
 const char *config_unc_path(void) {
     static char p[1024];
-    if (!p[0]) snprintf(p, sizeof p, "%s/astrographia/asteroids-unc.bin", g_get_user_data_dir());
+    if (!p[0]) snprintf(p, sizeof p, "%s/astrometria/asteroids-unc.bin", g_get_user_data_dir());
     return p;
 }
 
 const char *config_jpl_dir(void) {
     static char p[1024];
-    if (!p[0]) snprintf(p, sizeof p, "%s/astrographia/jpl", g_get_user_cache_dir());
+    if (!p[0]) snprintf(p, sizeof p, "%s/astrometria/jpl", g_get_user_cache_dir());
     return p;
 }
 
@@ -318,4 +320,26 @@ const char *config_ast_url(int source) {
 
 const char *config_ast_name(int source) {
     switch (source) { case 1: return "NEA.txt"; case 2: return "astorb.dat.gz"; default: return "MPCORB.DAT.gz"; }
+}
+
+/* Astrometria se llamaba Astrographia hasta la 0.10. La primera vez que arranca con el nombre nuevo se lleva la
+ * configuración (~/.config), los datos (~/.local/share: órbitas de los asteroides, órbitas propias, ObsCodes) y el
+ * caché (~/.cache: VizieR, JPL) a las carpetas nuevas, y deja en el lugar viejo un enlace a la nueva, así las rutas
+ * guardadas en la configuración (órbitas propias, catálogo propio) siguen valiendo. Si ya existe la carpeta nueva no
+ * toca nada. */
+void config_migrate_old_name(void) {
+    const char *base[3] = { g_get_user_config_dir(), g_get_user_data_dir(), g_get_user_cache_dir() };
+    for (int i = 0; i < 3; i++) {
+        char *old = g_build_filename(base[i], "astrographia", NULL), *neu = g_build_filename(base[i], "astrometria", NULL);
+        if (g_file_test(old, G_FILE_TEST_IS_DIR) && !g_file_test(old, G_FILE_TEST_IS_SYMLINK) &&
+            !g_file_test(neu, G_FILE_TEST_EXISTS) && g_rename(old, neu) == 0) {
+            if (symlink(neu, old) != 0) { /* sin el enlace igual anda: solo las rutas viejas guardadas dejan de valer */ }
+            if (i == 0) {
+                char *ini0 = g_build_filename(neu, "astrographia.ini", NULL), *ini1 = g_build_filename(neu, "astrometria.ini", NULL);
+                if (g_file_test(ini0, G_FILE_TEST_EXISTS) && !g_file_test(ini1, G_FILE_TEST_EXISTS)) g_rename(ini0, ini1);
+                g_free(ini0); g_free(ini1);
+            }
+        }
+        g_free(old); g_free(neu);
+    }
 }

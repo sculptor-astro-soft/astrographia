@@ -1,4 +1,4 @@
-/* Astrographia — plate reduction log (like the Astrometrica .log) and the WCS written into the images.
+/* Astrometria — plate reduction log (like the Astrometrica .log) and the WCS written into the images.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_PLATELOG_H
 #define AG_PLATELOG_H
@@ -10,7 +10,7 @@
  * is a reference star and its residuals. 0 on success. */
 int platelog_append(const char *path, const Frame *f, const Catalog *cat, const Config *c);
 
-/* The log of an image goes to astrographia.log in the folder of the image. */
+/* The log of an image goes to astrometria.log in the folder of the image. */
 void platelog_path_for(const Frame *f, char *out, size_t len);
 
 /* Writes the plate as a TAN-SIP WCS into the header of the image file (the data are not touched),

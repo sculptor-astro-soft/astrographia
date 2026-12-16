@@ -1,4 +1,4 @@
-/* Astrographia — report to the Minor Planet Center. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — report to the Minor Planet Center. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "report.h"
 #include "../core/timeconv.h"
 #include "../core/wcs.h"

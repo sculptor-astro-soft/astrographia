@@ -1,4 +1,4 @@
-/* Astrographia — one image of the series. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — one image of the series. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #define _GNU_SOURCE
 #include "frame.h"
 #include "../core/stats.h"
@@ -143,7 +143,7 @@ int frame_write_csv(const Frame *f, const char *path) {
     FILE *o = strcmp(path, "-") ? fopen(path, "w") : stdout;
     if (!o) return -1;
     int wcs = f->wcs.valid;
-    fprintf(o, "# Astrographia: %s, %d estrellas; x e y en convención FITS (centro del primer píxel = 1,1)\n", f->name, f->nstars);
+    fprintf(o, "# Astrometria: %s, %d estrellas; x e y en convención FITS (centro del primer píxel = 1,1)\n", f->name, f->nstars);
     fprintf(o, "n,x,y,ex,ey,%sflujo,fwhm,fwhm_x,fwhm_y,pico,fondo,ruido_fondo,snr,radio_ap,marcas\n", wcs ? "ar_deg,dec_deg," : "");
     for (int i = 0; i < f->nstars; i++) {
         const Star *s = &f->stars[i];

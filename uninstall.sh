@@ -1,5 +1,5 @@
 #!/bin/sh
-# uninstall.sh — desinstala Astrographia, una app de Sculptor Observatorium (Sculptor Astro Soft).
+# uninstall.sh — desinstala Astrometria, una app de Sculptor Observatorium (Sculptor Astro Soft).
 # © 2026 Santiago Roland, Sculptor Astro Soft. GNU General Public License, versión 3 o posterior.
 #
 # Módulo común de la familia: este archivo es IDÉNTICO en todas las apps salvo las dos líneas APP= y NAME= de
@@ -20,8 +20,8 @@
 # Si el PREFIX no se puede escribir, se vuelve a llamar con sudo; los archivos que se borran son los del usuario
 # que llamó a sudo, no los de root. `make install` deja una copia en PREFIX/share/‹app›/uninstall.sh.
 
-APP=astrographia
-NAME=Astrographia
+APP=astrometria
+NAME=Astrometria
 
 PREFIX=""
 YES=0

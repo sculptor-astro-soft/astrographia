@@ -1,5 +1,5 @@
-/* Astrographia — configuration: site, instrument, catalogue, detection, reduction, report.
- * Kept in ~/.config/astrographia/astrographia.ini. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — configuration: site, instrument, catalogue, detection, reduction, report.
+ * Kept in ~/.config/astrometria/astrometria.ini. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_CONFIG_H
 #define AG_CONFIG_H
 
@@ -33,7 +33,7 @@ typedef struct {
     /* reduction */
     int    order;
     double max_resid, match_radius;
-    int    write_log, save_wcs;   /* astrographia.log next to the images; WCS into the header of each image */
+    int    write_log, save_wcs;   /* astrometria.log next to the images; WCS into the header of each image */
     /* time */
     int    date_is_mid;
     double time_offset;            /* s, added to the times in the header */
@@ -51,7 +51,7 @@ typedef struct {
     char   own_orbits[4096];       /* own orbits shown on the images, paths separated by '\n' */
 } Config;
 
-/* Where the converted orbits are kept: ~/.local/share/astrographia/asteroids.bin */
+/* Where the converted orbits are kept: ~/.local/share/astrometria/asteroids.bin */
 const char *config_ast_path(void);
 const char *config_unc_path(void);     /* the uncertainties of the other catalogue */
 const char *config_jpl_dir(void);      /* the covariances downloaded from JPL */
@@ -82,5 +82,8 @@ void config_tel_line(const Config *c, char *out, size_t len);
 
 /* The band of the photometry of an image with this FILTER (the forced band, or the one of its filter). */
 char config_photo_band(const Config *c, const char *filter);
+
+/* The first run after the rename from Astrographia: moves ~/.config, ~/.local/share and ~/.cache. */
+void config_migrate_old_name(void);
 
 #endif

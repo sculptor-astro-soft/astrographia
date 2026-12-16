@@ -1,4 +1,4 @@
-/* Astrographia — orbit of one object and its report. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — orbit of one object and its report. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "orbreport.h"
 #include "../core/mpcorb.h"
 #include "version.h"
@@ -172,7 +172,7 @@ void orbit_job_ephemeris(FILE *f, OrbitJob *j, double jd0, double step, int nrow
 }
 
 void orbit_job_report(FILE *f, OrbitJob *j, double jd0, double step, int nrows) {
-    fprintf(f, _("Astrographia %s — órbita\n\n"), AG_VERSION);
+    fprintf(f, _("Astrometria %s — órbita\n\n"), AG_VERSION);
     orbit_job_elements(f, j);
     if (j->ok) orbit_job_residuals(f, j);
     if (j->ok && nrows > 0) orbit_job_ephemeris(f, j, jd0, step, nrows);
@@ -184,7 +184,7 @@ void orbit_job_save_block(FILE *f, const OrbitJob *j) {
     if (!j->ok) return;
     const Orbit *o = &j->orb;
     fprintf(f, "\n#AGORB 1\n");
-    fprintf(f, "#program Astrographia %s\n", AG_VERSION);
+    fprintf(f, "#program Astrometria %s\n", AG_VERSION);
     fprintf(f, "#desig %s\n", j->n ? j->o[0].desig : "");
     fprintf(f, "#method %d\n#rms %.4f\n#arc %.6f\n#nobs %d %d\n", o->method, o->rms, o->arc, o->nobs, o->nused);
     fprintf(f, "#H %.3f %d\n", isfinite(o->H) ? o->H : 99.0, o->nH);
@@ -249,7 +249,7 @@ int orbit_job_load(const char *path, OrbitJob *j, const SiteList *sites, const S
     }
     fclose(f);
     if (!in || !have_state) {
-        snprintf(err, errlen, _("%s no tiene una órbita guardada por Astrographia (se guardan desde la ventana Órbita)"), path);
+        snprintf(err, errlen, _("%s no tiene una órbita guardada por Astrometria (se guardan desde la ventana Órbita)"), path);
         orbit_job_free(j);
         return -1;
     }

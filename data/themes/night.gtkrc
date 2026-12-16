@@ -1,4 +1,4 @@
-# Astrographia: night vision. Dark red on black for every window and dialog.
+# Astrometria: night vision. Dark red on black for every window and dialog.
 
 style "ag-night" {
   bg[NORMAL]      = "#120000"

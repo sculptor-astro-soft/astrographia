@@ -1,4 +1,4 @@
-/* Astrographia — reading astrometric reports. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — reading astrometric reports. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "obsparse.h"
 #include "../core/timeconv.h"
 #include "i18n.h"
@@ -293,7 +293,7 @@ int obs_objects(const Obs *o, int n, const char ***names) {
 
 const char *obscodes_path(void) {
     static char p[4096];
-    snprintf(p, sizeof p, "%s/astrographia/ObsCodes.html", g_get_user_data_dir());
+    snprintf(p, sizeof p, "%s/astrometria/ObsCodes.html", g_get_user_data_dir());
     return p;
 }
 
@@ -316,7 +316,7 @@ int obscodes_load(SiteList *l, int download, char *err, size_t errlen) {
     struct stat st;
     if (download || stat(path, &st) || st.st_size < 10000) {
         char dir[4096], tmp[4200];
-        snprintf(dir, sizeof dir, "%s/astrographia", g_get_user_data_dir());
+        snprintf(dir, sizeof dir, "%s/astrometria", g_get_user_data_dir());
         g_mkdir_with_parents(dir, 0755);
         snprintf(tmp, sizeof tmp, "%s.part", path);
         char url[] = "https://www.minorplanetcenter.net/iau/lists/ObsCodes.html";

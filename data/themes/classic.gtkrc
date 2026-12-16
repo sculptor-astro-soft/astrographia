@@ -1,4 +1,4 @@
-# Astrographia: classic Unix look (Motif / NeXTSTEP / Window Maker).
+# Astrometria: classic Unix look (Motif / NeXTSTEP / Window Maker).
 # Flat grey, raised bevels, no gradients, small type.
 
 style "ag-classic" {

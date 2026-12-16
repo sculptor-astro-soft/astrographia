@@ -1,4 +1,4 @@
-/* Astrographia — work in the background: downloads (curl or wget) and long jobs in a thread, shown by a small
+/* Astrometria — work in the background: downloads (curl or wget) and long jobs in a thread, shown by a small
  * indicator at the right of the menu bar: what is going on, a thin bar, and a tick for a few seconds when it ends.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_TASKS_H

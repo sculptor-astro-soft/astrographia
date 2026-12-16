@@ -1,5 +1,5 @@
 /* sculptor_icons — barra de herramientas común a las apps de escritorio de
- * Sculptor Astro Soft (Uranographia, Photometria, Astrographia, Heliographia,
+ * Sculptor Astro Soft (Uranographia, Photometria, Astrometria, Heliographia,
  * Selenographia). Mismo archivo en todas: si se cambia, cambiarlo en todas.
  *
  * Criterio de la familia:

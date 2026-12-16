@@ -1,4 +1,4 @@
-/* Astrographia — catalogue and plate reduction of the images of a series.
+/* Astrometria — catalogue and plate reduction of the images of a series.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_REDUCE_H
 #define AG_REDUCE_H

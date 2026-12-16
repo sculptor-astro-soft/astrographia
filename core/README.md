@@ -1,6 +1,6 @@
 # Sculptor Astro Core
 
-El núcleo en C que comparten las aplicaciones de escritorio de Sculptor Astro Soft: **Astrographia** (astrometría y
+El núcleo en C que comparten las aplicaciones de escritorio de Sculptor Astro Soft: **Astrometria** (antes Astrographia; astrometría y
 órbitas) y **Photometria** (procesamiento y fotometría). Es C99 con libm, sin GTK ni otras dependencias, y se usa
 como subárbol de git dentro de cada aplicación.
 
@@ -35,7 +35,7 @@ como subárbol de git dentro de cada aplicación.
 
 ## Instalar
 
-No se instala solo: va adentro de cada aplicación, en la carpeta `core/` de Astrographia y `core/sac/` de
+No se instala solo: va adentro de cada aplicación, en la carpeta `core/` de Astrometria y `core/sac/` de
 Photometria. Para compilarlo y probarlo por separado:
 
 ```

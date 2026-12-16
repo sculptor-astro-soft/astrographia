@@ -1,4 +1,4 @@
-/* Astrographia — command line without a window. GPL v3 or later. */
+/* Astrometria — command line without a window. GPL v3 or later. */
 #ifndef AG_CLI_H
 #define AG_CLI_H
 

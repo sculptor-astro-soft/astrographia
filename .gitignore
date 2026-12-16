@@ -1,6 +1,6 @@
 *.o
 *.txz
-/astrographia
+/astrometria
 /demo/
 /pkg/
 /tests/make_series
