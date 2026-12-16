@@ -26,7 +26,7 @@ MO      = $(LINGUAS:%=locale/%/LC_MESSAGES/astrometria.mo)
 # core/: Sculptor Astro Core (github.com/sculptor-astro-soft/sculptor-astro-core), a git subtree shared with
 # Photometria; C99 + libm only, no GTK. Its own tests live in core/tests (also: make -C core check)
 CORE = core/fits.o core/stats.o core/detect.o core/psf.o core/wcs.o core/timeconv.o core/catalog.o core/match.o core/plate.o core/profile.o core/photband.o core/track.o \
-       core/orbit.o core/hdrfix.o core/mpcorb.o core/sbdb.o core/erfa/epv00.o core/erfa/plan94.o
+       core/orbit.o core/hdrfix.o core/mpcorb.o core/sbdb.o core/sas_compat.o core/erfa/epv00.o core/erfa/plan94.o
 APP  = astrometria
 
 all: $(APP) $(MO)
@@ -161,8 +161,77 @@ icon:
 uninstall:
 	sh uninstall.sh --prefix $(DESTDIR)$(PREFIX) --keep-data --yes
 
+# ---------------------------------------------------------------- Windows
+# Desde Linux, con MinGW-w64 y la pila de GTK2 para Windows 7 que arma observatorium/windows/build-deps.sh:
+#   make windows WINROOT=…/observatorium/windows/build/i686/root
+# Deja en build-win/ astrometria.exe, las pruebas (build-win/tests/) y las traducciones. El zip con todo lo
+# que hace falta para abrirlo (DLL, tema, fuentes, curl) lo arma observatorium/windows/make-app.sh.
+# core/sas_compat.h entra en todos los archivos con -include: lo de Windows no ensucia el código común.
+# -Wno-format: GCC revisa los formatos con las reglas de msvcrt (sin %zu), pero GLib y libintl usan su propio
+# printf, que sí los entiende; los formatos ya los revisa la compilación de Linux.
+WINHOST ?= i686-w64-mingw32
+WINROOT ?=
+WB      := build-win
+WPKG     = PKG_CONFIG_LIBDIR=$(WINROOT)/lib/pkgconfig PKG_CONFIG_PATH= PKG_CONFIG_SYSROOT_DIR= pkg-config
+WCC      = $(WINHOST)-gcc
+WCFLAGS  = -O2 -g -fno-omit-frame-pointer -std=gnu99 -D_FILE_OFFSET_BITS=64 -D_WIN32_WINNT=0x0601 -DWINVER=0x0601 \
+           -D__USE_MINGW_ANSI_STDIO=1 -mms-bitfields $(if $(filter i686%,$(WINHOST)),-march=i686 -msse2 -mfpmath=sse) \
+           -Wall -Wextra -Wno-format-truncation -Wno-unused-parameter -Wno-format \
+           -DGETTEXT_PACKAGE='"astrometria"' -DLOCALEDIR='"share/locale"' \
+           -Icore/winstub -I$(WINROOT)/include -include core/sas_compat.h
+WGTK     = $$($(WPKG) --cflags gtk+-2.0) -DGLIB_DISABLE_DEPRECATION_WARNINGS
+WLIBS    = -L$(WINROOT)/lib -lintl -lz -lgdi32 -lshell32 -lm
+WGLIB    = $$($(WPKG) --libs glib-2.0)
+WCORE    = $(CORE:%.o=$(WB)/%.o)
+WAPP     = $(APPOBJ:%.o=$(WB)/%.o) $(WB)/src/astrometria-rc.o
+# las pruebas: las del núcleo (core/tests) y las de la app (tests), con lo de la app que usa cada una
+WCORETESTS = core_test centroid_test orbit_test mpcorb_test uncert_test
+WAPPTESTS  = report_test plate_test astfield_test
+W_report_test   = report.o repcheck.o obsparse.o config.o
+W_plate_test    = frame.o platelog.o config.o
+W_astfield_test = astfield.o orbreport.o obsparse.o report.o repcheck.o config.o
+
+windows:
+	@[ -n "$(WINROOT)" ] && [ -f "$(WINROOT)/lib/pkgconfig/gtk+-2.0.pc" ] || { echo "Falta WINROOT: la pila de \
+	observatorium/windows (sh windows/build-deps.sh), por ejemplo WINROOT=…/windows/build/i686/root"; exit 1; }
+	@command -v $(WCC) >/dev/null || { echo "Falta $(WCC) (Debian/Ubuntu: apt install gcc-mingw-w64-i686)"; exit 1; }
+	$(MAKE) $(WB)/$(APP).exe $(WCORETESTS:%=$(WB)/tests/%.exe) $(WAPPTESTS:%=$(WB)/tests/%.exe) \
+	    $(LINGUAS:%=$(WB)/locale/%/LC_MESSAGES/astrometria.mo)
+
+$(WB)/$(APP).exe: $(WCORE) $(WAPP)
+	$(WCC) -mwindows -static-libgcc -o $@ $^ $$($(WPKG) --libs gtk+-2.0) $(WLIBS)
+
+$(WCORETESTS:%=$(WB)/tests/%.exe): $(WB)/tests/%.exe: core/tests/%.c $(WCORE)
+	@mkdir -p $(dir $@)
+	$(WCC) $(WCFLAGS) -static-libgcc -o $@ $^ $(WLIBS)
+
+.SECONDEXPANSION:
+$(WAPPTESTS:%=$(WB)/tests/%.exe): $(WB)/tests/%.exe: tests/%.c $(WCORE) $$(addprefix $(WB)/src/,$$(W_$$*))
+	@mkdir -p $(dir $@)
+	$(WCC) $(WCFLAGS) $(WGTK) -static-libgcc -o $@ $^ $(WGLIB) $(WLIBS)
+
+$(WB)/core/%.o: core/%.c core/*.h
+	@mkdir -p $(dir $@)
+	$(WCC) $(WCFLAGS) -c -o $@ $<
+
+$(WB)/core/erfa/%.o: core/erfa/%.c core/erfa/erfa_epv00.h
+	@mkdir -p $(dir $@)
+	$(WCC) $(WCFLAGS) -w -c -o $@ $<
+
+$(WB)/src/%.o: src/%.c src/*.h core/*.h
+	@mkdir -p $(dir $@)
+	$(WCC) $(WCFLAGS) $(WGTK) -c -o $@ $<
+
+$(WB)/src/astrometria-rc.o: src/astrometria.rc art/icon/astrometria.ico
+	@mkdir -p $(dir $@)
+	$(WINHOST)-windres -I. -o $@ $<
+
+$(WB)/locale/%/LC_MESSAGES/astrometria.mo: po/%.po
+	@mkdir -p $(dir $@)
+	msgfmt -c -o $@ $<
+
 clean:
-	rm -rf locale
+	rm -rf locale $(WB)
 	rm -f core/*.o src/*.o $(APP) core/erfa/*.o core/tests/core_test core/tests/centroid_test core/tests/orbit_test core/tests/mpcorb_test core/tests/uncert_test tests/report_test tests/plate_test tests/astfield_test tests/make_series
 
-.PHONY: icon install-icon all check test demo install uninstall clean pot update-po
+.PHONY: icon install-icon all check test demo install uninstall clean pot update-po windows

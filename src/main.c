@@ -36,6 +36,7 @@
 #include "sculptor_icons.h"
 #include "splash_img.h"
 #include "i18n.h"
+#include "../core/sas_compat.h"
 
 #ifndef DATADIR
 #define DATADIR "/usr/local/share/astrometria"
@@ -6092,11 +6093,18 @@ static void find_datadir(const char *argv0) {
     char *dir = g_path_get_dirname(argv0);
     char *cand = g_build_filename(dir, "data", "themes", "night.gtkrc", NULL);
     if (g_file_test(cand, G_FILE_TEST_EXISTS)) { char *d = g_build_filename(dir, "data", NULL); g_strlcpy(A.datadir, d, sizeof A.datadir); g_free(d); }
-    else g_strlcpy(A.datadir, DATADIR, sizeof A.datadir);
+    else {
+        char top[1024];                 /* Windows: …\share\astrometria, junto a bin\ */
+        if (sas_prog_dir(top, sizeof top)) g_snprintf(A.datadir, sizeof A.datadir, "%s\\share\\astrometria", top);
+        else g_strlcpy(A.datadir, DATADIR, sizeof A.datadir);
+    }
     g_free(cand); g_free(dir);
 }
 
 int main(int argc, char **argv) {
+    sas_crash_handler("astrometria");   /* Windows: si se cae, dice dónde */
+    sas_args_utf8(&argc, &argv);         /* Windows: los nombres de archivo con tildes, en UTF-8 */
+    sas_attach_console();                /* Windows: el modo de línea de comandos escribe en la consola */
     config_migrate_old_name();      /* antes Astrographia: se lleva la configuración y los datos */
     i18n_init(LOCALEDIR);
     int r = cli_main(argc, argv);

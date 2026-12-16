@@ -333,7 +333,9 @@ void config_migrate_old_name(void) {
         char *old = g_build_filename(base[i], "astrographia", NULL), *neu = g_build_filename(base[i], "astrometria", NULL);
         if (g_file_test(old, G_FILE_TEST_IS_DIR) && !g_file_test(old, G_FILE_TEST_IS_SYMLINK) &&
             !g_file_test(neu, G_FILE_TEST_EXISTS) && g_rename(old, neu) == 0) {
+#ifndef _WIN32                    /* en Windows no hubo Astrographia: no hay nada viejo que enlazar */
             if (symlink(neu, old) != 0) { /* sin el enlace igual anda: solo las rutas viejas guardadas dejan de valer */ }
+#endif
             if (i == 0) {
                 char *ini0 = g_build_filename(neu, "astrographia.ini", NULL), *ini1 = g_build_filename(neu, "astrometria.ini", NULL);
                 if (g_file_test(ini0, G_FILE_TEST_EXISTS) && !g_file_test(ini1, G_FILE_TEST_EXISTS)) g_rename(ini0, ini1);

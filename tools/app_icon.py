@@ -6,7 +6,8 @@ ring: only the picture inside, cut to a circle, so at taskbar sizes the drawing 
 Every size is rendered from the vector drawing, not scaled down from a big PNG.
 
 Usage: tools/app_icon.py MEDALLION.svg NAME OUTDIR
-   ->  OUTDIR/NAME-<size>.png, OUTDIR/NAME.svg (the scalable icon) and OUTDIR/app_icon_img.h
+   ->  OUTDIR/NAME-<size>.png, OUTDIR/NAME.svg (the scalable icon), OUTDIR/NAME.ico (Windows)
+       and OUTDIR/app_icon_img.h
 Needs rsvg-convert.  The same file in every app.
 """
 import os
@@ -16,6 +17,7 @@ import sys
 
 SIZES = (16, 22, 24, 32, 48, 64, 128, 256)
 EMBED = (16, 24, 32, 48, 64, 128)          # the ones compiled into the program
+ICO = (16, 24, 32, 48, 64, 256)            # the ones in the Windows .ico
 CX = CY = 168.0                            # centre of the medallion in its 336 frame
 R = 132.0                                  # radius of the picture inside the ring
 
@@ -35,6 +37,19 @@ def icon_svg(medallion):
     return t.replace("</svg>", "</g></svg>")
 
 
+def write_ico(pngs, path):
+    """A Windows .ico with the PNGs inside (Windows Vista and later read them; 256 is written as 0)."""
+    import struct
+    blobs = [(s, open(pngs[s], "rb").read()) for s in ICO]
+    out = struct.pack("<HHH", 0, 1, len(blobs))
+    off = 6 + 16 * len(blobs)
+    for s, b in blobs:
+        out += struct.pack("<BBBBHHII", s % 256, s % 256, 0, 0, 1, 32, len(b), off)
+        off += len(b)
+    with open(path, "wb") as f:
+        f.write(out + b"".join(b for _, b in blobs))
+
+
 def main(medallion, name, outdir):
     os.makedirs(outdir, exist_ok=True)
     scalable = os.path.join(outdir, f"{name}.svg")
@@ -44,6 +59,7 @@ def main(medallion, name, outdir):
         png = os.path.join(outdir, f"{name}-{s}.png")
         subprocess.run(["rsvg-convert", "-w", str(s), "-h", str(s), "-o", png, scalable], check=True)
         pngs[s] = png
+    write_ico(pngs, os.path.join(outdir, f"{name}.ico"))
     with open(os.path.join(outdir, "app_icon_img.h"), "w") as f:
         f.write(f"/* Window icon ({os.path.basename(medallion)} without its ring) at several sizes, "
                 "compiled in by tools/app_icon.py; generated, do not edit */\n")

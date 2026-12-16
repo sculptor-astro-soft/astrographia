@@ -13,6 +13,7 @@
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
+#include "sas_compat.h"
 
 #if defined(__GNUC__) && __GNUC__ >= 7
 #pragma GCC diagnostic ignored "-Wformat-truncation"
@@ -274,22 +275,14 @@ static long convert_any(const char *in, const char *out, int unc_only, int (*pro
     FILE *f;
     int piped = 0;
     if (ends_with(in, ".gz")) {
-        /* the name goes between single quotes: a quote in it is closed, escaped and reopened */
-        size_t L = strlen(in) * 4 + 32;
-        char *cmd = malloc(L);
-        if (!cmd) return -1;
-        char *p = cmd + sprintf(cmd, "gzip -dc '");
-        for (const char *s = in; *s; s++) { if (*s == '\'') { memcpy(p, "'\\''", 4); p += 4; } else *p++ = *s; }
-        strcpy(p, "' 2>/dev/null");
-        f = popen(cmd, "r");
-        free(cmd);
+        f = sas_gunzip_open(in);         /* gzip -dc, o zlib en Windows */
         piped = 1;
     } else f = fopen(in, "r");
     if (!f) { snprintf(msg, msglen, "%s: %s", in, strerror(errno)); return -1; }
     char tmp[4096];
     snprintf(tmp, sizeof tmp, "%s.tmp", out);
     FILE *o = fopen(tmp, "wb");
-    if (!o) { snprintf(msg, msglen, "%s: %s", tmp, strerror(errno)); if (piped) pclose(f); else fclose(f); return -1; }
+    if (!o) { snprintf(msg, msglen, "%s: %s", tmp, strerror(errno)); if (piped) sas_gunzip_close(f); else fclose(f); return -1; }
     FileHead hd;
     memset(&hd, 0, sizeof hd);
     memcpy(hd.magic, unc_only ? MAGIC_UNC : MAGIC, 8);
@@ -333,7 +326,7 @@ static long convert_any(const char *in, const char *out, int unc_only, int (*pro
             if (!ep_cnt[k]) { ep_val[k] = r.epoch; ep_cnt[k] = 1; break; }
         }
     }
-    int st = piped ? pclose(f) : fclose(f);
+    int st = piped ? sas_gunzip_close(f) : fclose(f);
     if (piped && st != 0 && !cancelled && count == 0) snprintf(msg, msglen, "gzip: %s", in);
     if (unc_only && !cancelled && count > 0) {
         qsort(ua, (size_t)count, sizeof *ua, unc_cmp);

@@ -8,11 +8,14 @@
 #include "splash.h"
 #include "i18n.h"
 #include <math.h>
-#include <fontconfig/fontconfig.h>
 #include <pango/pangocairo.h>
+#ifndef _WIN32
+#include <fontconfig/fontconfig.h>
 #include <pango/pangofc-fontmap.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
+#include "../core/sas_compat.h"
 
 static GtkWidget *win, *area;
 static GdkPixbuf *logo;
@@ -52,22 +55,32 @@ static void load_fonts(void) {
     static const char *files[] = { "MarcellusSC-Regular.ttf", "EBGaramond-Italic.ttf" };
     char *exe = g_file_read_link("/proc/self/exe", NULL);
     char *exedir = exe ? g_path_get_dirname(exe) : g_strdup(".");
-    char *dirs[3] = { g_build_filename(DATADIR, "fonts", NULL),
+    char top[1024];
+    char *dirs[3] = { sas_prog_dir(top, sizeof top) ? g_build_filename(top, "share", "astrometria", "fonts", NULL)
+                                                    : g_build_filename(DATADIR, "fonts", NULL),
                       g_build_filename(exedir, "data", "fonts", NULL),
                       g_build_filename("data", "fonts", NULL) };
     gboolean any = FALSE;
     for (size_t f = 0; f < G_N_ELEMENTS(files); f++)
         for (int d = 0; d < 3; d++) {
             char *path = g_build_filename(dirs[d], files[f], NULL);
+#ifdef _WIN32                     /* solo para este proceso, como con fontconfig */
+            gboolean ok = g_file_test(path, G_FILE_TEST_IS_REGULAR) && sas_add_font(path);
+#else
             gboolean ok = g_file_test(path, G_FILE_TEST_IS_REGULAR) &&
                           FcConfigAppFontAddFile(FcConfigGetCurrent(), (const FcChar8 *)path);
+#endif
             g_free(path);
             if (ok) { any = TRUE; break; }
         }
+#ifndef _WIN32
     if (any) {
         PangoFontMap *fm = pango_cairo_font_map_get_default();
         if (PANGO_IS_FC_FONT_MAP(fm)) pango_fc_font_map_config_changed(PANGO_FC_FONT_MAP(fm));
     }
+#else
+    (void)any;
+#endif
     for (int d = 0; d < 3; d++) g_free(dirs[d]);
     g_free(exedir); g_free(exe);
 }

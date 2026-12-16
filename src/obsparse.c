@@ -14,6 +14,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "../core/sas_compat.h"
 
 static int b62(char c) {
     if (c >= '0' && c <= '9') return c - '0';
@@ -297,19 +298,7 @@ const char *obscodes_path(void) {
     return p;
 }
 
-static int run(char *const argv[]) {
-    pid_t p = fork();
-    if (p < 0) return -1;
-    if (p == 0) {
-        int fd = open("/dev/null", O_RDWR);
-        if (fd >= 0) { dup2(fd, 1); dup2(fd, 2); }
-        execvp(argv[0], argv);
-        _exit(127);
-    }
-    int st;
-    while (waitpid(p, &st, 0) < 0) if (errno != EINTR) return -1;
-    return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
-}
+static int run(char *const argv[]) { return sas_run(argv); }   /* sas_compat: fork/exec o CreateProcess */
 
 int obscodes_load(SiteList *l, int download, char *err, size_t errlen) {
     const char *path = obscodes_path();
