@@ -1,4 +1,4 @@
-/* Astrographia — reading astrometric reports (MPC 80 columns, ADES PSV) for the orbit fit.
+/* Astrometria — reading astrometric reports (MPC 80 columns, ADES PSV) for the orbit fit.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_OBSPARSE_H
 #define AG_OBSPARSE_H
@@ -20,7 +20,7 @@ int  obs_from_meas(const Meas *m, int nm, const char *code, Obs **o, int *n, int
 /* Distinct designations, in order of appearance (the caller frees the array, not the strings it points into). */
 int  obs_objects(const Obs *o, int n, const char ***names);
 
-/* The MPC list of observatory codes, in ~/.local/share/astrographia/ObsCodes.html; downloaded with curl or wget
+/* The MPC list of observatory codes, in ~/.local/share/astrometria/ObsCodes.html; downloaded with curl or wget
  * when asked (download = 1) or missing. Returns how many sites it has, -1 if none. */
 int  obscodes_load(SiteList *l, int download, char *err, size_t errlen);
 const char *obscodes_path(void);

@@ -1,4 +1,4 @@
-/* Astrographia — plate reduction log and WCS in the images. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — plate reduction log and WCS in the images. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "platelog.h"
 #include "../core/photband.h"
 #include "version.h"
@@ -13,8 +13,8 @@
 
 void platelog_path_for(const Frame *f, char *out, size_t len) {
     const char *slash = strrchr(f->path, '/');
-    if (slash) snprintf(out, len, "%.*s/astrographia.log", (int)(slash - f->path), f->path);
-    else snprintf(out, len, "astrographia.log");
+    if (slash) snprintf(out, len, "%.*s/astrometria.log", (int)(slash - f->path), f->path);
+    else snprintf(out, len, "astrometria.log");
 }
 
 static const char *TERM[] = { "1", "u", "v", "u²", "u·v", "v²", "u³", "u²·v", "u·v²", "v³" };
@@ -28,7 +28,7 @@ int platelog_append(const char *path, const Frame *f, const Catalog *cat, const 
     time_t t = time(NULL);
     strftime(now, sizeof now, "%Y-%m-%d %H:%M:%S UTC", gmtime(&t));
     fprintf(o, "================================================================================\n");
-    fprintf(o, _("Astrographia %s — reducción de placa — %s\n\n"), AG_VERSION, now);
+    fprintf(o, _("Astrometria %s — reducción de placa — %s\n\n"), AG_VERSION, now);
     fprintf(o, _("Imagen          %s\n"), f->path);
     if (f->have_time) {
         fmt_iso(f->et.jd_mid, tm, sizeof tm, 2);
@@ -110,10 +110,10 @@ int frame_save_wcs(Frame *f, const char *catname, const char *band_unused, char 
     /* PLTSOLVD is logical in MaxIm: write it as such */
     {
         int i = hdr_find(&add, "PLTSOLVD");
-        if (i >= 0) { char c[81]; snprintf(c, sizeof c, "%-8s= %20s / %-47s", "PLTSOLVD", "T", "plate solved by Astrographia"); memcpy(add.card[i], c, 80); }
+        if (i >= 0) { char c[81]; snprintf(c, sizeof c, "%-8s= %20s / %-47s", "PLTSOLVD", "T", "plate solved by Astrometria"); memcpy(add.card[i], c, 80); }
     }
-    hdr_set_int(&add, "ASTGORD", f->plate.order, "Astrographia: order of the plate fit");
-    hdr_set_int(&add, "ASTGNREF", f->plate.nused, "Astrographia: reference stars used");
+    hdr_set_int(&add, "ASTGORD", f->plate.order, "Astrometria: order of the plate fit");
+    hdr_set_int(&add, "ASTGNREF", f->plate.nused, "Astrometria: reference stars used");
     hdr_set_double(&add, "ASTGRMSA", floor(f->plate.rms_ra * 1000 + 0.5) / 1000, "[arcsec] rms of the fit in RA");
     hdr_set_double(&add, "ASTGRMSD", floor(f->plate.rms_dec * 1000 + 0.5) / 1000, "[arcsec] rms of the fit in Dec");
     if (f->plate.nzp) {
@@ -123,13 +123,13 @@ int frame_save_wcs(Frame *f, const char *catname, const char *band_unused, char 
     }
     if (catname && *catname) hdr_set_str(&add, "ASTGCAT", catname, "reference catalogue");
     char hist[160];
-    snprintf(hist, sizeof hist, "Astrographia %s: plate order %d, %d ref. stars, rms %.2f/%.2f arcsec", AG_VERSION,
+    snprintf(hist, sizeof hist, "Astrometria %s: plate order %d, %d ref. stars, rms %.2f/%.2f arcsec", AG_VERSION,
              f->plate.order, f->plate.nused, f->plate.rms_ra, f->plate.rms_dec);
     hdr_add_history(&add, hist);
     {   /* say it when it replaces a WCS that came without plate constants */
         long n0 = 0;
         if (f->wcs.valid && !(hdr_get_int(&f->im.hdr, "ASTGNREF", &n0) && n0 > 0))
-            hdr_add_history(&add, "Astrographia: this WCS replaces the one in the header, which had no plate constants");
+            hdr_add_history(&add, "Astrometria: this WCS replaces the one in the header, which had no plate constants");
     }
     int r = fits_update_header(f->path, f->im.hdu, drop, &add, err, errlen);
     if (r == 0) {
@@ -167,7 +167,7 @@ static int hdr_text_has(const Header *h, const char *w) {
 const char *wcs_solver(const Header *h) {
     long n = 0;
     char v[72];
-    if (hdr_get_int(h, "ASTGNREF", &n) && n > 0) return "Astrographia";
+    if (hdr_get_int(h, "ASTGNREF", &n) && n > 0) return "Astrometria";
     /* the programs that solve the plate against a catalogue and say so in the header */
     static const struct { const char *text, *name; } T[] = {
         { "Astrometry.net", "astrometry.net" }, { "ASTAP", "ASTAP" }, { "PinPoint", "PinPoint" },
@@ -189,7 +189,7 @@ const char *wcs_solver(const Header *h) {
 
 int frame_plate_from_header(Frame *f) {
     if (!f->wcs.valid) return 0;
-    /* a plate solved against a catalogue counts, by Astrographia or by another program that says so; a bare WCS
+    /* a plate solved against a catalogue counts, by Astrometria or by another program that says so; a bare WCS
      * (from the camera or the acquisition, with the pointing of the mount) only says where the image points, and is
      * the start of the reduction */
     const char *by = wcs_solver(&f->im.hdr);
@@ -198,7 +198,7 @@ int frame_plate_from_header(Frame *f) {
         return 0;
     }
     if (f->wcs.distorted) {
-        snprintf(f->solve_msg, sizeof f->solve_msg, _("placa de %s con una distorsión que Astrographia no lee (TPV o SIP de orden > 3): hay que reducir"), by);
+        snprintf(f->solve_msg, sizeof f->solve_msg, _("placa de %s con una distorsión que Astrometria no lee (TPV o SIP de orden > 3): hay que reducir"), by);
         return 0;
     }
     snprintf(f->plate_by, sizeof f->plate_by, "%s", by);

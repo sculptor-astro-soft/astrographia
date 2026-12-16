@@ -1,4 +1,4 @@
-/* Astrographia — catalogue and plate reduction of a series. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
+/* Astrometria — catalogue and plate reduction of a series. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "reduce.h"
 #include "i18n.h"
 
@@ -43,7 +43,7 @@ int reduce_catalog(CatCache *cc, const Config *c, const Frame *f, double ra, dou
         if (n < 0) { snprintf(err, errlen, _("no se pudo leer %s"), c->csv_path); return -1; }
     } else {
         char dir[1024];
-        snprintf(dir, sizeof dir, "%s/astrographia/vizier", g_get_user_cache_dir());
+        snprintf(dir, sizeof dir, "%s/astrometria/vizier", g_get_user_cache_dir());
         n = cat_fetch_gaia(&cc->cat, c->vizier, dir, ra, dec, R, c->mag_bright, c->mag_faint, c->timeout, err, errlen);
         if (n < 0) return -1;
     }

@@ -1,4 +1,4 @@
-/* Astrographia — tests of the MPC report formats. GPL v3 or later. */
+/* Astrometria — tests of the MPC report formats. GPL v3 or later. */
 #include "../src/report.h"
 #include "../src/obsparse.h"
 #include "../src/repcheck.h"

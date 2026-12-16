@@ -1,4 +1,4 @@
-/* Astrographia — measurements of moving objects and the report to the Minor Planet Center.
+/* Astrometria — measurements of moving objects and the report to the Minor Planet Center.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_REPORT_H
 #define AG_REPORT_H

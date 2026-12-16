@@ -1,4 +1,4 @@
-/* Astrographia — tests of the own orbits and the identification (no network, no GTK). */
+/* Astrometria — tests of the own orbits and the identification (no network, no GTK). */
 #include "../src/astfield.h"
 #include "../src/orbreport.h"
 #include "../core/timeconv.h"

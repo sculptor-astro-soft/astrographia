@@ -1,4 +1,4 @@
-/* Astrographia — astrometry of CCD images. Main window (GTK 2.24 + Cairo).
+/* Astrometria — astrometry of CCD images. Main window (GTK 2.24 + Cairo).
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  * Version 0.1: series of FITS images, viewer with levels, star detection and measurement,
@@ -38,7 +38,7 @@
 #include "i18n.h"
 
 #ifndef DATADIR
-#define DATADIR "/usr/local/share/astrographia"
+#define DATADIR "/usr/local/share/astrometria"
 #endif
 
 enum { PRESET_AUTO, PRESET_FAINT, PRESET_BRIGHT, PRESET_MINMAX, PRESET_MANUAL };
@@ -185,7 +185,7 @@ static int frame_ready(Frame *f) {
 
 /* ------------------------------------------------------------------ settings and themes */
 
-static void settings_path(char *path, size_t len) { g_snprintf(path, len, "%s/astrographia.ini", A.confdir); }
+static void settings_path(char *path, size_t len) { g_snprintf(path, len, "%s/astrometria.ini", A.confdir); }
 
 static void load_settings(void) {
     char path[1100]; settings_path(path, sizeof path);
@@ -841,7 +841,7 @@ static void show_frame(int i) {
     update_frame_info();
     select_series_row(i);
     update_sensitivity();
-    { char *tt = g_strdup_printf("Sculptor Astrographia — %s", f->name); gtk_window_set_title(GTK_WINDOW(A.win), tt); g_free(tt); }
+    { char *tt = g_strdup_printf("Sculptor Astrometria — %s", f->name); gtk_window_set_title(GTK_WINDOW(A.win), tt); g_free(tt); }
     rerender();
     if (A.mouse_in) schedule_measure();
 }
@@ -1081,7 +1081,7 @@ static void close_frame(int i) {
           A.updating = 1; gtk_toggle_action_set_active(t, FALSE); A.updating = 0; }
         fill_header(); fill_stars(); fill_refs(); update_frame_info();
         set_info(0, ""); set_info(1, "");
-        gtk_window_set_title(GTK_WINDOW(A.win), "Sculptor Astrographia");
+        gtk_window_set_title(GTK_WINDOW(A.win), "Sculptor Astrometria");
         update_sensitivity();
         rerender();
         return;
@@ -3631,7 +3631,7 @@ static void unc_update(void) {
     if (A.unc_updating) { say(_("Las órbitas ya se están descargando")); return; }
     int src = unc_other_source();
     char *name = g_strdup_printf("unc-%s", config_ast_name(src));
-    char *dest = g_build_filename(g_get_user_data_dir(), "astrographia", name, NULL);
+    char *dest = g_build_filename(g_get_user_data_dir(), "astrometria", name, NULL);
     g_free(name);
     A.unc_updating = 1;
     task_download(src == 2 ? _("astorb (CEU)") : _("MPCORB (U)"), config_ast_url(src), dest, unc_dl_done, dest);
@@ -3756,7 +3756,7 @@ static int file_age_days(const char *path) {
 static void ast_update(void) {
     if (A.ast_updating) { say(_("Las órbitas ya se están descargando")); return; }
     int src = A.cfg.ast_source;
-    char *dest = g_build_filename(g_get_user_data_dir(), "astrographia", config_ast_name(src), NULL);
+    char *dest = g_build_filename(g_get_user_data_dir(), "astrometria", config_ast_name(src), NULL);
     char lab[64]; g_snprintf(lab, sizeof lab, "%s", src == 1 ? "NEA.txt" : src == 2 ? "astorb" : "MPCORB");
     A.ast_updating = 1;
     task_download(lab, config_ast_url(src), dest, dl_done, dest);
@@ -3786,7 +3786,7 @@ static gboolean ast_startup_check(gpointer d) {
     GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s",
                                           age < 0 ? _("¿Descargar las órbitas de los asteroides?") : _("¿Actualizar las órbitas de los asteroides?"));
     char t[400];
-    if (age < 0) g_snprintf(t, sizeof t, "%s", _("Con el catálogo de órbitas del MPC Astrographia muestra los asteroides conocidos sobre las imágenes "
+    if (age < 0) g_snprintf(t, sizeof t, "%s", _("Con el catálogo de órbitas del MPC Astrometria muestra los asteroides conocidos sobre las imágenes "
                                                   "e identifica los objetos medidos. Son unos 90 MB; se descargan en segundo plano."));
     else g_snprintf(t, sizeof t, _("Las órbitas (%s) tienen %d días. El MPC las actualiza todos los días; se descargan en segundo plano y "
                                    "el avance se ve arriba a la derecha."), A.astdb.source, age);
@@ -3806,7 +3806,7 @@ static gboolean ast_startup_check(gpointer d) {
 
 static const char *orbits_dir(void) {
     static char d[1024];
-    if (!d[0]) g_snprintf(d, sizeof d, "%s/astrographia/orbitas", g_get_user_data_dir());
+    if (!d[0]) g_snprintf(d, sizeof d, "%s/astrometria/orbitas", g_get_user_data_dir());
     g_mkdir_with_parents(d, 0755);
     return d;
 }
@@ -3917,7 +3917,7 @@ static void act_load_orbit(GtkAction *a, gpointer d) {
     gtk_file_chooser_set_select_multiple(GTK_FILE_CHOOSER(fc), TRUE);
     gtk_file_chooser_set_current_folder(GTK_FILE_CHOOSER(fc), orbits_dir());
     GtkFileFilter *ff = gtk_file_filter_new();
-    gtk_file_filter_set_name(ff, _("Órbitas de Astrographia (*.agorb)"));
+    gtk_file_filter_set_name(ff, _("Órbitas de Astrometria (*.agorb)"));
     gtk_file_filter_add_pattern(ff, "*.agorb");
     gtk_file_chooser_add_filter(GTK_FILE_CHOOSER(fc), ff);
     ff = gtk_file_filter_new();
@@ -4421,7 +4421,7 @@ static void act_orbit(GtkAction *a, gpointer p) {
             GtkTextBuffer *tb = gtk_text_view_get_buffer(GTK_TEXT_VIEW(d.tv));
             GtkTextIter s0, s1; gtk_text_buffer_get_bounds(tb, &s0, &s1);
             char *txt = gtk_text_buffer_get_text(tb, &s0, &s1, FALSE);
-            /* the text for people, and the block that Astrographia reads back */
+            /* the text for people, and the block that Astrometria reads back */
             char *blk = NULL; size_t blen = 0;
             FILE *mf = open_memstream(&blk, &blen);
             if (mf) { if (A.have_orb) orbit_job_save_block(mf, &A.orb); fclose(mf); }
@@ -4708,7 +4708,7 @@ static void act_keys(GtkAction *a, gpointer d) {
 
 static void act_about(GtkAction *a, gpointer d) {
     (void)a; (void)d;
-    const AboutText t = { "astrographia", "Astrographia", AG_VERSION,
+    const AboutText t = { "astrometria", "Astrometria", AG_VERSION,
         "Astrometry of small Solar System bodies, plate solving and preliminary orbits",
         _("Astrometría de imágenes CCD, solución de placa, reportes al Minor Planet Center y órbitas "
                  "preliminares de asteroides y cometas.") };
@@ -4967,7 +4967,7 @@ static void act_prefs(GtkAction *a, gpointer d) {
     table_row(t, 0, _("Orden del ajuste"), P.order, _("con pocas estrellas baja solo"));
     table_row(t, 1, _("Residuo máximo"), P.maxres, _("\" (estrellas peores quedan fuera; 0 = 3σ)"));
     table_row(t, 2, _("Radio de emparejado"), P.matchr, "px");
-    P.writelog = gtk_check_button_new_with_label(_("Escribir el registro astrographia.log"));
+    P.writelog = gtk_check_button_new_with_label(_("Escribir el registro astrometria.log"));
     P.savewcs = gtk_check_button_new_with_label(_("Guardar la placa como WCS en cada imagen"));
     table_row(t, 3, _("Registro"), P.writelog, _("en la carpeta de las imágenes: placa y todas las estrellas"));
     table_row(t, 4, "WCS", P.savewcs, _("TAN-SIP en la cabecera; los datos no se tocan"));
@@ -5911,7 +5911,7 @@ static gboolean on_delete(GtkWidget *w, GdkEvent *e, gpointer d) { (void)w; (voi
 
 static void build_window(void) {
     A.win = gtk_window_new(GTK_WINDOW_TOPLEVEL);
-    gtk_window_set_title(GTK_WINDOW(A.win), "Sculptor Astrographia");
+    gtk_window_set_title(GTK_WINDOW(A.win), "Sculptor Astrometria");
     gtk_window_set_default_size(GTK_WINDOW(A.win), 1280, 820);
     g_signal_connect(A.win, "delete-event", G_CALLBACK(on_delete), NULL);
     g_signal_connect(A.win, "key-press-event", G_CALLBACK(on_key), NULL);
@@ -6097,6 +6097,7 @@ static void find_datadir(const char *argv0) {
 }
 
 int main(int argc, char **argv) {
+    config_migrate_old_name();      /* antes Astrographia: se lleva la configuración y los datos */
     i18n_init(LOCALEDIR);
     int r = cli_main(argc, argv);
     if (r >= 0) return r;
@@ -6107,14 +6108,14 @@ int main(int argc, char **argv) {
     catcache_init(&A.cc);
     A.auto_advance = 1;
     A.gamma = 1; A.rel = 1;
-    g_snprintf(A.confdir, sizeof A.confdir, "%s/astrographia", g_get_user_config_dir());
+    g_snprintf(A.confdir, sizeof A.confdir, "%s/astrometria", g_get_user_config_dir());
     find_datadir(argv[0]);
     load_settings();
 
     gtk_init(&argc, &argv);
-    g_set_application_name("Astrographia");
+    g_set_application_name("Astrometria");
     app_icon_init();
-    const SplashText st = { "Astrographia", "Astrometry of small Solar System bodies, plate solving and preliminary orbits",
+    const SplashText st = { "Astrometria", "Astrometry of small Solar System bodies, plate solving and preliminary orbits",
         AG_VERSION };
     splash_show(splash_png, sizeof splash_png, &st);
     splash_step(0.3, _("Preparando el tema y los íconos…"));
@@ -6125,7 +6126,7 @@ int main(int argc, char **argv) {
     build_window();
     splash_close();
     gtk_widget_show_all(A.win);
-    say(_("Astrographia %s — abrí una serie de imágenes FITS con Ctrl+O"), AG_VERSION);
+    say(_("Astrometria %s — abrí una serie de imágenes FITS con Ctrl+O"), AG_VERSION);
     /* reports to the MPC on the command line go to the orbit; the rest are images */
     A.orb_files = g_ptr_array_new_with_free_func(g_free); A.orb_use_meas = 1;
     int nimg = 0;

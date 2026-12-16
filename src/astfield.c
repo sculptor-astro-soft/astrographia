@@ -1,4 +1,4 @@
-/* Astrographia — the asteroids of a field. See astfield.h.
+/* Astrometria — the asteroids of a field. See astfield.h.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "astfield.h"
 #include "../core/timeconv.h"

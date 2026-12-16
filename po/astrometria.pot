@@ -1,13 +1,13 @@
 # SOME DESCRIPTIVE TITLE.
 # Copyright (C) YEAR THE PACKAGE'S COPYRIGHT HOLDER
-# This file is distributed under the same license as the Astrographia package.
+# This file is distributed under the same license as the Astrometria package.
 # FIRST AUTHOR <EMAIL@ADDRESS>, YEAR.
 #
 #, fuzzy
 msgid ""
 msgstr ""
-"Project-Id-Version: Astrographia\n"
-"Report-Msgid-Bugs-To: https://github.com/sculptor-astro-soft/astrographia/"
+"Project-Id-Version: Astrometria\n"
+"Report-Msgid-Bugs-To: https://github.com/sculptor-astro-soft/astrometria/"
 "issues\n"
 "POT-Creation-Date: 2026-12-07 10:46-0300\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
@@ -745,23 +745,23 @@ msgstr ""
 #: src/cli.c:25
 #, c-format
 msgid ""
-"Astrographia %s — astrometría de imágenes CCD. Sculptor Astro Soft, GPL v3.\n"
+"Astrometria %s — astrometría de imágenes CCD. Sculptor Astro Soft, GPL v3.\n"
 "\n"
 "Uso:\n"
-"  astrographia [IMAGEN.fits ...]          abre la ventana con esas imágenes\n"
-"  astrographia --info IMAGEN.fits ...     datos de cada imagen (sin "
+"  astrometria [IMAGEN.fits ...]          abre la ventana con esas imágenes\n"
+"  astrometria --info IMAGEN.fits ...     datos de cada imagen (sin "
 "ventana)\n"
-"  astrographia --detect IMAGEN.fits ...   detecta y mide las estrellas (sin "
+"  astrometria --detect IMAGEN.fits ...   detecta y mide las estrellas (sin "
 "ventana)\n"
-"  astrographia --solve IMAGEN.fits ...    reduce la placa contra el catálogo "
+"  astrometria --solve IMAGEN.fits ...    reduce la placa contra el catálogo "
 "(sin ventana)\n"
-"  astrographia --import-cfg ARCHIVO.cfg   toma la configuración de "
+"  astrometria --import-cfg ARCHIVO.cfg   toma la configuración de "
 "Astrometrica\n"
-"  astrographia --fix-header IMAGEN.fits ...  lista lo que se puede completar "
+"  astrometria --fix-header IMAGEN.fits ...  lista lo que se puede completar "
 "o corregir en la cabecera\n"
-"  astrographia --asteroids IMAGEN.fits ...   los asteroides conocidos en el "
+"  astrometria --asteroids IMAGEN.fits ...   los asteroides conocidos en el "
 "campo de cada imagen (hace falta WCS)\n"
-"  astrographia --update-asteroids          descarga y prepara las órbitas de "
+"  astrometria --update-asteroids          descarga y prepara las órbitas de "
 "los asteroides (MPCORB del MPC)\n"
 "\n"
 "Opciones de --asteroids: --mag M (magnitud límite V, 19 por omisión), --"
@@ -790,7 +790,7 @@ msgid ""
 "  --mid           DATE-OBS es la mitad de la exposición (por defecto, el "
 "comienzo)\n"
 "\n"
-"Opciones de --solve (lo demás sale de ~/.config/astrographia/astrographia."
+"Opciones de --solve (lo demás sale de ~/.config/astrometria/astrometria."
 "ini):\n"
 "  --order N       orden del ajuste de placa: 1, 2 o 3\n"
 "  --uast DIR      catálogo: paquetes Gaia de Uranographia en DIR\n"
@@ -888,44 +888,44 @@ msgstr ""
 #: src/cli.c:126 src/cli.c:209 src/cli.c:317 src/cli.c:438
 #, c-format
 msgid ""
-"astrographia: opción desconocida %s\n"
+"astrometria: opción desconocida %s\n"
 "\n"
 msgstr ""
 
 #: src/cli.c:129
 #, c-format
-msgid "astrographia: --orbit necesita uno o más reportes\n"
+msgid "astrometria: --orbit necesita uno o más reportes\n"
 msgstr ""
 
 #: src/cli.c:138
 #, c-format
 msgid ""
-"astrographia: %d renglones de satélite, radar o estación móvil no se usan\n"
+"astrometria: %d renglones de satélite, radar o estación móvil no se usan\n"
 msgstr ""
 
 #: src/cli.c:159
 #, c-format
-msgid "astrographia: %s; los códigos desconocidos se toman como geocéntricos\n"
+msgid "astrometria: %s; los códigos desconocidos se toman como geocéntricos\n"
 msgstr ""
 
 #: src/cli.c:160
 #, c-format
-msgid "astrographia: %s (se usa la lista guardada)\n"
+msgid "astrometria: %s (se usa la lista guardada)\n"
 msgstr ""
 
 #: src/cli.c:168
 #, c-format
-msgid "astrographia: no conozco el código %s; efemérides para %s\n"
+msgid "astrometria: no conozco el código %s; efemérides para %s\n"
 msgstr ""
 
 #: src/cli.c:171
 #, c-format
-msgid "astrographia: no entiendo la fecha \"%s\"\n"
+msgid "astrometria: no entiendo la fecha \"%s\"\n"
 msgstr ""
 
 #: src/cli.c:173 src/cli.c:448 src/cli.c:497 src/cli.c:519
 #, c-format
-msgid "astrographia: no se pudo escribir %s\n"
+msgid "astrometria: no se pudo escribir %s\n"
 msgstr ""
 
 #: src/cli.c:231
@@ -952,7 +952,7 @@ msgstr ""
 
 #: src/cli.c:270
 #, c-format
-msgid "astrographia: no se pudo descargar %s\n"
+msgid "astrometria: no se pudo descargar %s\n"
 msgstr ""
 
 #: src/cli.c:278
@@ -968,20 +968,20 @@ msgstr ""
 #: src/cli.c:311
 #, c-format
 msgid ""
-"astrographia: no hay órbitas de asteroides (astrographia --update-"
+"astrometria: no hay órbitas de asteroides (astrometria --update-"
 "asteroids)\n"
 msgstr ""
 
 #: src/cli.c:325
 #, c-format
 msgid ""
-"astrographia: %s: sin solución de placa: reducirla antes (astrographia --"
+"astrometria: %s: sin solución de placa: reducirla antes (astrometria --"
 "solve --wcs) y que tenga la hora\n"
 msgstr ""
 
 #: src/cli.c:348
 #, c-format
-msgid "astrographia: JPL no respondió para %s\n"
+msgid "astrometria: JPL no respondió para %s\n"
 msgstr ""
 
 #: src/cli.c:354 src/cli.c:365
@@ -1029,12 +1029,12 @@ msgstr ""
 
 #: src/cli.c:394
 #, c-format
-msgid "Astrographia %s\n"
+msgid "Astrometria %s\n"
 msgstr ""
 
 #: src/cli.c:445
 #, c-format
-msgid "astrographia: no se pudo leer %s\n"
+msgid "astrometria: no se pudo leer %s\n"
 msgstr ""
 
 #: src/cli.c:449
@@ -1046,34 +1046,34 @@ msgstr ""
 
 #: src/cli.c:452
 #, c-format
-msgid "astrographia: --order debe ser 1, 2 o 3\n"
+msgid "astrometria: --order debe ser 1, 2 o 3\n"
 msgstr ""
 
 #: src/cli.c:459
 #, c-format
-msgid "astrographia: no entiendo --center \"%s\"\n"
+msgid "astrometria: no entiendo --center \"%s\"\n"
 msgstr ""
 
 #: src/cli.c:462
 #, c-format
-msgid "astrographia: --sigma y --minpix deben ser positivos\n"
+msgid "astrometria: --sigma y --minpix deben ser positivos\n"
 msgstr ""
 
 #: src/cli.c:468
 #, c-format
-msgid "astrographia: %s: aviso: %s\n"
+msgid "astrometria: %s: aviso: %s\n"
 msgstr ""
 
 #: src/cli.c:475
 #, c-format
 msgid ""
-"astrographia: %s: sin calibrar (dark, bias u overscan, flat): calibrarla con "
+"astrometria: %s: sin calibrar (dark, bias u overscan, flat): calibrarla con "
 "Photometria, o --uncalibrated para reducirla igual\n"
 msgstr ""
 
 #: src/cli.c:479
 #, c-format
-msgid "astrographia: %s: aviso: se reduce sin calibrar\n"
+msgid "astrometria: %s: aviso: se reduce sin calibrar\n"
 msgstr ""
 
 #: src/cli.c:489
@@ -1123,7 +1123,7 @@ msgstr ""
 
 #: src/cli.c:514
 #, c-format
-msgid "astrographia: %s: sin memoria para detectar\n"
+msgid "astrometria: %s: sin memoria para detectar\n"
 msgstr ""
 
 #: src/cli.c:522
@@ -2732,7 +2732,7 @@ msgstr ""
 
 #: src/main.c:3789
 msgid ""
-"Con el catálogo de órbitas del MPC Astrographia muestra los asteroides "
+"Con el catálogo de órbitas del MPC Astrometria muestra los asteroides "
 "conocidos sobre las imágenes e identifica los objetos medidos. Son unos 90 "
 "MB; se descargan en segundo plano."
 msgstr ""
@@ -2832,7 +2832,7 @@ msgid "Cargar una órbita guardada"
 msgstr ""
 
 #: src/main.c:3920
-msgid "Órbitas de Astrographia (*.agorb)"
+msgid "Órbitas de Astrometria (*.agorb)"
 msgstr ""
 
 #: src/main.c:3933 src/main.c:4434
@@ -3701,7 +3701,7 @@ msgid "Radio de emparejado"
 msgstr ""
 
 #: src/main.c:4970
-msgid "Escribir el registro astrographia.log"
+msgid "Escribir el registro astrometria.log"
 msgstr ""
 
 #: src/main.c:4971
@@ -4492,7 +4492,7 @@ msgstr ""
 
 #: src/main.c:6128
 #, c-format
-msgid "Astrographia %s — abrí una serie de imágenes FITS con Ctrl+O"
+msgid "Astrometria %s — abrí una serie de imágenes FITS con Ctrl+O"
 msgstr ""
 
 #: src/main.c:6139
@@ -4685,21 +4685,21 @@ msgstr ""
 #: src/orbreport.c:175
 #, c-format
 msgid ""
-"Astrographia %s — órbita\n"
+"Astrometria %s — órbita\n"
 "\n"
 msgstr ""
 
 #: src/orbreport.c:252
 #, c-format
 msgid ""
-"%s no tiene una órbita guardada por Astrographia (se guardan desde la "
+"%s no tiene una órbita guardada por Astrometria (se guardan desde la "
 "ventana Órbita)"
 msgstr ""
 
 #: src/platelog.c:31
 #, c-format
 msgid ""
-"Astrographia %s — reducción de placa — %s\n"
+"Astrometria %s — reducción de placa — %s\n"
 "\n"
 msgstr ""
 
@@ -4853,7 +4853,7 @@ msgstr ""
 #: src/platelog.c:201
 #, c-format
 msgid ""
-"placa de %s con una distorsión que Astrographia no lee (TPV o SIP de orden > "
+"placa de %s con una distorsión que Astrometria no lee (TPV o SIP de orden > "
 "3): hay que reducir"
 msgstr ""
 

@@ -1,4 +1,4 @@
-/* Astrographia — one image of the series, with what has been measured on it.
+/* Astrometria — one image of the series, with what has been measured on it.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_FRAME_H
 #define AG_FRAME_H
@@ -35,7 +35,7 @@ typedef struct {
     int    nrefs;
     char   phot_note[160];        /* why the photometry is not in the band of the filter, if so */
     char   solve_msg[200];
-    char   plate_by[48];          /* who solved the plate read from the header ("Astrographia", "ASTAP"…) */
+    char   plate_by[48];          /* who solved the plate read from the header ("Astrometria", "ASTAP"…) */
     /* alignment with the reference image of the series: reference = to_ref(this) */
     int    aligned;
     Affine to_ref, from_ref;

@@ -2,7 +2,7 @@
  * The start-up window of the Sculptor Astro Soft desktop apps: the medallion of the app, what it is, Sculptor Astro
  * Soft, and how far the loading has gone. Dark, so it does not dazzle at the telescope.
  *
- * The same file in Uranographia, Photometria, Astrographia and Heliographia (and Selenographia to come): each app
+ * The same file in Uranographia, Photometria, Astrometria and Heliographia (and Selenographia to come): each app
  * passes its own medallion (a PNG compiled in, from art/splash of Uranographia) and its own texts.
  */
 #include "splash.h"

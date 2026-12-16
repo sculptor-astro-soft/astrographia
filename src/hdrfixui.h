@@ -1,5 +1,5 @@
 /* The window of the header sanitization: what hdrfix proposes for every image of the series, grouped by keyword,
- * to tick or untick before writing. The same file in Astrographia and Photometria (GTK 2).
+ * to tick or untick before writing. The same file in Astrometria and Photometria (GTK 2).
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef HDRFIXUI_H
 #define HDRFIXUI_H

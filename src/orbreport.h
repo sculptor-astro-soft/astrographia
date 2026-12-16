@@ -1,4 +1,4 @@
-/* Astrographia — orbit of one object from a set of observations, and its written report.
+/* Astrometria — orbit of one object from a set of observations, and its written report.
  * Shared by the window and the command line. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_ORBREPORT_H
 #define AG_ORBREPORT_H
@@ -33,7 +33,7 @@ void orbit_job_ephemeris(FILE *f, OrbitJob *j, double jd0, double step, int nrow
 /* A sensible start for the ephemeris: one day after the last observation, at the same time of day. */
 double orbit_job_default_start(const OrbitJob *j);
 
-/* The orbit in a form Astrographia reads again: a block at the end of the saved text, from the line
+/* The orbit in a form Astrometria reads again: a block at the end of the saved text, from the line
  * "#AGORB 1" to "#AGORB END", with the state, its covariance and the observations. The text above it (elements,
  * residuals, ephemeris) is for people and is not read. */
 void orbit_job_save_block(FILE *f, const OrbitJob *j);

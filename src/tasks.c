@@ -1,4 +1,4 @@
-/* Astrographia — work in the background. See tasks.h.
+/* Astrometria — work in the background. See tasks.h.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "tasks.h"
 #include "i18n.h"
@@ -295,7 +295,7 @@ static gpointer thread_main(gpointer d) {
 Task *task_thread(const char *label, TaskFn fn, TaskDone done, gpointer ud) {
     Task *t = task_new(label, done, ud);
     t->fn = fn;
-    t->th = g_thread_new("astrographia-task", thread_main, t);
+    t->th = g_thread_new("astrometria-task", thread_main, t);
     ensure_tick();
     return t;
 }

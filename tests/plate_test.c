@@ -57,7 +57,7 @@ int main(void) {
         hdr_free(&g.im.hdr);
     }
     hdr_set_int(&f.im.hdr, "ASTGNREF", 41, NULL); hdr_set_double(&f.im.hdr, "ASTGRMSA", 0.09, NULL); hdr_set_double(&f.im.hdr, "ASTGRMSD", 0.13, NULL);
-    CHECK(frame_plate_from_header(&f) && f.solved && f.plate.nref == 41, "la placa reducida por Astrographia sí: %d estrellas, rms %.2f\"", f.plate.nref, f.plate.rms_ra);
+    CHECK(frame_plate_from_header(&f) && f.solved && f.plate.nref == 41, "la placa reducida por Astrometria sí: %d estrellas, rms %.2f\"", f.plate.nref, f.plate.rms_ra);
     hdr_free(&f.im.hdr);
 
     Header h; hdr_init(&h);

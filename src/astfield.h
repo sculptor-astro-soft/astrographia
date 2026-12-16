@@ -1,4 +1,4 @@
-/* Astrographia — the asteroids of a field: the known ones (MPCORB / astorb) and the own orbits (saved from the
+/* Astrometria — the asteroids of a field: the known ones (MPCORB / astorb) and the own orbits (saved from the
  * Orbit window), their places at the time of each image, and the identification of a measured object.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #ifndef AG_ASTFIELD_H

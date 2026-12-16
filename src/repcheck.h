@@ -1,4 +1,4 @@
-/* Astrographia — checks on the measurements before they go to the MPC.
+/* Astrometria — checks on the measurements before they go to the MPC.
  * Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later.
  *
  * Each object is checked night by night: at least two positions (better three), no repeated times, a uniform
