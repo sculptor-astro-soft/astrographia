@@ -34,6 +34,34 @@ para verlas sobre las imágenes de las noches siguientes.
   azules y las estrellas rechazadas con una X roja (C para mostrarlo u ocultarlo).
 - **Punto cero fotométrico** contra el catálogo: magnitud de cualquier estrella bajo el cursor y del objeto medido.
 
+### Solución de placa antes que nada (desde la 0.10)
+Toda medición, reducción y comparación (medir el objeto, seguirlo, el reporte, los asteroides conocidos, las elipses,
+identificar, las órbitas propias y la posición prevista de la ventana Órbita) se hace **sobre imágenes con solución
+de placa**: constantes ajustadas contra el catálogo, con sus estrellas de referencia y sus residuos.
+
+- Cuenta como solución de placa la de **Astrographia** (con sus estrellas de referencia y el rms en la cabecera) y
+  la de **cualquier otro programa** que la haya resuelto contra un catálogo y lo diga en la cabecera:
+  astrometry.net, ASTAP, PinPoint (MaxIm), PixInsight (ImageSolver), Siril, SCAMP, PlateSolve, Astrometrica, o
+  cualquiera que marque `PLTSOLVD = T`, o que traiga términos de distorsión (SIP, TPV) o las constantes de placa del
+  DSS. La línea de información dice de quién es («placa: de ASTAP, orden 1 (la cabecera no trae sus estrellas de
+  referencia ni el rms)»). Una distorsión que Astrographia no lee (TPV, SIP de orden mayor que 3) obliga a reducir.
+- Un **WCS solo**, sin ninguna señal de haberse resuelto (el que escriben algunas cámaras o programas de adquisición
+  con el apuntado de la montura), dice hacia dónde apunta la imagen pero no es una placa: se usa como punto de partida
+  de la reducción (el centro y, si Preferencias no tiene la focal o el píxel, la escala). La línea de información lo
+  dice («placa: sin reducir (el WCS de la cabecera no trae constantes de placa: R)»), y al pedir los asteroides o la
+  identificación se ofrece **reducir la serie**.
+- Al reducir una imagen que traía un WCS solo, **el WCS de la cabecera se reemplaza siempre** por el de la placa
+  reducida (aunque esté apagado guardar el WCS en Preferencias), con PLTSOLVD, las constantes, el rms, el punto cero y
+  una línea HISTORY que dice que reemplazó al anterior. Si traía la placa de otro programa y se reduce de nuevo con
+  Astrographia, el WCS se escribe según Preferencias, como siempre.
+- Si la imagen **no dice a dónde apunta** (ni WCS, ni OBJCTRA/OBJCTDEC ni RA/DEC), se pide el centro aproximado antes
+  de reducir, también al reducir toda la serie.
+- Las imágenes **sin calibrar** (sin dark y bias, u overscan, y flat según la cabecera) deberían calibrarse primero con
+  **Photometria** (Calibración → Calibrar imágenes). Al reducirlas, Astrographia avisa y ofrece **Abrir en
+  Photometria** (si está instalada) o **Reducir igual**; la respuesta vale para toda la serie. Por línea de comandos,
+  `--solve` no reduce una imagen sin calibrar salvo con `--uncalibrated`.
+- `--asteroids` solo trabaja sobre imágenes reducidas (`--solve --wcs` antes).
+
 ### Fotometría por banda
 - La banda sale del **filtro de cada imagen** (FILTER): V, R, I, B, g′, r′, i′, y los rojo/verde/azul de un juego
   RGB como R, V y B aproximadas. Las imágenes **sin filtro** (clear, luminancia) se reducen en la banda elegida en
@@ -57,9 +85,11 @@ para verlas sobre las imágenes de las noches siguientes.
   rechazada (X) o saturada (S); las de referencia llevan la posición del catálogo y los residuos en AR y Dec.
 - La placa se **guarda en la cabecera de cada imagen como WCS** (TAN, o TAN-SIP para los órdenes 2 y 3), legible por
   DS9, astropy o Aladin, con PLTSOLVD y el rms. Los datos de la imagen no se tocan.
-- Al abrir imágenes que ya tienen ese WCS, quedan reducidas sin hacer nada, y la serie **se alinea por las placas**,
-  sin detectar ni emparejar estrellas.
-- Las dos cosas se pueden apagar en Preferencias → Reducción.
+- Al abrir imágenes que ya tienen una solución de placa (la de Astrographia o la de otro programa, ver arriba),
+  quedan reducidas sin hacer nada, y la serie **se alinea por las placas**, sin detectar ni emparejar estrellas. Un
+  WCS solo, sin señal de haberse resuelto, no cuenta: hay que reducir.
+- Las dos cosas se pueden apagar en Preferencias → Reducción (salvo el reemplazo de un WCS solo, sin constantes de
+  placa, que se hace siempre).
 
 ### Órbitas (Ctrl+B)
 - **Una noche: órbita provisoria de Väisälä.** Con dos o más posiciones de la misma noche supone que el objeto está en
@@ -106,8 +136,9 @@ para verlas sobre las imágenes de las noches siguientes.
 - **Blink** con velocidad 1×, 2×, 5× o 10× (selector junto al botón, o Imagen → Velocidad del blink); 1× es el
   intervalo de Preferencias y el cambio vale al instante, aun con el blink andando.
 - Al abrir la serie avisa, arriba de la imagen, si **no están calibradas** según la cabecera (CALSTAT de MaxIm,
-  ZEROCOR/DARKCOR/FLATCOR de IRAF, el historial de PixInsight o Siril) o si les falta el flat o el dark; la línea de
-  información de cada imagen lo repite y `--info` también.
+  ZEROCOR/DARKCOR/FLATCOR y OVERSCAN de IRAF, el historial de PixInsight o Siril) o si les falta el flat o el dark (el
+  overscan cuenta como bias); la línea de información de cada imagen lo repite y `--info` también. Antes de reducir
+  la placa vuelve a avisar y ofrece calibrarlas con Photometria.
 - **Alinear la serie** (A) con la imagen del medio (por hora), por las estrellas de cada imagen (la misma rutina de
   emparejado sirve para Photometria). Con la serie alineada, espacio y retroceso pasan de cuadro manteniendo las
   estrellas quietas, y B la anima: el objeto que se mueve salta a la vista. S (o el botón Estrellas) oculta los
@@ -145,6 +176,23 @@ objeto se revisa antes de mandarlo, para que el MPC no lo rebote:
 La lista muestra para cada posición su O−C respecto del movimiento uniforme y la velocidad del tramo; con la casilla
 **Incluir** se saca o se vuelve a poner una posición y los controles y el texto se rehacen al instante. Si quedan
 errores, al guardar pide confirmación.
+
+### Error del centroide (desde la 0.10)
+El ajuste gaussiano que da la posición está **pesado**: cada píxel cuenta según su ruido, el del cielo (medido en el
+anillo, ya trae el ruido de lectura y la corriente oscura) más el de Poisson de la estrella, tomado del modelo y con
+la ganancia de la cabecera (`EGAIN` o `GAIN`). Así el centro de la estrella, donde está la información de la
+posición, pesa lo que tiene que pesar.
+
+El error se calcula con la covarianza «sándwich», que sigue siendo correcta aunque la estrella no sea una gaussiana
+(alas de Moffat, seeing, guiado). En una simulación de Monte Carlo, `tests/centroid_test`, con estrellas
+gaussianas y de Moffat de SNR 5 a 400, la dispersión real de la posición queda entre 0.96 y 1.12 veces el error
+informado. Antes, sin pesos, las estrellas gaussianas brillantes daban un error hasta 2 veces optimista, y las de
+Moffat hasta 2 veces pesimista. Este error, sumado en cuadratura con el rms de la placa, es el `rmsRA`/`rmsDec`
+del reporte ADES y el que usan los controles de saltos.
+
+Si la cabecera no trae la ganancia, se usa la de Preferencias → Detección (1 e⁻/ADU si no se cambió). Para las
+estrellas brillantes el error queda bien solo si la ganancia es la verdadera; para las débiles manda el cielo, que se
+mide en la imagen.
 
 ### Sanear las cabeceras (desde la 0.9)
 Cada programa de captura escribe la cabecera FITS a su manera, y a muchas les falta algo que otro programa necesita.
@@ -223,11 +271,70 @@ El archivo es el informe de la órbita para leer, más un bloque que Astrographi
 covarianza y las observaciones.
 
 Con la casilla **Mostrarla sobre las imágenes** (o con **Cargar una órbita propia…**) se dibuja junto con los asteroides
-del MPCORB o del astorb, en otro color y con su **radio de búsqueda** punteado. Al cargarla, un **aviso** dice que es
+del MPCORB o del astorb, en otro color y con su **elipse de incertidumbre**: la de la covarianza del ajuste por mínimos
+cuadrados o, en una órbita de Väisälä de una sola noche, la de la familia de órbitas de Väisälä (excentricidad de 0 a
+0,3, en el perihelio y en el afelio) más el error del movimiento medido, escalada para que su 3σ contenga a toda la
+familia. La misma elipse se dibuja en la posición prevista de la ventana **Órbita** sobre las imágenes de la noche
+siguiente, y la tabla de efemérides la da para cada fecha (ejes y ángulo de posición, a 3σ). Al cargarla, un **aviso** dice que es
 una órbita preliminar, con cuántas observaciones y qué arco, **cuántos días sigue sirviendo** (hasta que la
 incertidumbre de la posición pasa de 30′: el abanico de Väisälä o 3σ de la covarianza) y cuántos días pasaron desde la
 última observación hasta las imágenes abiertas; si pasaron más, advierte que ya no es confiable. La lista de órbitas
 propias de **Órbitas de asteroides…** muestra cuáles están vencidas.
+
+### Elipses de incertidumbre (desde la 0.10)
+**Imagen → Asteroides → Elipses de incertidumbre** (o las casillas **U**, **CEU** y **Cov.** debajo de la lista de la
+pestaña Asteroides) dibuja cuánto puede apartarse cada asteroide conocido de su lugar calculado. Hay tres maneras, y
+se pueden ver solas o **superpuestas**, cada una con su trazo, a 1σ o a 3σ:
+
+- **Del MPCORB (U)**, a trazos. El MPC resume cada órbita con el parámetro U (0 a 9): la deriva en longitud a lo
+  largo de la órbita, en segundos de arco por década (`U = INT(ln RUNOFF / CONS) + 1`, `CONS = ln(648000)/9`). Se
+  toma el medio de la clase de U, se lleva desde la fecha de la última observación hasta la de la imagen y se pasa al
+  cielo con la geometría del momento, a lo largo de la dirección de la órbita; de ancho, el rms del ajuste o un
+  vigésimo del largo. Es una **estimación**: U es entero y cada clase abarca un factor 4,4, y el MPC advierte que no
+  predice bien el movimiento futuro de los NEOs.
+- **Del astorb (CEU)**, punteada. El astorb del Observatorio Lowell trae la incertidumbre de efemérides actual (CEU,
+  1σ en el cielo, en ″), su ritmo de cambio (″/día) y su fecha: la elipse mide CEU + ritmo × días hasta la imagen, a
+  lo largo de la órbita. Es significativa para los del cinturón principal con varias oposiciones; para los NEAs, menos.
+- **De la covarianza (JPL)**, continua. La única con su forma y orientación verdaderas: se pide la órbita con su
+  covarianza a la API del Small-Body Database de JPL (`sbdb.api` con `cov=mat`), **objeto por objeto** (tecla **J**
+  o el botón **JPL** para el elegido, o **Pedir la covarianza a JPL de todos los del campo**, de a uno y hasta 100,
+  como pide JPL). La covarianza de los elementos (e, q, tp, nodo, perihelio, i) se lleva hasta la hora de la imagen
+  integrando con los ocho planetas y diferencias numéricas (13 integraciones). Si el lugar nominal de JPL no coincide
+  con el del catálogo, la elipse se centra en el de JPL, marcado con una cruz. Las respuestas se guardan un mes.
+
+Como el MPCORB trae U y el astorb la CEU, para ver las dos a la vez se descarga también la otra fuente desde
+**Órbitas de asteroides…**: de ella se guardan solo las incertidumbres (`asteroids-unc.bin`), y se buscan por la
+designación empaquetada de cada asteroide del campo. Debajo de la lista, el asteroide elegido muestra los ejes y el
+ángulo de posición de cada elipse. Una elipse más chica que unos píxeles de pantalla se dibuja como una rayita en la
+dirección de su eje mayor, para que se vea.
+
+Las tres elipses de un asteroide del catálogo tienen el eje mayor **a lo largo de la órbita**: un error en el
+elemento que más cuesta, el tiempo, adelanta o atrasa al asteroide sobre su órbita, y en el cielo eso es la dirección
+de su velocidad heliocéntrica proyectada. No es la flecha del movimiento aparente, que suma el movimiento de la
+Tierra: cerca de un punto estacionario las dos direcciones pueden diferir mucho. La elipse de una órbita propia de
+pocas noches es de otra naturaleza: lo que no se conoce es sobre todo la distancia, y las órbitas posibles se abren
+cerca de la dirección del movimiento aparente. Por eso, para el mismo objeto, la elipse del catálogo y la de una
+órbita propia de una noche pueden quedar casi perpendiculares. **Identificar** usa la mejor que haya (covarianza, CEU, U) como tolerancia en
+posición.
+
+Verificado: la elipse lineal de la covarianza coincide con la de 400 clones sacados de la misma covarianza (eje mayor
+3 % más grande, la misma orientación); la del ajuste propio contiene a la posición verdadera a 0,7σ tres días después,
+y la de Väisälä a 2,2σ al día siguiente.
+
+### Orientación de la vista (desde la 0.10)
+Para sistemas ópticos con un número impar de espejos (un newtoniano con diagonal, un refractor con prisma) o cámaras
+montadas en cualquier ángulo, la vista se puede **espejar** este-oeste (**X**) o arriba-abajo (**Y**) y **girar 90°**
+en sentido horario (**]**) o antihorario (**[**), desde el menú Ver o la barra. **Norte arriba, este a la izquierda**
+(**N**) elige sola, con la placa o el WCS, cuál de las ocho orientaciones deja el cielo como en una carta; **Orientación
+del archivo** vuelve a la de siempre (fila 1 abajo, como en DS9). La orientación vale para **todas las imágenes de la
+serie** a la vez, alineadas o no, y se recuerda para la próxima sesión.
+
+**Solo cambia la vista**: los píxeles, la cabecera, el WCS y la placa quedan como en el archivo, y todas las
+coordenadas (las de la línea de información, las mediciones, el reporte, el registro y el WCS que se escribe) siguen
+en los píxeles del archivo. Por eso no hay ningún choque con el WCS: la rosa N-E, los asteroides, las flechas del
+movimiento y las marcas se dibujan transformando cada punto del archivo a la pantalla, y giran con la imagen. La
+reducción de placa ya reconoce sola una imagen espejada (lo dice el registro: «espejada»), así que espejar la vista no
+hace falta para reducir; es solo para mirar el campo como se lo ve en el ocular o en la carta.
 
 ### Vista
 - Panel izquierdo angosto: imagen, hora UT a mitad de exposición y exposición.
@@ -342,6 +449,9 @@ astrographia --update-asteroids                  # descarga y prepara las órbit
 astrographia --update-asteroids --file MPCORB.DAT.gz  # prepara un archivo ya descargado
 astrographia --asteroids --mag 18 imagen.fits    # los asteroides conocidos del campo (hace falta WCS)
 astrographia --asteroids --orbit X0001.agorb imagen.fits  # y también una órbita propia
+astrographia --asteroids --ellipses --jpl imagen.fits     # con las elipses de incertidumbre (U, CEU, JPL)
+astrographia --solve --uncalibrated --wcs cruda.fits      # reducir una imagen sin calibrar, a sabiendas
+astrographia --update-asteroids --uncertainties --file astorb.dat.gz  # las CEU del astorb, además del MPCORB
 ```
 
 Opciones de `--orbit`: `--object D` (si no, el objeto con más posiciones), `--ephem "2026-12-02 03:00"` (comienzo de
@@ -360,12 +470,17 @@ esas palabras). El sitio, el observador y el equipo salen de la configuración.
 
 Opciones de `--update-asteroids`: `--source mpcorb|nea|astorb` (si no, la elegida en la ventana) y `--file F` (un
 archivo ya descargado, también `.gz`). Usa `curl` o, si no está, `wget`. Opciones de `--asteroids`: `--mag M`
-(magnitud límite V, 19) y `--orbit F.agorb` (una órbita propia; se puede repetir).
+(magnitud límite V, 19), `--orbit F.agorb` (una órbita propia; se puede repetir), `--ellipses` (los ejes y el ángulo
+de posición de las tres elipses), `--sigma 1|3` y `--jpl` (pide antes la covarianza a JPL de cada asteroide). Con
+`--uncertainties`, `--update-asteroids` guarda de ese archivo solo las incertidumbres, para las elipses de la otra
+fuente.
 
 ### Teclas
 
-**K** muestra los asteroides del campo, **I** identifica los objetos medidos, **M** mide, **F** sigue el objeto en la
-serie, **T** mide sobre la traza, **C** el catálogo. **F1** las lista todas.
+**K** muestra los asteroides del campo, **I** identifica los objetos medidos, **J** pide a JPL la covarianza del
+asteroide elegido, **M** mide, **F** sigue el objeto en la
+serie, **T** mide sobre la traza, **C** el catálogo. **X** e **Y** espejan la vista, **]** y **[** la giran 90° en
+sentido horario y antihorario, **N** pone el norte arriba. **F1** las lista todas.
 
 ## Datos y archivos
 
@@ -374,6 +489,10 @@ serie, **T** mide sobre la traza, **C** el catálogo. **F1** las lista todas.
 - `~/.cache/astrographia/`: las estrellas de Gaia DR3 bajadas de VizieR, por campo.
 - `~/.local/share/astrographia/asteroids.bin`: las órbitas de los asteroides ya preparadas (unos 130 MB con el MPCORB
   completo). El archivo descargado se borra después de convertirlo.
+- `~/.local/share/astrographia/asteroids-unc.bin`: las incertidumbres de la otra fuente (U del MPCORB o CEU del
+  astorb), si se descargaron (unos 60 MB).
+- `~/.cache/astrographia/jpl/`: las órbitas con covarianza pedidas a JPL, una por asteroide (`596.json`); se vuelven
+  a pedir después de un mes.
 - `~/.local/share/astrographia/orbitas/`: las órbitas propias (`.agorb`), guardadas desde la ventana Órbita.
 - `~/.local/share/astrographia/ObsCodes.html`: la lista de observatorios del MPC, para las órbitas; se actualiza
   junto con las órbitas si tiene más de seis meses.
@@ -394,7 +513,8 @@ El idioma de la interfaz se comparte con las demás apps de la familia, en `~/.c
 ## Núcleo común
 
 La carpeta `core/` (FITS, estadística, fondo, detección, medición de estrellas, WCS, tiempos, catálogos, emparejado
-por triángulos y alineado, reducción de placa, órbitas, saneamiento de cabeceras) es C99 con libm, sin GTK, y se comparte con Photometria. Se
+por triángulos y alineado, reducción de placa, órbitas, catálogo de asteroides y sus incertidumbres, covarianzas de
+JPL, saneamiento de cabeceras) es C99 con libm, sin GTK, y se comparte con Photometria. Se
 prueba sola con `make check`. `core/erfa/` trae dos rutinas de [ERFA](https://github.com/liberfa/erfa) (la Tierra y
 los planetas), con su licencia BSD.
 
@@ -411,7 +531,7 @@ los planetas), con su licencia BSD.
 | 0.7 | Seguir el objeto en la serie desde una o dos marcas (F); astrometría sobre la traza para objetos rápidos (T) |
 | 0.8 | Reporte al MPC con controles de calidad (movimiento uniforme, saltos, velocidad, horas repetidas, magnitudes, cabecera), selección de posiciones; datos del observatorio, telescopio y detector en Preferencias → Reporte |
 | 0.9 | Saneamiento de las cabeceras FITS (fecha y hora, sitio, coordenadas, masa de aire, tiempo sidéreo, JD heliocéntrico, cámara), común con Photometria |
-| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen |
+| **0.10** | Asteroides conocidos en el campo (MPCORB, NEA.txt o astorb) con la dirección del movimiento y magnitud límite; descarga en segundo plano; identificación de lo medido; órbitas propias guardadas y mostradas sobre la imagen; elipses de incertidumbre (U del MPCORB, CEU del astorb, covarianza de JPL, ajuste propio y familia de Väisälä); vista girada 90° y norte arriba; toda comparación sobre imágenes con solución de placa (de Astrographia o de otro programa; un WCS solo se reemplaza al reducir), aviso y Photometria para las sin calibrar |
 | 0.11 | Cometas conocidos en el campo (CometEls); objetos móviles: *track & stack* |
 | 0.12 | Búsqueda automática de objetos nuevos |
 | 1.0 | Órbitas de cometas con parámetros no gravitacionales, ADES XML, efemérides en Uranographia |
@@ -427,6 +547,9 @@ los planetas), con su licencia BSD.
   (IAU), y el **astorb** del [Observatorio Lowell](https://asteroid.lowell.edu/astorb/) (E. Bowell y colaboradores),
   cuya preparación se financió con fondos de la NASA y del Observatorio Lowell. La lista de observatorios es la del MPC.
 - Las posiciones, magnitudes y movimientos de los asteroides se compararon con [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/).
+- Las covarianzas de las órbitas vienen de la [API del Small-Body Database](https://ssd-api.jpl.nasa.gov/doc/sbdb.html)
+  de JPL (NASA). El parámetro U, de la [definición del MPC](https://docs.minorplanetcenter.net/mpc-ops-docs/orbits/uncertainty-parameter/);
+  la CEU, de Muinonen y Bowell (1993), como la calcula el astorb.
 - El saneamiento de cabeceras (`core/hdrfix` y la ventana `src/hdrfixui`) es el mismo archivo en Photometria. Usa la
   precesión y el Sol de Meeus (*Astronomical Algorithms*), la masa de aire de Hardie (1962) y de Kasten y Young
   (1989), y las palabras clave de la norma FITS 4.0, de la convención SBFITSEXT (SBIG, MaxIm DL) y de NOAO/IRAF.

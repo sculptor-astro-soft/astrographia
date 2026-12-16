@@ -18,6 +18,8 @@ void platelog_path_for(const Frame *f, char *out, size_t len);
 int frame_save_wcs(Frame *f, const char *catname, const char *band, char *err, size_t errlen);
 
 /* If the header holds a WCS, the image counts as solved: its plate is rebuilt from it. 1 if so. */
+/* Which program solved the plate written in the header (NULL: a bare WCS, only the pointing). */
+const char *wcs_solver(const Header *h);
 int frame_plate_from_header(Frame *f);
 
 #endif

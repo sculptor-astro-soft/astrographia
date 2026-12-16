@@ -67,7 +67,7 @@ static struct {
 
     /* view: image coordinates of the centre of the canvas, pixels of screen per image pixel */
     double cx, cy, zoom;
-    int fitted, flipx, flipy, show_stars;
+    int fitted, flipx, flipy, rot, show_stars;   /* rot: quarter turns clockwise on the screen */
     int preset, xf;
     double man_lo, man_hi, rel_lo, rel_hi, gamma;
     int rel;
@@ -99,6 +99,7 @@ static struct {
     int nmeas;
     double hint[2];
     int have_hint;
+    int uncal_ok;                 /* the observer chose to reduce uncalibrated images of this series anyway */
     GtkWidget *ref_view, *meas_view, *advance_check, *notebook;
     char last_desig[24];
     GtkListStore *ref_store, *meas_store;
@@ -108,7 +109,7 @@ static struct {
     int orb_use_meas, orb_ver;
     OrbitJob orb;
     int have_orb;
-    struct { const Frame *f; int ver; double x, y, r; int ok; } pred[128];
+    struct { const Frame *f; int ver; double x, y, r; int ok; MpcEll ell; } pred[128];
     int npred;
 
     /* known asteroids (MPCORB / astorb) and own orbits on the images */
@@ -117,6 +118,8 @@ static struct {
     AstField af;
     int af_ok, af_stale, show_ast, ast_busy, ast_pending, ast_req_ver, ast_reopen_pending, ast_identify_after, ast_updating;
     int ast_sel, astc_ver;
+    GQueue *jpl_q; int jpl_busy, unc_updating;
+    GtkWidget *ell_cb[3];   /* covariances asked of JPL, one at a time; the other catalogue */
     struct { const Frame *f; int ver; double *xy; } astc[16];
     OrbitJob *own;
     int nown;
@@ -201,6 +204,7 @@ static void load_settings(void) {
         GETI("view", "preset", A.preset, 0, 3);
         GETI("view", "flip_x", A.flipx, 0, 1);
         GETI("view", "flip_y", A.flipy, 0, 1);
+        GETI("view", "rotation", A.rot, 0, 3);
         GETI("view", "relative", A.rel, 0, 1);
         { double g = g_key_file_get_double(k, "view", "gamma", &e); if (!e && g >= 0.1 && g <= 5) A.gamma = g; g_clear_error(&e); }
 #undef GETI
@@ -226,6 +230,7 @@ static void save_settings(void) {
     g_key_file_set_integer(k, "view", "preset", A.preset == PRESET_MANUAL ? PRESET_AUTO : A.preset);
     g_key_file_set_integer(k, "view", "flip_x", A.flipx);
     g_key_file_set_integer(k, "view", "flip_y", A.flipy);
+    g_key_file_set_integer(k, "view", "rotation", A.rot);
     g_key_file_set_integer(k, "view", "relative", A.rel);
     g_key_file_set_double(k, "view", "gamma", A.gamma);
     gsize len; char *data = g_key_file_to_data(k, &len, NULL);
@@ -283,18 +288,37 @@ static void canvas_size(int *w, int *h) {
     *w = A.canvas->allocation.width; *h = A.canvas->allocation.height;
 }
 
+/* The orientation of the view: a screen offset (u, v) from an image offset (dx, dy) is
+ * u = m[0] dx + m[1] dy, v = m[2] dx + m[3] dy, and back with the transpose (the entries are 0 and ±1).
+ * The mirrors act on the image as it is, then the quarter turns clockwise. Only the view changes:
+ * the pixels, the header, the WCS, the plate and every measurement stay in the coordinates of the file. */
+static void view_m(double m[4]) {
+    m[0] = A.flipx ? -1 : 1; m[1] = 0; m[2] = 0; m[3] = A.flipy ? 1 : -1;
+    for (int k = 0; k < (A.rot & 3); k++) {      /* clockwise on the screen (y down): (u, v) -> (-v, u) */
+        double n[4] = { -m[2], -m[3], m[0], m[1] };
+        memcpy(m, n, sizeof n);
+    }
+}
+/* screen offset -> image offset */
+static void scr2d(double u, double v, double *dx, double *dy) {
+    double m[4]; view_m(m);
+    *dx = m[0] * u + m[2] * v; *dy = m[1] * u + m[3] * v;
+}
+
 /* Image coordinates (0-based, pixel centres at integers) of a canvas point, and back.
- * Without flipping, row 0 is at the bottom, as in DS9 and the FITS convention. */
+ * Without flipping or turning, row 0 is at the bottom, as in DS9 and the FITS convention. */
 static void scr2img(double sx, double sy, double *ix, double *iy) {
     int w, h; canvas_size(&w, &h);
-    *ix = A.cx + (sx - w / 2.0) / A.zoom * (A.flipx ? -1 : 1);
-    *iy = A.cy + (sy - h / 2.0) / A.zoom * (A.flipy ? 1 : -1);
+    double dx, dy; scr2d((sx - w / 2.0) / A.zoom, (sy - h / 2.0) / A.zoom, &dx, &dy);
+    *ix = A.cx + dx; *iy = A.cy + dy;
 }
 
 static void img2scr(double ix, double iy, double *sx, double *sy) {
     int w, h; canvas_size(&w, &h);
-    *sx = w / 2.0 + (ix - A.cx) * A.zoom * (A.flipx ? -1 : 1);
-    *sy = h / 2.0 + (iy - A.cy) * A.zoom * (A.flipy ? 1 : -1);
+    double m[4]; view_m(m);
+    double dx = (ix - A.cx) * A.zoom, dy = (iy - A.cy) * A.zoom;
+    *sx = w / 2.0 + m[0] * dx + m[1] * dy;
+    *sy = h / 2.0 + m[2] * dx + m[3] * dy;
 }
 
 /* With the series aligned, the view is in the coordinates of the reference image. */
@@ -312,7 +336,8 @@ static void view_fit(void) {
     Frame *f = cur_frame();
     int w, h; canvas_size(&w, &h);
     if (!f || w < 2 || h < 2) return;
-    A.zoom = fmin((double)w / f->w, (double)h / f->h) * 0.98;
+    double fw = A.rot & 1 ? f->h : f->w, fh = A.rot & 1 ? f->w : f->h;   /* turned a quarter, it lies the other way */
+    A.zoom = fmin((double)w / fw, (double)h / fh) * 0.98;
     A.cx = (f->w - 1) / 2.0; A.cy = (f->h - 1) / 2.0;
     A.fitted = 1;
     rerender();
@@ -325,8 +350,8 @@ static void zoom_at(double factor, double sx, double sy) {
     A.zoom = z;
     /* keep the image point under the cursor */
     double nx, ny; img2scr(ix, iy, &nx, &ny);
-    A.cx += (nx - sx) / A.zoom * (A.flipx ? -1 : 1);
-    A.cy += (ny - sy) / A.zoom * (A.flipy ? 1 : -1);
+    double ddx, ddy; scr2d((nx - sx) / A.zoom, (ny - sy) / A.zoom, &ddx, &ddy);
+    A.cx += ddx; A.cy += ddy;
     A.fitted = 0;
     rerender();
 }
@@ -373,10 +398,10 @@ static void render_image(int w, int h) {
     for (int sy = 0; sy < h; sy++) {
         guint32 *row = (guint32 *)(buf + (size_t)sy * stride);
         double ix0, iy; scr2img(0, sy, &ix0, &iy);
-        double stepx = (A.flipx ? -1 : 1) / A.zoom;
+        double dix, diy; scr2d(1 / A.zoom, 0, &dix, &diy);   /* one screen pixel to the right, in the image */
         /* frame coordinates along the row: affine in the screen x */
         double fx0 = T.a + T.b * ix0 + T.c * iy, fy0 = T.d + T.e * ix0 + T.f * iy;
-        double dfx = T.b * stepx, dfy = T.e * stepx;
+        double dfx = T.b * dix + T.c * diy, dfy = T.e * dix + T.f * diy;
         for (int sx = 0; sx < w; sx++) {
             int px = (int)floor(fx0 + sx * dfx + 0.5), py = (int)floor(fy0 + sx * dfy + 0.5);
             if (px < 0 || py < 0 || px >= f->w || py >= f->h) { row[sx] = tablebg; continue; }
@@ -435,31 +460,48 @@ static void draw_north_east(cairo_t *cr, const Frame *f, int w, int h) {
 }
 
 /* where the orbit puts the object on this image (cached per image and orbit) */
-static int predicted_place(const Frame *f, double *x, double *y, double *r) {
+static int predicted_place(const Frame *f, double *x, double *y, double *r, MpcEll *ell) {
     if (!A.have_orb || !A.orb.ok || !f->solved || !f->have_time) return 0;
     for (int i = 0; i < A.npred; i++)
-        if (A.pred[i].f == f && A.pred[i].ver == A.orb_ver) { *x = A.pred[i].x; *y = A.pred[i].y; *r = A.pred[i].r; return A.pred[i].ok; }
+        if (A.pred[i].f == f && A.pred[i].ver == A.orb_ver) {
+            *x = A.pred[i].x; *y = A.pred[i].y; *r = A.pred[i].r; if (ell) *ell = A.pred[i].ell; return A.pred[i].ok;
+        }
     Site own; int own_ok = site_from_config(&A.cfg, &own);
     const Site *s = own_ok ? &own : &A.orb.eph_site;
     Ephem e; ephemeris(&A.orb.orb, s, f->et.jd_mid, &e);
-    double rad;
-    if (A.orb.orb.method == ORB_VAISALA) rad = vaisala_spread(A.orb.o, A.orb.n, &A.orb.orb, s, f->et.jd_mid);
-    else rad = 3 * fmax(e.sig_ra, e.sig_dec);
+    double rad, C[3] = { 0, 0, 0 };
+    if (A.orb.orb.method == ORB_VAISALA) {
+        rad = vaisala_spread(A.orb.o, A.orb.n, &A.orb.orb, s, f->et.jd_mid);
+        vaisala_sky_cov(A.orb.o, A.orb.n, &A.orb.orb, s, f->et.jd_mid, C);   /* the same family, as an ellipse */
+    } else {
+        rad = 3 * fmax(e.sig_ra, e.sig_dec);
+        C[0] = e.sig_ra * e.sig_ra; C[1] = e.sig_dec * e.sig_dec; C[2] = e.cov_ad;
+    }
+    MpcEll el; mpc_ell_from_cov(C, &el);
     int ok = isfinite(e.ra) && plate_sky2pix(&f->plate, e.ra, e.dec, x, y);
     *r = rad / fmax(f->plate.scale, 1e-3);           /* image pixels */
+    if (ell) *ell = el;
     int k = A.npred < 128 ? A.npred++ : (int)(A.tick % 128);
-    A.pred[k].f = f; A.pred[k].ver = A.orb_ver; A.pred[k].x = *x; A.pred[k].y = *y; A.pred[k].r = *r; A.pred[k].ok = ok;
+    A.pred[k].f = f; A.pred[k].ver = A.orb_ver; A.pred[k].x = *x; A.pred[k].y = *y; A.pred[k].r = *r; A.pred[k].ok = ok; A.pred[k].ell = el;
     return ok;
 }
 
+static int draw_sky_ellipse(cairo_t *cr, const Frame *f, double x, double y, const MpcEll *e, double k, double de, double dn);
 static void draw_prediction(cairo_t *cr, const Frame *f) {
     double x, y, r;
-    if (!predicted_place(f, &x, &y, &r)) return;
+    MpcEll el;
+    if (!predicted_place(f, &x, &y, &r, &el)) return;
     double sx, sy; f2s(f, x, y, &sx, &sy);
     double rs = r * A.zoom;
     if (A.night) cairo_set_source_rgb(cr, 0.8, 0, 0.3); else cairo_set_source_rgb(cr, 0.95, 0.35, 0.95);
     cairo_set_line_width(cr, 1.4);
-    if (rs > 10 && rs < 20000) {
+    /* the uncertainty: the ellipse of the family of Väisälä or of the covariance of the fit; the circle if there is none */
+    if (el.ok && draw_sky_ellipse(cr, f, x, y, &el, A.cfg.ell_sigma, 0, 0)) {
+        double dash[] = { 5, 4 };
+        cairo_set_dash(cr, dash, 2, 0);
+        cairo_stroke(cr);
+        cairo_set_dash(cr, NULL, 0, 0);
+    } else if (rs > 10 && rs < 20000) {
         double dash[] = { 5, 4 };
         cairo_set_dash(cr, dash, 2, 0);
         cairo_new_path(cr); cairo_arc(cr, sx, sy, rs, 0, 2 * M_PI); cairo_stroke(cr);
@@ -637,7 +679,10 @@ static void update_frame_info(void) {
     double scale = frame_scale(f);
     if (scale > 0) g_snprintf(sc, sizeof sc, "  %.3f\"/px", scale);
     if (f->detected) g_snprintf(det, sizeof det, _("  %d estrellas, FWHM %.2f px"), f->nstars, f->fwhm);
-    if (f->solved && f->plate_from_header && f->plate.nref == 0) g_snprintf(pl, sizeof pl, _("  │ placa: WCS de la cabecera (sin reducir)"));
+    if (!f->solved && f->wcs.valid) g_snprintf(pl, sizeof pl, _("  │ placa: sin reducir (el WCS de la cabecera no trae constantes de placa: R)"));
+    else if (!f->solved) g_snprintf(pl, sizeof pl, _("  │ placa: sin reducir (R)"));
+    else if (f->solved && f->plate_from_header && f->plate.nref == 0)
+        g_snprintf(pl, sizeof pl, _("  │ placa: de %s, orden %d (la cabecera no trae sus estrellas de referencia ni el rms)"), f->plate_by, f->plate.order);
     else if (f->solved) g_snprintf(pl, sizeof pl, _("  │ placa: orden %d, %d/%d ref., rms %.2f\" %.2f\"%s"), f->plate.order, f->plate.nused,
                               f->plate.nref, f->plate.rms_ra, f->plate.rms_dec, f->plate_from_header ? _(" (WCS guardado)") : "");
     char calt[48] = "";
@@ -862,7 +907,7 @@ static void check_calibration(void) {
         g_string_truncate(t, t->len - 1);
         g_string_append(t, ".");
     }
-    g_string_append(t, _("\nLa astrometría funciona igual, pero puede haber detecciones falsas en píxeles calientes y la fotometría pierde precisión."));
+    g_string_append(t, _("\nConviene calibrarlas con Photometria antes de reducir la placa: hay detecciones falsas en píxeles calientes y la astrometría y la fotometría pierden precisión. Se puede reducir igual, después de un aviso."));
     gtk_label_set_markup(GTK_LABEL(A.cal_lab), t->str);
     g_string_free(t, TRUE);
     gtk_widget_show(A.cal_lab);
@@ -1046,7 +1091,7 @@ static void close_frame(int i) {
 }
 
 static void act_close(GtkAction *a, gpointer d) { (void)a; (void)d; close_frame(A.cur); }
-static void act_close_all(GtkAction *a, gpointer d) { (void)a; (void)d; while (A.nfr) close_frame(A.nfr - 1); }
+static void act_close_all(GtkAction *a, gpointer d) { (void)a; (void)d; while (A.nfr) close_frame(A.nfr - 1); A.uncal_ok = 0; }
 
 /* ------------------------------------------------------------------ detection */
 
@@ -1227,6 +1272,66 @@ static void on_stars_toggle(GtkToggleAction *t, gpointer d) { (void)d; A.show_st
 static void on_flipx(GtkToggleAction *t, gpointer d) { (void)d; A.flipx = gtk_toggle_action_get_active(t); rerender(); save_settings(); }
 static void on_flipy(GtkToggleAction *t, gpointer d) { (void)d; A.flipy = gtk_toggle_action_get_active(t); rerender(); save_settings(); }
 
+/* the orientation of the view, for every image of the series alike (only the view: see view_m) */
+static void orient_say(void) {
+    if (!A.rot && !A.flipx && !A.flipy) { say(_("Vista en la orientación del archivo (fila 1 abajo)")); return; }
+    const char *m = A.flipx && A.flipy ? _(", espejada en los dos ejes") : A.flipx ? _(", espejo este-oeste") : A.flipy ? _(", invertida arriba-abajo") : "";
+    if (A.rot == 3) say(_("Vista girada 90° en sentido antihorario%s. La imagen, la cabecera y el WCS no cambian."), m);
+    else if (A.rot) say(_("Vista girada %d° en sentido horario%s. La imagen, la cabecera y el WCS no cambian."), 90 * (A.rot & 3), m);
+    else say(_("Vista sin girar%s. La imagen, la cabecera y el WCS no cambian."), m);
+}
+static void set_orientation(int flipx, int flipy, int rot) {
+    A.rot = rot & 3;
+    /* the toggles run their own handlers; set the fields first so only one redraw counts */
+    A.flipx = flipx; A.flipy = flipy;
+    gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "FlipX")), flipx);
+    gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "FlipY")), flipy);
+    if (A.fitted) view_fit(); else rerender();
+    save_settings();
+}
+static void act_rot_cw(GtkAction *a, gpointer d) { (void)a; (void)d; set_orientation(A.flipx, A.flipy, A.rot + 1); orient_say(); }
+static void act_rot_ccw(GtkAction *a, gpointer d) { (void)a; (void)d; set_orientation(A.flipx, A.flipy, A.rot + 3); orient_say(); }
+static void act_orient_reset(GtkAction *a, gpointer d) { (void)a; (void)d; set_orientation(0, 0, 0); orient_say(); }
+
+static int sky2pix_any(const Frame *f, double ra, double dec, double *x, double *y);
+/* north up and east to the left, as on the sky, from the plate or the WCS of the image shown */
+static void act_north_up(GtkAction *a, gpointer d) {
+    (void)a; (void)d;
+    Frame *f = cur_frame();
+    if (!f || (!f->solved && !f->wcs.valid)) { say(_("Para poner el norte arriba hace falta la placa (R) o un WCS en la cabecera")); return; }
+    double x0, y0, ra, dec, x1, y1, x2, y2;
+    v2f(f, A.cx, A.cy, &x0, &y0);
+    if (!frame_pix2sky(f, x0, y0, &ra, &dec)) return;
+    double st = 30.0 / 3600;
+    if (dec > 89) dec = 89;
+    if (!sky2pix_any(f, ra, dec + st, &x1, &y1) || !sky2pix_any(f, ra + st / cos(dec * M_PI / 180), dec, &x2, &y2)) return;
+    /* the directions in the coordinates of the view (the reference image when aligned) */
+    double X0, Y0, X1, Y1, X2, Y2;
+    f2v(f, x0, y0, &X0, &Y0); f2v(f, x1, y1, &X1, &Y1); f2v(f, x2, y2, &X2, &Y2);
+    double nx = X1 - X0, ny = Y1 - Y0, ex = X2 - X0, ey = Y2 - Y0;
+    double ln = hypot(nx, ny), le = hypot(ex, ey);
+    if (ln <= 0 || le <= 0) return;
+    nx /= ln; ny /= ln; ex /= le; ey /= le;
+    /* of the eight orientations, the one with north closest to up and east closest to the left */
+    int bfx = 0, brot = 0; double best = -1e9;
+    int sfx = A.flipx, sfy = A.flipy, srot = A.rot;
+    for (int fx = 0; fx < 2; fx++)
+        for (int r = 0; r < 4; r++) {
+            A.flipx = fx; A.flipy = 0; A.rot = r;
+            double m[4]; view_m(m);
+            double nv = m[2] * nx + m[3] * ny, eu = m[0] * ex + m[1] * ey;   /* up is v < 0, left is u < 0 */
+            double sc = -nv - eu;
+            if (sc > best + 1e-9) { best = sc; bfx = fx; brot = r; }
+        }
+    A.flipx = sfx; A.flipy = sfy; A.rot = srot;
+    set_orientation(bfx, 0, brot);
+    if (!brot && !bfx) say(_("Norte arriba y este a la izquierda: es la orientación del archivo"));
+    else if (brot == 3) say(_("Norte arriba y este a la izquierda: vista girada 90° en sentido antihorario%s. La imagen, la cabecera y el WCS no cambian."),
+                            bfx ? _(", espejo este-oeste") : "");
+    else say(_("Norte arriba y este a la izquierda: vista girada %d° en sentido horario%s. La imagen, la cabecera y el WCS no cambian."),
+             90 * brot, bfx ? _(", espejo este-oeste") : "");
+}
+
 static void on_night(GtkToggleAction *t, gpointer d) {
     tasks_set_night(gtk_toggle_action_get_active(t));
     (void)d;
@@ -1342,11 +1447,56 @@ static void after_solve_refresh(void) {
 
 static int ask_center(const char *why);
 
+/* Uncalibrated images: Photometria calibrates them (dark, bias or overscan, flat); reducing them anyway needs a yes.
+ * Asked once per series. 1 = go on. */
+static int confirm_uncalibrated(void) {
+    if (A.uncal_ok) return 1;
+    int n = 0;
+    for (int k = 0; k < A.nfr; k++) if (frame_uncalibrated(A.fr[k]->cal)) n++;
+    if (!n) return 1;
+    char *ph = g_find_program_in_path("photometria");
+    GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_WARNING, GTK_BUTTONS_NONE, "%s",
+                                          _("Las imágenes no están calibradas"));
+    char t[700];
+    g_snprintf(t, sizeof t, ngettext("%d imagen de la serie no indica en la cabecera que se le haya restado el dark y el bias (o el overscan) "
+                                     "ni dividido por el flat. Los píxeles calientes, el viñeteo y el polvo dan detecciones falsas, empeoran "
+                                     "los centroides de las estrellas de referencia y sesgan la fotometría.\n\nLo correcto es calibrarla "
+                                     "primero con Photometria (Calibración → Calibrar imágenes) y reducir la imagen calibrada.%s",
+                                     "%d imágenes de la serie no indican en la cabecera que se les haya restado el dark y el bias (o el overscan) "
+                                     "ni dividido por el flat. Los píxeles calientes, el viñeteo y el polvo dan detecciones falsas, empeoran "
+                                     "los centroides de las estrellas de referencia y sesgan la fotometría.\n\nLo correcto es calibrarlas "
+                                     "primero con Photometria (Calibración → Calibrar imágenes) y reducir las imágenes calibradas.%s", n),
+               n, ph ? "" : _("\n\n(Photometria no está instalada en este equipo.)"));
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s", t);
+    gtk_dialog_add_button(GTK_DIALOG(q), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL);
+    if (ph) gtk_dialog_add_button(GTK_DIALOG(q), _("Abrir en _Photometria"), 1);
+    gtk_dialog_add_button(GTK_DIALOG(q), _("_Reducir igual"), 2);
+    gtk_dialog_set_default_response(GTK_DIALOG(q), ph ? 1 : GTK_RESPONSE_CANCEL);
+    int r = gtk_dialog_run(GTK_DIALOG(q));
+    gtk_widget_destroy(q);
+    if (r == 1 && ph) {
+        gchar **argv = g_new0(gchar *, A.nfr + 2);
+        argv[0] = ph;
+        for (int k = 0; k < A.nfr; k++) argv[k + 1] = A.fr[k]->path;
+        GError *e = NULL;
+        if (!g_spawn_async(NULL, argv, NULL, G_SPAWN_SEARCH_PATH, NULL, NULL, NULL, &e)) {
+            error_box(_("No se pudo abrir Photometria"), e ? e->message : "");
+            if (e) g_error_free(e);
+        } else say(_("Imágenes abiertas en Photometria: al calibrarlas, abrí las calibradas aquí y reducí"));
+        g_free(argv);
+    }
+    g_free(ph);
+    if (r == 2) { A.uncal_ok = 1; return 1; }
+    return 0;
+}
+
 static int reduce_one(int i, const double *hint, char *msg, size_t len) {
     A.orb_ver++;                  /* the plate changes: the predicted places of the orbit too */
     ast_series_changed();
     Frame *f = A.fr[i];
     if (!frame_ready(f)) { g_snprintf(msg, len, _("no se pudo leer la imagen")); return -1; }
+    if (frame_uncalibrated(f->cal) && !confirm_uncalibrated()) { g_snprintf(msg, len, _("cancelado: imágenes sin calibrar")); return -2; }
+    int had_wcs = f->wcs.valid && !wcs_solver(&f->im.hdr);   /* a bare WCS, without plate constants: replaced by the reduced plate */
     const double *h = hint ? hint : (A.have_hint ? A.hint : NULL);
     int r = reduce_frame(f, &A.cfg, &A.cc, h, msg, len);
     if (r == 0) {
@@ -1356,7 +1506,7 @@ static int reduce_one(int i, const double *hint, char *msg, size_t len) {
             char lp[1200]; platelog_path_for(f, lp, sizeof lp);
             if (platelog_append(lp, f, &A.cc.cat, &A.cfg)) g_strlcat(extra, _("; no se pudo escribir el registro"), sizeof extra);
         }
-        if (A.cfg.save_wcs) {
+        if (A.cfg.save_wcs || had_wcs) {
             char err[300];
             if (frame_save_wcs(f, A.cc.cat.name, A.cc.cat.mag_band, err, sizeof err)) {
                 g_strlcat(extra, _("; WCS no guardado: "), sizeof extra); g_strlcat(extra, err, sizeof extra);
@@ -1386,6 +1536,7 @@ static void act_reduce(GtkAction *a, gpointer d) {
     busy_cursor(1);
     int r = reduce_one(A.cur, NULL, msg, sizeof msg);
     busy_cursor(0);
+    if (r == -2) { say("%s", msg); return; }
     if (r && strstr(msg, "OBJCTRA") && ask_center(msg)) {
         busy_cursor(1);
         r = reduce_one(A.cur, NULL, msg, sizeof msg);
@@ -1412,7 +1563,15 @@ static void act_reduce_all(GtkAction *a, gpointer d) {
         say(_("Reduciendo %d de %d: %s…   (Esc para cancelar)"), i + 1, A.nfr, A.fr[i]->name);
         while (gtk_events_pending()) gtk_main_iteration();
         char msg[400];
-        if (reduce_one(i, have ? hint : NULL, msg, sizeof msg)) { bad++; g_string_append_printf(errs, "%s: %s\n", A.fr[i]->name, msg); continue; }
+        int r = reduce_one(i, have ? hint : NULL, msg, sizeof msg);
+        if (r == -2) { A.cancel = 1; break; }
+        /* nothing says where the images point: ask once, then go on */
+        if (r && !have && !A.have_hint && strstr(msg, "OBJCTRA")) {
+            busy_cursor(0);
+            if (ask_center(msg)) { busy_cursor(1); r = reduce_one(i, NULL, msg, sizeof msg); }
+            else { A.cancel = 1; break; }
+        }
+        if (r) { bad++; g_string_append_printf(errs, "%s: %s\n", A.fr[i]->name, msg); continue; }
         ok++;
         /* the centre of a solved image helps the next one if its header has none */
         frame_guess_center(A.fr[i], &hint[0], &hint[1]);
@@ -1640,8 +1799,8 @@ static gboolean on_cut_expose(GtkWidget *wd, GdkEventExpose *ev, gpointer d) {
     for (int sy = 0; sy < H; sy++) {
         guint32 *row = (guint32 *)(buf + (size_t)sy * stride);
         for (int sx = 0; sx < W; sx++) {
-            double ix = c->s.x + (sx - W / 2.0) / z * (A.flipx ? -1 : 1);
-            double iy = c->s.y + (sy - H / 2.0) / z * (A.flipy ? 1 : -1);
+            double ddx, ddy; scr2d((sx - W / 2.0) / z, (sy - H / 2.0) / z, &ddx, &ddy);
+            double ix = c->s.x + ddx, iy = c->s.y + ddy;
             int px = (int)floor(ix + 0.5), py = (int)floor(iy + 0.5);
             guint32 g = 0x20;
             if (px >= 0 && py >= 0 && px < f->w && py < f->h) {
@@ -1672,7 +1831,9 @@ static gboolean on_cut_expose(GtkWidget *wd, GdkEventExpose *ev, gpointer d) {
     cairo_move_to(cr, cx, cy - 14); cairo_line_to(cr, cx, cy - 4); cairo_move_to(cr, cx, cy + 4); cairo_line_to(cr, cx, cy + 14);
     cairo_stroke(cr);
     /* where the click was */
-    double kx = cx + (c->click_x - c->s.x) * z * (A.flipx ? -1 : 1), ky = cy + (c->click_y - c->s.y) * z * (A.flipy ? 1 : -1);
+    double vm[4]; view_m(vm);
+    double kdx = (c->click_x - c->s.x) * z, kdy = (c->click_y - c->s.y) * z;
+    double kx = cx + vm[0] * kdx + vm[1] * kdy, ky = cy + vm[2] * kdx + vm[3] * kdy;
     cairo_set_source_rgb(cr, 0.6, 0.6, 0.6);
     cairo_move_to(cr, kx - 4, ky - 4); cairo_line_to(cr, kx + 4, ky + 4); cairo_move_to(cr, kx - 4, ky + 4); cairo_line_to(cr, kx + 4, ky - 4);
     cairo_stroke(cr);
@@ -2958,7 +3119,7 @@ static int ast_visible(const AstObj *o) {
 
 /* places on one image, cached: x, y now and at the end of the arrow (image pixels from 0) */
 static const double *ast_xy(const Frame *f) {
-    if (!A.af_ok || !f->have_time || (!f->solved && !f->wcs.valid)) return NULL;
+    if (!A.af_ok || !f->have_time || !f->solved) return NULL;    /* only on reduced images */
     for (int i = 0; i < 16; i++)
         if (A.astc[i].f == f && A.astc[i].ver == A.astc_ver && A.astc[i].xy) return A.astc[i].xy;
     int k = (int)(A.tick++ % 16);
@@ -2976,6 +3137,53 @@ static const double *ast_xy(const Frame *f) {
     }
     A.astc[k].f = f; A.astc[k].ver = A.astc_ver; A.astc[k].xy = xy;
     return xy;
+}
+
+/* An uncertainty ellipse around an image point: semi-axes (1 sigma, arcsec) times k, centred de, dn arcsec east
+ * and north of it. Builds the path (returns 0 if it cannot or it is too big to mean anything); the caller strokes. */
+static int draw_sky_ellipse(cairo_t *cr, const Frame *f, double x, double y, const MpcEll *e, double k, double de, double dn) {
+    if (!e->ok || !(e->a > 0)) return 0;
+    double ra, dec, xe, ye, xn, yn;
+    if (!frame_pix2sky(f, x, y, &ra, &dec)) return 0;
+    double st = 10.0 / 3600;
+    if (!sky2pix_any(f, ra + st / fmax(cos(dec * M_PI / 180), 1e-3), dec, &xe, &ye) || !sky2pix_any(f, ra, dec + st, &xn, &yn)) return 0;
+    /* image pixels per arcsec east and north */
+    double ex = (xe - x) / 10, ey = (ye - y) / 10, nx = (xn - x) / 10, ny = (yn - y) / 10;
+    double scale = hypot(ex, ey);
+    if (!(scale > 0) || k * e->a * scale * A.zoom > 50000) return 0;
+    double pa = e->pa * M_PI / 180;
+    double ue = sin(pa), un = cos(pa), ve = cos(pa), vn = -sin(pa);   /* major and minor axes, east and north */
+    cairo_new_path(cr);
+    if (k * e->a * scale * A.zoom < 4) {
+        /* smaller than a few screen pixels: a short stroke along its major axis, so it is seen and its direction too */
+        double cx, cy, tx, ty; f2s(f, x + de * ex + dn * nx, y + de * ey + dn * ny, &cx, &cy);
+        f2s(f, x + de * ex + dn * nx + ue * ex + un * nx, y + de * ey + dn * ny + ue * ey + un * ny, &tx, &ty);
+        double dx = tx - cx, dy = ty - cy, l = hypot(dx, dy);
+        if (!(l > 0)) return 0;
+        dx /= l; dy /= l;
+        cairo_move_to(cr, cx - 7 * dx, cy - 7 * dy); cairo_line_to(cr, cx + 7 * dx, cy + 7 * dy);
+        return 2;
+    }
+    for (int i = 0; i <= 72; i++) {
+        double t = i * 2 * M_PI / 72;
+        double oe = de + k * (e->a * cos(t) * ue + e->b * sin(t) * ve), on = dn + k * (e->a * cos(t) * un + e->b * sin(t) * vn);
+        double sx, sy; f2s(f, x + oe * ex + on * nx, y + oe * ey + on * ny, &sx, &sy);
+        if (i) cairo_line_to(cr, sx, sy); else cairo_move_to(cr, sx, sy);
+    }
+    cairo_close_path(cr);
+    return 1;
+}
+
+/* the look of each kind of ellipse, so they can be told apart when they overlap */
+static void ell_style(cairo_t *cr, int m) {
+    static const double C[ELL_N][3] = { { 1.0, 0.62, 0.15 }, { 0.30, 0.95, 0.65 }, { 0.70, 0.62, 1.0 } };
+    static const double D1[] = { 7, 4 }, D2[] = { 2, 3 };
+    if (A.night) cairo_set_source_rgba(cr, m == ELL_COV ? 1.0 : m == ELL_U ? 0.85 : 0.65, 0, 0, 0.95);
+    else cairo_set_source_rgba(cr, C[m][0], C[m][1], C[m][2], 0.95);
+    cairo_set_line_width(cr, m == ELL_COV ? 1.5 : 1.2);
+    if (m == ELL_U) cairo_set_dash(cr, D1, 2, 0);
+    else if (m == ELL_CEU) cairo_set_dash(cr, D2, 2, 0);
+    else cairo_set_dash(cr, NULL, 0, 0);
 }
 
 static void draw_asteroids(cairo_t *cr, const Frame *f, int w, int h) {
@@ -3000,8 +3208,30 @@ static void draw_asteroids(cairo_t *cr, const Frame *f, int w, int h) {
         cairo_new_path(cr);
         cairo_arc(cr, sx, sy, r, 0, 2 * M_PI);
         cairo_stroke(cr);
-        /* own orbits: how far it may be */
-        if (o->fam == FAM_OWN && o->unc > 0 && scale > 0) {
+        /* the uncertainty ellipses chosen; they overlap, each with its look */
+        for (int m = 0; m < ELL_N; m++) {
+            int want = o->fam == FAM_OWN ? m == ELL_COV : (A.cfg.ell_show >> m) & 1;
+            if (!want || !o->ell[m].ok) continue;
+            double de = m == ELL_COV ? o->cov_de : 0, dn = m == ELL_COV ? o->cov_dn : 0;
+            if (draw_sky_ellipse(cr, f, xy[4 * i], xy[4 * i + 1], &o->ell[m], A.cfg.ell_sigma, de, dn)) {
+                ell_style(cr, m);
+                if (o->fam == FAM_OWN) fam_color(cr, FAM_OWN, 1);     /* the own ones keep their colour */
+                cairo_stroke(cr);
+                /* JPL's orbit puts the object a little elsewhere: its centre */
+                if (m == ELL_COV && hypot(de, dn) > 0.5) {
+                    double cx, cy; MpcEll pt = { 1, 0.0001, 0.0001, 0 };
+                    if (draw_sky_ellipse(cr, f, xy[4 * i], xy[4 * i + 1], &pt, 1, de, dn)) {
+                        cairo_get_current_point(cr, &cx, &cy); cairo_new_path(cr);
+                        cairo_move_to(cr, cx - 4, cy); cairo_line_to(cr, cx + 4, cy); cairo_move_to(cr, cx, cy - 4); cairo_line_to(cr, cx, cy + 4);
+                        cairo_stroke(cr);
+                    }
+                }
+                cairo_set_dash(cr, NULL, 0, 0);
+            }
+        }
+        fam_color(cr, o->fam, 1);
+        /* own orbits without an ellipse: how far it may be */
+        if (o->fam == FAM_OWN && !o->ell[ELL_COV].ok && o->unc > 0 && scale > 0) {
             double ru = o->unc / scale * A.zoom;
             if (ru > r + 3 && ru < 20000) {
                 double dash[] = { 5, 4 };
@@ -3082,7 +3312,7 @@ static int ast_geometry(double *ra0, double *dec0, double *rad, double *jd) {
     for (int i = 0; i < A.nfr; i++) {
         const Frame *f = A.fr[i];
         double ra, dec;
-        if (!f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra, &dec)) continue;
+        if (!f->solved || !f->have_time || !frame_pix2sky(f, f->w / 2.0, f->h / 2.0, &ra, &dec)) continue;
         ux += cos(dec * M_PI / 180) * cos(ra * M_PI / 180); uy += cos(dec * M_PI / 180) * sin(ra * M_PI / 180); uz += sin(dec * M_PI / 180);
         t += f->et.jd_mid; n++;
     }
@@ -3093,6 +3323,7 @@ static int ast_geometry(double *ra0, double *dec0, double *rad, double *jd) {
     double rmax = 0;
     for (int i = 0; i < A.nfr; i++) {
         const Frame *f = A.fr[i];
+        if (!f->solved) continue;
         double cx[4] = { 0, f->w, 0, f->w }, cy[4] = { 0, 0, f->h, f->h };
         for (int k = 0; k < 4; k++) {
             double ra, dec;
@@ -3113,6 +3344,7 @@ typedef struct {
     Site site;
     int site_ok;
     double jd, ra0, dec0, rad, mag;
+    char jpl_dir[1024];
 } AstJob;
 
 static int ast_job_progress(void *ud, double fr) { Task *t = ud; task_progress(t, fr, NULL); return task_cancelled(t); }
@@ -3121,12 +3353,14 @@ static int ast_job_run(Task *t, gpointer ud, char *err, size_t errlen) {
     AstJob *j = ud;
     int n = astfield_search(&j->f, j->db, j->own, j->nown, &j->site, j->site_ok, j->jd, j->ra0, j->dec0, j->rad, j->mag, ast_job_progress, t);
     if (n < 0) { g_snprintf(err, errlen, "%s", _("cancelado")); return -1; }
+    astfield_apply_jpl_cache(&j->f, j->jpl_dir, 30);    /* the covariances already asked of JPL, for a month */
     return 0;
 }
 
 static void own_copy_free(OrbitJob *o, int n) { for (int i = 0; i < n; i++) free(o[i].o); g_free(o); }
 
 static void ast_request(void);
+static void ast_show_info(void);
 static void act_identify(GtkAction *a, gpointer d);
 static void ast_reopen_db(void);
 
@@ -3135,11 +3369,17 @@ static void ast_job_done(Task *t, int ok, const char *err, gpointer ud) {
     AstJob *j = ud;
     A.ast_busy = 0;
     if (ok && j->ver == A.ast_req_ver) {
+        /* keep the selection on the same object */
+        char selp[40] = "";
+        if (A.af_ok && A.ast_sel >= 0 && A.ast_sel < A.af.n) g_snprintf(selp, sizeof selp, "%s", A.af.o[A.ast_sel].name);
         astfield_free(&A.af);
         A.af = j->f;
         A.af_ok = 1;
         A.astc_ver++;
+        A.ast_sel = -1;
+        for (int i = 0; selp[0] && i < A.af.n; i++) if (!strcmp(A.af.o[i].name, selp)) { A.ast_sel = i; break; }
         ast_fill_list();
+        if (A.ast_sel >= 0) ast_show_info();
         redraw();
         int nv = 0;
         for (int i = 0; i < A.af.n; i++) if (ast_visible(&A.af.o[i])) nv++;
@@ -3156,6 +3396,7 @@ static void ast_job_done(Task *t, int ok, const char *err, gpointer ud) {
 }
 
 static void ast_offer_download(void);
+static void ast_show_info(void);
 
 /* look for the asteroids of the series again (in the background) */
 static void ast_request(void) {
@@ -3163,8 +3404,13 @@ static void ast_request(void) {
     if (A.ast_busy) { A.ast_pending = 1; return; }
     double ra0, dec0, rad, jd;
     if (!ast_geometry(&ra0, &dec0, &rad, &jd)) {
-        if (A.nfr) say(_("Para mostrar los asteroides hace falta la placa (R) o un WCS en la cabecera, y la hora de las imágenes"));
+        if (A.nfr) say(_("Para comparar con los asteroides hace falta reducir la placa de las imágenes (R) y la hora de cada una"));
         return;
+    }
+    if (!A.astdb_ok) {   /* not opened yet (the button remembered on at start comes before the opening) */
+        char err[256];
+        A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+        if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
     }
     if (!A.astdb_ok && !A.nown) { ast_offer_download(); return; }
     AstJob *j = g_new0(AstJob, 1);
@@ -3177,6 +3423,7 @@ static void ast_request(void) {
         memcpy(j->own[i].o, A.own[i].o, (size_t)A.own[i].n * sizeof(Obs));
     }
     j->site_ok = site_from_config(&A.cfg, &j->site);
+    g_snprintf(j->jpl_dir, sizeof j->jpl_dir, "%s", config_jpl_dir());
     j->jd = jd; j->ra0 = ra0; j->dec0 = dec0; j->rad = rad;
     j->mag = fmax(A.cfg.ast_mag, 18) + 1;
     j->ver = ++A.ast_req_ver;
@@ -3184,9 +3431,42 @@ static void ast_request(void) {
     task_thread(_("Asteroides del campo"), ast_job_run, ast_job_done, j);
 }
 
+/* The comparisons with the known asteroids are made on reduced images only: offer to reduce the series. 1 = ready. */
+static int need_plate(const char *what) {
+    if (!A.nfr) return 0;
+    int n = 0;
+    for (int k = 0; k < A.nfr; k++) if (!A.fr[k]->solved) n++;
+    if (!n) return 1;
+    GtkWidget *q = gtk_message_dialog_new(GTK_WINDOW(A.win), GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE, "%s",
+                                          _("Primero hay que reducir la placa"));
+    char t[600];
+    g_snprintf(t, sizeof t, ngettext("%s se hace sobre imágenes con solución de placa: constantes ajustadas contra el catálogo, con sus "
+                                     "estrellas de referencia y residuos. %d imagen no la tiene (un WCS en la cabecera dice hacia dónde "
+                                     "apunta, pero no alcanza: se usa para empezar la reducción).",
+                                     "%s se hace sobre imágenes con solución de placa: constantes ajustadas contra el catálogo, con sus "
+                                     "estrellas de referencia y residuos. %d imágenes no la tienen (un WCS en la cabecera dice hacia dónde "
+                                     "apuntan, pero no alcanza: se usa para empezar la reducción).", n), what, n);
+    gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(q), "%s", t);
+    gtk_dialog_add_buttons(GTK_DIALOG(q), GTK_STOCK_CANCEL, GTK_RESPONSE_CANCEL, _("_Reducir la serie"), GTK_RESPONSE_OK, NULL);
+    gtk_dialog_set_default_response(GTK_DIALOG(q), GTK_RESPONSE_OK);
+    int r = gtk_dialog_run(GTK_DIALOG(q));
+    gtk_widget_destroy(q);
+    if (r != GTK_RESPONSE_OK) return 0;
+    act_reduce_all(NULL, NULL);
+    for (int k = 0; k < A.nfr; k++) if (A.fr[k]->solved) return 1;   /* what could be reduced is enough to go on */
+    return 0;
+}
+
 static void on_ast_toggle(GtkToggleAction *t, gpointer d) {
     (void)d;
     A.show_ast = gtk_toggle_action_get_active(t);
+    /* asked by the observer (not on start): the images must be reduced */
+    if (A.show_ast && A.nfr && gtk_widget_get_realized(A.win) && gtk_widget_get_visible(A.win) && !need_plate(_("Comparar con los asteroides conocidos"))) {
+        say(_("Asteroides: hace falta reducir la placa (R)"));
+        A.af_stale = 1;
+        redraw();
+        return;
+    }
     if (A.show_ast && (!A.af_ok || A.af_stale)) { A.af_stale = 0; ast_request(); }
     redraw();
 }
@@ -3217,13 +3497,41 @@ static void on_ast_row(GtkTreeView *tv, GtkTreePath *path, GtkTreeViewColumn *c,
     redraw();
 }
 
+/* what is known of the uncertainty of the selected asteroid, under the list */
+static void ast_show_info(void) {
+    if (!A.ast_info || !A.af_ok) return;
+    if (A.ast_sel < 0 || A.ast_sel >= A.af.n) { ast_fill_list(); return; }
+    const AstObj *o = &A.af.o[A.ast_sel];
+    GString *b = g_string_new(o->name);
+    int k = A.cfg.ell_sigma;
+    g_string_append_printf(b, _(" · elipses de %dσ:"), k);
+    static const char *const LAB[ELL_N] = { "U", "CEU", N_("covarianza") };
+    int any = 0;
+    for (int m = 0; m < ELL_N; m++) {
+        const MpcEll *e = &o->ell[m];
+        if (!e->ok) continue;
+        any = 1;
+        const char *lab = m == ELL_COV ? (o->fam == FAM_OWN ? _("ajuste propio") : "JPL") : m == ELL_U ? LAB[0] : LAB[1];
+        if (m == ELL_U) g_string_append_printf(b, "\n  U %d: ", o->u); else g_string_append_printf(b, "\n  %s: ", lab);
+        if (k * e->a >= 3600) g_string_append_printf(b, "%.2f° × %.2f°", k * e->a / 3600, k * e->b / 3600);
+        else if (k * e->a >= 60) g_string_append_printf(b, "%.1f′ × %.1f′", k * e->a / 60, k * e->b / 60);
+        else g_string_append_printf(b, "%.1f″ × %.1f″", k * e->a, k * e->b);
+        g_string_append_printf(b, _(", AP %.0f°"), e->pa);
+        if (m == ELL_COV && hypot(o->cov_de, o->cov_dn) > 0.5) g_string_append_printf(b, _(", centro a %.1f″"), hypot(o->cov_de, o->cov_dn));
+    }
+    if (!any) g_string_append(b, _("\n  ninguna (la fuente de las órbitas no las trae: ver Órbitas de asteroides…, o pedir la covarianza a JPL)"));
+    else g_string_append(b, _("\n  U a trazos, CEU punteada, JPL continua; las propias, en su color. Si es más chica que unos píxeles, una rayita en la dirección de su eje mayor."));
+    gtk_label_set_text(GTK_LABEL(A.ast_info), b->str);
+    g_string_free(b, TRUE);
+}
+
 static void on_ast_cursor(GtkTreeView *tv, gpointer d) {
     (void)d;
     GtkTreePath *p = NULL;
     gtk_tree_view_get_cursor(tv, &p, NULL);
     if (!p) return;
     GtkTreeIter it;
-    if (gtk_tree_model_get_iter(gtk_tree_view_get_model(tv), &it, p)) { int k; gtk_tree_model_get(gtk_tree_view_get_model(tv), &it, AC_IDX, &k, -1); A.ast_sel = k; redraw(); }
+    if (gtk_tree_model_get_iter(gtk_tree_view_get_model(tv), &it, p)) { int k; gtk_tree_model_get(gtk_tree_view_get_model(tv), &it, AC_IDX, &k, -1); A.ast_sel = k; ast_show_info(); redraw(); }
     gtk_tree_path_free(p);
 }
 
@@ -3234,6 +3542,7 @@ static void ast_reopen_db(void) {
     if (A.astdb_ok) mpcorb_close(&A.astdb);
     char err[512] = "";
     A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+    if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
     A.af_ok = 0; A.astc_ver++;
     if (A.show_ast) ast_request(); else A.af_stale = 1;
 }
@@ -3288,6 +3597,148 @@ static void dl_done(Task *t, int ok, const char *err, gpointer ud) {
     if (ok) ast_convert(dest, 1);
     else { A.ast_updating = 0; say(_("No se pudo descargar el catálogo de órbitas: %s"), err); }
     g_free(dest);
+}
+
+/* ---- the uncertainties of the other catalogue (CEU of the astorb when the orbits are the MPC's, U of the MPCORB
+ * when they are the astorb) */
+static int unc_other_source(void) { return A.cfg.ast_source == 2 ? 0 : 2; }
+
+static int unc_run(Task *t, gpointer ud, char *err, size_t errlen) {
+    long n = mpcorb_convert_unc(ud, config_unc_path(), conv_progress, t, err, errlen);
+    return n > 0 ? 0 : -1;
+}
+
+static void unc_conv_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t;
+    A.unc_updating = 0;
+    unlink(ud);
+    g_free(ud);
+    if (ok) { ast_reopen_db(); say(_("Incertidumbres de la otra fuente al día: %zu órbitas"), A.astdb.nunc); }
+    else say(_("No se pudieron preparar las incertidumbres: %s"), err);
+}
+
+static void unc_dl_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t;
+    if (ok) {
+        char *base = g_path_get_basename(ud);
+        char lab[96]; g_snprintf(lab, sizeof lab, _("Preparando %s"), base);
+        g_free(base);
+        task_thread(lab, unc_run, unc_conv_done, ud);
+    } else { A.unc_updating = 0; say(_("No se pudo descargar el catálogo de órbitas: %s"), err); g_free(ud); }
+}
+
+static void unc_update(void) {
+    if (A.unc_updating) { say(_("Las órbitas ya se están descargando")); return; }
+    int src = unc_other_source();
+    char *name = g_strdup_printf("unc-%s", config_ast_name(src));
+    char *dest = g_build_filename(g_get_user_data_dir(), "astrographia", name, NULL);
+    g_free(name);
+    A.unc_updating = 1;
+    task_download(src == 2 ? _("astorb (CEU)") : _("MPCORB (U)"), config_ast_url(src), dest, unc_dl_done, dest);
+}
+
+/* ---- the covariance of JPL, asked object by object (one request at a time, as JPL asks) */
+static void jpl_next(void);
+
+static void jpl_done(Task *t, int ok, const char *err, gpointer ud) {
+    (void)t;
+    char *q = ud;
+    char file[96], path[1200];
+    {   /* the file name of the query */
+        size_t k = 0;
+        for (const char *p = q; *p && k + 6 < sizeof file; p++) file[k++] = (*p == ' ' || *p == '/' || *p == '\\') ? '_' : *p;
+        file[k] = 0; g_strlcat(file, ".json", sizeof file);
+    }
+    g_snprintf(path, sizeof path, "%s/%s", config_jpl_dir(), file);
+    if (!ok) say(_("JPL: no se pudo descargar la covarianza de %s: %s"), q, err);
+    else {
+        char *js = NULL, msg[160] = "";
+        SbdbOrbit so;
+        if (!g_file_get_contents(path, &js, NULL, NULL) || sbdb_parse(js, &so, msg, sizeof msg)) {
+            say(_("JPL no da una covarianza para %s (%s)"), q, msg[0] ? msg : "?");
+            unlink(path);
+        } else {
+            int applied = 0;
+            for (int i = 0; A.af_ok && i < A.af.n; i++) {
+                char qi[64];
+                astfield_jpl_query(&A.af.o[i], qi, sizeof qi, NULL, 0);
+                if (!strcmp(qi, q) && !astfield_apply_jpl(&A.af, i, &so)) applied = 1;
+            }
+            if (applied) {
+                if (!(A.cfg.ell_show & 4)) gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "EllCov")), TRUE);
+                say(_("Covarianza de JPL para %s (%s)"), q, so.fullname);
+                ast_show_info();
+                redraw();
+            }
+        }
+        g_free(js);
+    }
+    g_free(q);
+    A.jpl_busy = 0;
+    jpl_next();
+}
+
+static void jpl_next(void) {
+    if (A.jpl_busy || !A.jpl_q || g_queue_is_empty(A.jpl_q)) return;
+    char *q = g_queue_pop_head(A.jpl_q);
+    g_mkdir_with_parents(config_jpl_dir(), 0755);
+    char *esc = g_uri_escape_string(q, NULL, FALSE);
+    char *url = g_strdup_printf("https://ssd-api.jpl.nasa.gov/sbdb.api?sstr=%s&cov=mat&full-prec=1", esc);
+    char file[96];
+    size_t k = 0;
+    for (const char *p = q; *p && k + 6 < sizeof file; p++) file[k++] = (*p == ' ' || *p == '/' || *p == '\\') ? '_' : *p;
+    file[k] = 0; g_strlcat(file, ".json", sizeof file);
+    char *dest = g_build_filename(config_jpl_dir(), file, NULL);
+    char lab[80]; g_snprintf(lab, sizeof lab, "JPL %s", q);
+    A.jpl_busy = 1;
+    task_download(lab, url, dest, jpl_done, q);
+    g_free(esc); g_free(url); g_free(dest);
+}
+
+static void jpl_ask(const AstObj *o) {
+    if (o->own >= 0) return;
+    if (!A.jpl_q) A.jpl_q = g_queue_new();
+    char q[64]; astfield_jpl_query(o, q, sizeof q, NULL, 0);
+    for (GList *l = A.jpl_q->head; l; l = l->next) if (!strcmp(l->data, q)) return;
+    g_queue_push_tail(A.jpl_q, g_strdup(q));
+}
+
+static void act_jpl_sel(GtkAction *a, gpointer d) {
+    (void)a; (void)d;
+    if (!A.af_ok || A.ast_sel < 0 || A.ast_sel >= A.af.n || A.af.o[A.ast_sel].own >= 0) {
+        say(_("Elegí un asteroide conocido en la pestaña Asteroides para pedir su covarianza a JPL")); return;
+    }
+    jpl_ask(&A.af.o[A.ast_sel]);
+    jpl_next();
+}
+
+static void act_jpl_all(GtkAction *a, gpointer d) {
+    (void)a; (void)d;
+    if (!A.af_ok) { say(_("Primero: Mostrar asteroides en la región (K)")); return; }
+    int n = 0;
+    for (int i = 0; i < A.af.n && n < 100; i++) if (A.af.o[i].own < 0 && ast_visible(&A.af.o[i])) { jpl_ask(&A.af.o[i]); n++; }
+    say(ngettext("Pidiendo la covarianza de %d asteroide a JPL, de a uno", "Pidiendo la covarianza de %d asteroides a JPL, de a uno", n), n);
+    jpl_next();
+}
+
+static void on_ell_toggle(GtkToggleAction *t, gpointer d) {
+    int bit = GPOINTER_TO_INT(d);
+    (void)bit;
+    const char *nm = gtk_action_get_name(GTK_ACTION(t));
+    int m = !strcmp(nm, "EllU") ? 1 : !strcmp(nm, "EllCEU") ? 2 : 4;
+    if (gtk_toggle_action_get_active(t)) A.cfg.ell_show |= m; else A.cfg.ell_show &= ~m;
+    if (gtk_toggle_action_get_active(t) && !A.show_ast)
+        gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "ShowAst")), TRUE);
+    save_settings();
+    redraw();
+}
+
+static void on_ell_sigma(GtkRadioAction *a, GtkRadioAction *cur, gpointer d) {
+    (void)a; (void)d;
+    A.cfg.ell_sigma = gtk_radio_action_get_current_value(cur) ? 3 : 1;
+    save_settings();
+    ast_show_info();
+    redraw();
 }
 
 static void obscodes_done(Task *t, int ok, const char *err, gpointer ud) {
@@ -3491,7 +3942,7 @@ static void act_load_orbit(GtkAction *a, gpointer d) {
 
 /* ---- the window of the catalogue */
 
-typedef struct { GtkWidget *dlg, *status, *src, *days, *arrow; GtkListStore *own; } AstDlg;
+typedef struct { GtkWidget *dlg, *status, *src, *days, *arrow, *unc_lab, *unc_btn; GtkListStore *own; } AstDlg;
 
 static void astdlg_status(AstDlg *d) {
     char t[400];
@@ -3505,6 +3956,18 @@ static void astdlg_status(AstDlg *d) {
     } else g_snprintf(t, sizeof t, "%s", _("<b>No hay catálogo de órbitas.</b> Elegí la fuente y «Actualizar ahora»."));
     if (tasks_busy()) g_strlcat(t, _("\nSe está descargando o preparando algo: el avance está arriba a la derecha."), sizeof t);
     gtk_label_set_markup(GTK_LABEL(d->status), t);
+    if (d->unc_lab) {   /* the other catalogue, for the ellipses */
+        int other = unc_other_source();
+        char u[300];
+        if (A.astdb.unc) {
+            time_t c = (time_t)A.astdb.unc_created;
+            char made[32]; strftime(made, sizeof made, "%Y-%m-%d", localtime(&c));
+            g_snprintf(u, sizeof u, _("Incertidumbres de %s: %zu órbitas, preparado el %s."), A.astdb.unc_source, A.astdb.nunc, made);
+        } else g_snprintf(u, sizeof u, other == 2 ? _("Para las elipses del astorb (CEU) con las órbitas del MPC hace falta también el astorb.")
+                                                  : _("Para las elipses del MPCORB (U) con las órbitas del astorb hace falta también el MPCORB."));
+        gtk_label_set_text(GTK_LABEL(d->unc_lab), u);
+        gtk_button_set_label(GTK_BUTTON(d->unc_btn), other == 2 ? _("Descargar el astorb (solo las CEU)") : _("Descargar el MPCORB (solo U)"));
+    }
     gtk_list_store_clear(d->own);
     for (int i = 0; i < A.nown; i++) {
         GtkTreeIter it;
@@ -3545,6 +4008,13 @@ static void astdlg_import(GtkButton *b, gpointer p) {
         g_free(path);
     }
     gtk_widget_destroy(fc);
+    astdlg_status(d);
+}
+
+static void astdlg_unc(GtkButton *b, gpointer p) {
+    (void)b; AstDlg *d = p;
+    A.cfg.ast_source = gtk_combo_box_get_active(GTK_COMBO_BOX(d->src));
+    unc_update();
     astdlg_status(d);
 }
 
@@ -3611,6 +4081,33 @@ static void act_ast_catalog(GtkAction *a, gpointer p) {
     gtk_table_attach(GTK_TABLE(t), ah, 1, 2, 3, 4, GTK_FILL, 0, 0, 0);
     gtk_box_pack_start(GTK_BOX(box), t, FALSE, FALSE, 0);
 
+    /* the uncertainties of the other catalogue */
+    {
+        GtkWidget *uf = gtk_frame_new(_("Elipses de incertidumbre"));
+        GtkWidget *ub = gtk_vbox_new(FALSE, 4);
+        gtk_container_set_border_width(GTK_CONTAINER(ub), 6);
+        GtkWidget *ut = gtk_label_new(_("El MPCORB trae el parámetro U de cada órbita y el astorb la incertidumbre de efemérides (CEU): para "
+                                        "ver las dos elipses a la vez se descarga también la otra fuente, de la que se guardan solo las "
+                                        "incertidumbres (unos 60 MB). La covarianza se pide a JPL objeto por objeto, desde la pestaña Asteroides."));
+        gtk_label_set_line_wrap(GTK_LABEL(ut), TRUE);
+        gtk_widget_set_size_request(ut, 590, -1);
+        gtk_misc_set_alignment(GTK_MISC(ut), 0, 0.5);
+        gtk_box_pack_start(GTK_BOX(ub), ut, FALSE, FALSE, 0);
+        GtkWidget *uh = gtk_hbox_new(FALSE, 8);
+        d.unc_lab = gtk_label_new("");
+        gtk_label_set_line_wrap(GTK_LABEL(d.unc_lab), TRUE);
+        gtk_widget_set_size_request(d.unc_lab, 360, -1);
+        gtk_misc_set_alignment(GTK_MISC(d.unc_lab), 0, 0.5);
+        d.unc_btn = gtk_button_new_with_label("");
+        gtk_button_set_image(GTK_BUTTON(d.unc_btn), gtk_image_new_from_stock(GTK_STOCK_REFRESH, GTK_ICON_SIZE_BUTTON));
+        gtk_box_pack_start(GTK_BOX(uh), d.unc_lab, TRUE, TRUE, 0);
+        gtk_box_pack_end(GTK_BOX(uh), d.unc_btn, FALSE, FALSE, 0);
+        gtk_box_pack_start(GTK_BOX(ub), uh, FALSE, FALSE, 0);
+        gtk_container_add(GTK_CONTAINER(uf), ub);
+        gtk_box_pack_start(GTK_BOX(box), uf, FALSE, FALSE, 0);
+        g_signal_connect(d.unc_btn, "clicked", G_CALLBACK(astdlg_unc), &d);
+    }
+
     /* own orbits */
     GtkWidget *fr = gtk_frame_new(_("Órbitas propias que se muestran (guardadas desde la ventana Órbita)"));
     GtkWidget *ob = gtk_vbox_new(FALSE, 4);
@@ -3665,6 +4162,7 @@ enum { IC_OBJ, IC_VERDICT, IC_DPOS, IC_DRATE, IC_DPA, IC_DMAG, IC_V, IC_FAM, IC_
 static void act_identify(GtkAction *a, gpointer p) {
     (void)a; (void)p;
     if (!A.nmeas) { error_box(_("No hay mediciones"), _("Medí el objeto (M) en las imágenes y después identificalo.")); return; }
+    if (!need_plate(_("Identificar con los asteroides conocidos"))) return;
     if (!A.af_ok) {
         A.ast_identify_after = 1;
         if (!A.astdb_ok && !A.nown) { ast_offer_download(); A.ast_identify_after = 0; return; }
@@ -4034,8 +4532,8 @@ static gboolean on_motion(GtkWidget *w, GdkEventMotion *e, gpointer d) {
         double dx = e->x - A.drag_x, dy = e->y - A.drag_y;
         if (fabs(dx) + fabs(dy) > 3) A.dragged = 1;
         if (A.dragged) {
-            A.cx = A.drag_cx - dx / A.zoom * (A.flipx ? -1 : 1);
-            A.cy = A.drag_cy - dy / A.zoom * (A.flipy ? 1 : -1);
+            double ddx, ddy; scr2d(dx / A.zoom, dy / A.zoom, &ddx, &ddy);
+            A.cx = A.drag_cx - ddx; A.cy = A.drag_cy - ddy;
             A.fitted = 0;
             rerender();
         }
@@ -4103,8 +4601,8 @@ static void toggle(const char *name) {
 static void pan(double dx, double dy) {
     int w, h; canvas_size(&w, &h);
     double step = fmin(w, h) * 0.15 / A.zoom;
-    A.cx += dx * step * (A.flipx ? -1 : 1);
-    A.cy += dy * step * (A.flipy ? -1 : 1);
+    double ddx, ddy; scr2d(dx * step, -dy * step, &ddx, &ddy);   /* dy > 0 is up on the screen */
+    A.cx += ddx; A.cy += ddy;
     A.fitted = 0;
     rerender();
 }
@@ -4137,11 +4635,15 @@ static gboolean on_key(GtkWidget *w, GdkEventKey *e, gpointer d) {
     case GDK_c: case GDK_C: toggle("Catalog"); return TRUE;
     case GDK_k: case GDK_K: toggle("ShowAst"); return TRUE;
     case GDK_i: case GDK_I: activate("Identify"); return TRUE;
+    case GDK_j: case GDK_J: activate("JplSel"); return TRUE;
     case GDK_s: case GDK_S: toggle("Stars"); return TRUE;
     case GDK_h: case GDK_H: activate("Auto"); return TRUE;
     case GDK_b: case GDK_B: toggle("Blink"); return TRUE;
     case GDK_x: case GDK_X: toggle("FlipX"); return TRUE;
     case GDK_y: case GDK_Y: toggle("FlipY"); return TRUE;
+    case GDK_bracketright: activate("RotCW"); return TRUE;
+    case GDK_bracketleft: activate("RotCCW"); return TRUE;
+    case GDK_n: case GDK_N: activate("NorthUp"); return TRUE;
     case GDK_v: case GDK_V: toggle("Night"); return TRUE;
     case GDK_p: case GDK_P: toggle("Full"); return TRUE;
     case GDK_space: case GDK_Page_Down: if (in_list && e->keyval == GDK_space) return FALSE; step_frame(1); return TRUE;
@@ -4175,10 +4677,12 @@ static void act_keys(GtkAction *a, gpointer d) {
         { "T", N_("Astrometría sobre la traza: arrastrar del comienzo al final de la traza") },
         { "K", N_("Mostrar los asteroides conocidos del campo y las órbitas propias") },
         { "I", N_("Identificar los objetos medidos con los asteroides conocidos") },
+        { "J", N_("Pedir a JPL la covarianza del asteroide elegido (su elipse de incertidumbre)") },
         { "Ctrl+M", N_("Reporte al MPC") }, { "Ctrl+B", N_("Órbita (Väisälä o mínimos cuadrados) y efemérides") },
         { N_("+ / −, rueda"), N_("Acercar / alejar") }, { "0", N_("Imagen completa") }, { "1", N_("Escala 1:1") },
         { N_("Flechas, arrastrar"), N_("Mover la imagen") },
         { "H", N_("Niveles automáticos") }, { "X", N_("Espejo este-oeste") }, { "Y", N_("Invertir arriba-abajo (fila 1 arriba)") },
+        { "] [", N_("Girar la vista 90° en sentido horario / antihorario") }, { "N", N_("Norte arriba, este a la izquierda") },
         { "V, F12", N_("Visión nocturna") }, { "P, F11", N_("Pantalla completa (Esc para salir)") },
         { "Ctrl+E", N_("Exportar las estrellas a CSV") }, { "F1", N_("Esta lista") },
     };
@@ -4564,6 +5068,36 @@ static void icon_flipx(cairo_t *cr) {
     cairo_move_to(cr, 12, 1); cairo_line_to(cr, 12, 22); cairo_stroke(cr);
 }
 
+/* a quarter-circle arrow; dir = 1 clockwise */
+static void icon_rot(cairo_t *cr, int dir) {
+    cairo_set_source_rgb(cr, 0.55, 0.6, 0.7);
+    cairo_rectangle(cr, 7, 7, 10, 10); cairo_fill(cr);
+    cairo_set_source_rgb(cr, 0.15, 0.35, 0.8); cairo_set_line_width(cr, 1.8);
+    if (dir > 0) {
+        cairo_arc(cr, 12, 12, 9, -M_PI * 0.95, -M_PI * 0.15); cairo_stroke(cr);
+        double ex = 12 + 9 * cos(-M_PI * 0.15), ey = 12 + 9 * sin(-M_PI * 0.15);
+        cairo_move_to(cr, ex + 2.5, ey + 1.5); cairo_line_to(cr, ex - 3.2, ey + 1.2); cairo_line_to(cr, ex + 1.4, ey - 4.2);
+    } else {
+        cairo_arc_negative(cr, 12, 12, 9, -M_PI * 0.05, -M_PI * 0.85); cairo_stroke(cr);
+        double ex = 12 + 9 * cos(-M_PI * 0.85), ey = 12 + 9 * sin(-M_PI * 0.85);
+        cairo_move_to(cr, ex - 2.5, ey + 1.5); cairo_line_to(cr, ex + 3.2, ey + 1.2); cairo_line_to(cr, ex - 1.4, ey - 4.2);
+    }
+    cairo_close_path(cr); cairo_fill(cr);
+}
+static void icon_rotcw(cairo_t *cr) { icon_rot(cr, 1); }
+static void icon_rotccw(cairo_t *cr) { icon_rot(cr, -1); }
+/* N up and E to the left */
+static void icon_northup(cairo_t *cr) {
+    cairo_set_source_rgb(cr, 0.75, 0.6, 0.1); cairo_set_line_width(cr, 1.6);
+    cairo_move_to(cr, 15, 20); cairo_line_to(cr, 15, 8); cairo_move_to(cr, 15, 20); cairo_line_to(cr, 5, 20); cairo_stroke(cr);
+    cairo_move_to(cr, 15, 4.5); cairo_line_to(cr, 12.2, 9.5); cairo_line_to(cr, 17.8, 9.5); cairo_close_path(cr); cairo_fill(cr);
+    cairo_select_font_face(cr, "Sans", CAIRO_FONT_SLANT_NORMAL, CAIRO_FONT_WEIGHT_BOLD);
+    cairo_set_font_size(cr, 8.5);
+    cairo_set_source_rgb(cr, 0.15, 0.15, 0.2);
+    cairo_move_to(cr, 17.5, 10); cairo_show_text(cr, "N");
+    cairo_move_to(cr, 3, 17); cairo_show_text(cr, "E");
+}
+
 static void icon_plate(cairo_t *cr) {
     cairo_set_source_rgb(cr, 0.55, 0.6, 0.75); cairo_set_line_width(cr, 1);
     for (int i = 0; i < 4; i++) { double v = 3.5 + i * 5.7; cairo_move_to(cr, v, 2); cairo_line_to(cr, v, 22); cairo_move_to(cr, 2, v); cairo_line_to(cr, 22, v); }
@@ -4651,7 +5185,7 @@ static void icon_identify(cairo_t *cr) {
 static void make_icons(void) {
     static const SculptorIcon I[] = {
         { "ag-detect", icon_detect }, { "ag-stars", icon_stars }, { "ag-blink", icon_blink },
-        { "ag-night", icon_night }, { "ag-flipx", icon_flipx }, { "ag-plate", icon_plate }, { "ag-catalog", icon_catalog },
+        { "ag-night", icon_night }, { "ag-flipx", icon_flipx }, { "ag-rotcw", icon_rotcw }, { "ag-rotccw", icon_rotccw }, { "ag-northup", icon_northup }, { "ag-plate", icon_plate }, { "ag-catalog", icon_catalog },
         { "ag-align", icon_align }, { "ag-measure", icon_measure }, { "ag-track", icon_track }, { "ag-trail", icon_trail }, { "ag-report", icon_report },
         { "ag-orbit", icon_orbit }, { "ag-asteroids", icon_asteroids }, { "ag-identify", icon_identify } };
     sculptor_icons_add(I, (int)G_N_ELEMENTS(I));
@@ -4680,12 +5214,19 @@ static const GtkActionEntry ACTIONS[] = {
     { "AstMenu", NULL, N_("Ast_eroides"), NULL, NULL, NULL },
     { "Identify", "ag-identify", N_("_Identificar los objetos medidos…"), NULL, N_("Comparar lo medido con los asteroides conocidos y las órbitas propias: posición, movimiento y brillo (I)"), G_CALLBACK(act_identify) },
     { "AstCatalog", NULL, N_("Órbitas de _asteroides…"), NULL, N_("Descargar o actualizar el MPCORB o el astorb, y las órbitas propias que se muestran"), G_CALLBACK(act_ast_catalog) },
+    { "EllMenu", NULL, N_("_Elipses de incertidumbre"), NULL, NULL, NULL },
+    { "JplSel", NULL, N_("Pedir la covarianza a _JPL del seleccionado"), NULL, N_("La órbita de JPL con su covarianza: la elipse verdadera, con su orientación (J)"), G_CALLBACK(act_jpl_sel) },
+    { "JplAll", NULL, N_("Pedir la covarianza a JPL de _todos los del campo"), NULL, N_("De a uno, como pide JPL; hasta 100"), G_CALLBACK(act_jpl_all) },
     { "LoadOrbit", NULL, N_("_Cargar una órbita propia…"), NULL, N_("Una órbita guardada desde la ventana Órbita, para verla sobre las imágenes"), G_CALLBACK(act_load_orbit) },
     { "Prev", GTK_STOCK_GO_BACK, N_("Imagen _anterior"), NULL, N_("Imagen anterior (Retroceso)"), G_CALLBACK(act_prev) },
     { "Next", GTK_STOCK_GO_FORWARD, N_("Imagen _siguiente"), NULL, N_("Imagen siguiente (Espacio)"), G_CALLBACK(act_next) },
     { "ViewMenu", NULL, N_("_Ver"), NULL, NULL, NULL },
     { "ZoomIn", GTK_STOCK_ZOOM_IN, N_("_Acercar"), "<control>plus", N_("Acercar (+)"), G_CALLBACK(act_zoom_in) },
     { "ZoomOut", GTK_STOCK_ZOOM_OUT, N_("A_lejar"), "<control>minus", N_("Alejar (−)"), G_CALLBACK(act_zoom_out) },
+    { "RotCW", "ag-rotcw", N_("Girar 90° en sentido _horario"), NULL, N_("Girar la vista 90° en sentido horario, en todas las imágenes (])"), G_CALLBACK(act_rot_cw) },
+    { "RotCCW", "ag-rotccw", N_("Girar 90° en sentido _antihorario"), NULL, N_("Girar la vista 90° en sentido antihorario, en todas las imágenes ([)"), G_CALLBACK(act_rot_ccw) },
+    { "NorthUp", "ag-northup", N_("_Norte arriba, este a la izquierda"), NULL, N_("Orientar la vista como el cielo, según la placa o el WCS (N)"), G_CALLBACK(act_north_up) },
+    { "OrientReset", NULL, N_("_Orientación del archivo"), NULL, N_("Sin giros ni espejos: fila 1 abajo, como en DS9"), G_CALLBACK(act_orient_reset) },
     { "Fit", GTK_STOCK_ZOOM_FIT, N_("Imagen _completa"), "<control>0", N_("Ver la imagen entera (0)"), G_CALLBACK(act_fit) },
     { "Zoom1", GTK_STOCK_ZOOM_100, N_("Escala _1:1"), "<control>1", N_("Un píxel de la imagen por píxel de pantalla (1)"), G_CALLBACK(act_zoom1) },
     { "Auto", NULL, N_("_Niveles automáticos"), NULL, N_("Niveles automáticos (H)"), G_CALLBACK(act_auto) },
@@ -4704,6 +5245,9 @@ static const GtkToggleActionEntry TOGGLES[] = {
     { "Measure", "ag-measure", N_("_Medir el objeto"), NULL, N_("Clic sobre el objeto en cada imagen (M)"), NULL, FALSE },
     { "Trail", "ag-trail", N_("Astrometría sobre la _traza"), NULL, N_("Arrastrar a lo largo de la traza de un objeto rápido: posiciones a lo largo de la exposición (T)"), G_CALLBACK(on_trail_toggle), FALSE },
     { "Catalog", "ag-catalog", N_("Mostrar el _catálogo"), NULL, N_("Estrellas del catálogo sobre la imagen (C)"), NULL, FALSE },
+    { "EllU", NULL, N_("Del _MPCORB (parámetro U)"), NULL, N_("Estimada con el U del MPC: la deriva a lo largo de la órbita desde la última observación"), G_CALLBACK(on_ell_toggle), FALSE },
+    { "EllCEU", NULL, N_("Del _astorb (CEU)"), NULL, N_("La incertidumbre de efemérides de Lowell, a lo largo de la órbita"), G_CALLBACK(on_ell_toggle), FALSE },
+    { "EllCov", NULL, N_("De la _covarianza (JPL)"), NULL, N_("La covarianza de la órbita de JPL, pedida por objeto; las órbitas propias muestran siempre la suya"), G_CALLBACK(on_ell_toggle), FALSE },
     { "ShowAst", "ag-asteroids", N_("Mostrar asteroides en la _región"), NULL, N_("Los asteroides conocidos del campo, con la dirección de su movimiento, y las órbitas propias (K)"), G_CALLBACK(on_ast_toggle), FALSE },
     { "FlipX", "ag-flipx", N_("_Espejo este-oeste"), NULL, N_("Espejar la imagen (X)"), NULL, FALSE },
     { "FlipY", NULL, N_("_Invertir arriba-abajo"), NULL, N_("Fila 1 arriba en lugar de abajo (Y)"), NULL, FALSE },
@@ -4716,6 +5260,11 @@ static const GtkRadioActionEntry SPEEDS[] = {
     { "Speed2", NULL, "_2×", NULL, NULL, 1 },
     { "Speed5", NULL, "_5×", NULL, NULL, 2 },
     { "Speed10", NULL, "1_0×", NULL, NULL, 3 },
+};
+
+static const GtkRadioActionEntry ELLSIG[] = {
+    { "Ell1", NULL, N_("1σ (una desviación estándar)"), NULL, NULL, 0 },
+    { "Ell3", NULL, N_("3σ (casi seguro adentro: para buscar)"), NULL, NULL, 1 },
 };
 
 static const GtkRadioActionEntry THEMES[] = {
@@ -4733,9 +5282,12 @@ static const char *UI =
     "   <menuitem action='Prev'/><menuitem action='Next'/><menuitem action='Align'/><menuitem action='Blink'/>"
     "   <menu action='SpeedMenu'><menuitem action='Speed1'/><menuitem action='Speed2'/><menuitem action='Speed5'/><menuitem action='Speed10'/></menu><separator/>"
     "   <menuitem action='Measure'/><menuitem action='Track'/><menuitem action='Trail'/><menuitem action='Report'/><menuitem action='Orbit'/><separator/>"
-    "   <menu action='AstMenu'><menuitem action='ShowAst'/><menuitem action='Identify'/><separator/><menuitem action='LoadOrbit'/><menuitem action='AstCatalog'/></menu></menu>"
+    "   <menu action='AstMenu'><menuitem action='ShowAst'/><menuitem action='Identify'/>"
+    "    <menu action='EllMenu'><menuitem action='EllU'/><menuitem action='EllCEU'/><menuitem action='EllCov'/><separator/>"
+    "     <menuitem action='Ell1'/><menuitem action='Ell3'/><separator/><menuitem action='JplSel'/><menuitem action='JplAll'/></menu>"
+    "    <separator/><menuitem action='LoadOrbit'/><menuitem action='AstCatalog'/></menu></menu>"
     "  <menu action='ViewMenu'><menuitem action='ZoomIn'/><menuitem action='ZoomOut'/><menuitem action='Fit'/><menuitem action='Zoom1'/><separator/>"
-    "   <menuitem action='FlipX'/><menuitem action='FlipY'/><separator/><menuitem action='Auto'/><separator/>"
+    "   <menuitem action='FlipX'/><menuitem action='FlipY'/><menuitem action='RotCCW'/><menuitem action='RotCW'/><menuitem action='NorthUp'/><menuitem action='OrientReset'/><separator/><menuitem action='Auto'/><separator/>"
     "   <menuitem action='Night'/><menuitem action='Full'/>"
     "   <menu action='ThemeMenu'><menuitem action='ThemeSystem'/><menuitem action='ThemeClassic'/></menu><separator/>"
     "   <menuitem action='Prefs'/></menu>"
@@ -4748,6 +5300,7 @@ static const char *UI =
     "  <toolitem action='Measure'/><toolitem action='Track'/><toolitem action='Trail'/><toolitem action='Report'/><toolitem action='Orbit'/><separator/>"
     "  <toolitem action='ShowAst'/><toolitem action='Identify'/><separator/>"
     "  <toolitem action='ZoomIn'/><toolitem action='ZoomOut'/><toolitem action='Fit'/><toolitem action='Zoom1'/><separator/>"
+    "  <toolitem action='FlipX'/><toolitem action='RotCCW'/><toolitem action='RotCW'/><toolitem action='NorthUp'/><separator/>"
     "  <toolitem action='Night'/><toolitem action='Full'/>"
     " </toolbar>"
     "</ui>";
@@ -5291,6 +5844,32 @@ static GtkWidget *build_right(void) {
         g_signal_connect(A.ast_view, "row-activated", G_CALLBACK(on_ast_row), NULL);
         g_signal_connect(A.ast_view, "cursor-changed", G_CALLBACK(on_ast_cursor), NULL);
         gtk_box_pack_start(GTK_BOX(ab), scrolled(A.ast_view), TRUE, TRUE, 0);
+        {   /* the ellipses, at hand: each one can go with the others */
+            GtkWidget *eb = gtk_hbox_new(FALSE, 2);
+            const char *an[] = { "EllU", "EllCEU", "EllCov" };
+            const char *lb[] = { "U", "CEU", N_("Cov.") };
+            PangoFontDescription *sf = pango_font_description_from_string("Sans 8");
+            GtkWidget *el = gtk_label_new(_("Elipses:"));
+            gtk_widget_modify_font(el, sf);
+            gtk_box_pack_start(GTK_BOX(eb), el, FALSE, FALSE, 0);
+            for (int k = 0; k < 3; k++) {
+                GtkWidget *cb = gtk_check_button_new_with_label(k == 2 ? _(lb[k]) : lb[k]);
+                A.ell_cb[k] = cb;
+                gtk_activatable_set_use_action_appearance(GTK_ACTIVATABLE(cb), FALSE);
+                gtk_activatable_set_related_action(GTK_ACTIVATABLE(cb), gtk_action_group_get_action(A.actions, an[k]));
+                GtkWidget *child = gtk_bin_get_child(GTK_BIN(cb));
+                if (child) gtk_widget_modify_font(child, sf);
+                gtk_box_pack_start(GTK_BOX(eb), cb, FALSE, FALSE, 0);
+            }
+            GtkWidget *jb = gtk_button_new_with_label("JPL");
+            GtkWidget *jc = gtk_bin_get_child(GTK_BIN(jb));
+            if (jc) gtk_widget_modify_font(jc, sf);
+            gtk_widget_set_tooltip_text(jb, _("Pedir a JPL la covarianza del asteroide elegido (J)"));
+            g_signal_connect(jb, "clicked", G_CALLBACK(act_jpl_sel), NULL);
+            gtk_box_pack_end(GTK_BOX(eb), jb, FALSE, FALSE, 0);
+            pango_font_description_free(sf);
+            gtk_box_pack_start(GTK_BOX(ab), eb, FALSE, FALSE, 0);
+        }
         A.ast_info = gtk_label_new(_("Imagen → Asteroides → Mostrar asteroides en la región (K)"));
         gtk_label_set_line_wrap(GTK_LABEL(A.ast_info), TRUE);
         gtk_widget_set_size_request(A.ast_info, 220, -1);
@@ -5343,6 +5922,13 @@ static void build_window(void) {
     gtk_action_group_add_toggle_actions(A.actions, TOGGLES, G_N_ELEMENTS(TOGGLES), NULL);
     gtk_action_group_add_radio_actions(A.actions, THEMES, G_N_ELEMENTS(THEMES), A.theme, G_CALLBACK(on_theme_radio), NULL);
     gtk_action_group_add_radio_actions(A.actions, SPEEDS, G_N_ELEMENTS(SPEEDS), A.blink_speed, G_CALLBACK(on_speed_radio), NULL);
+    gtk_action_group_add_radio_actions(A.actions, ELLSIG, G_N_ELEMENTS(ELLSIG), A.cfg.ell_sigma == 1 ? 0 : 1, G_CALLBACK(on_ell_sigma), NULL);
+    {   /* the ellipses chosen last time (their handler only sets the bits back) */
+        int m = A.cfg.ell_show;
+        gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "EllU")), (m & 1) != 0);
+        gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "EllCEU")), (m & 2) != 0);
+        gtk_toggle_action_set_active(GTK_TOGGLE_ACTION(gtk_action_group_get_action(A.actions, "EllCov")), (m & 4) != 0);
+    }
     A.ui = gtk_ui_manager_new();
     gtk_ui_manager_insert_action_group(A.ui, A.actions, 0);
     gtk_ui_manager_add_ui_from_string(A.ui, UI, -1, NULL);
@@ -5553,7 +6139,10 @@ int main(int argc, char **argv) {
     if (A.orb_files->len) say(_("%u reportes para la órbita: Imagen → Órbita… (Ctrl+B)"), A.orb_files->len);
     {   /* the orbits of the asteroids, the own ones, and whether to update them */
         char err[256];
-        A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+        if (!A.astdb_ok) {
+            A.astdb_ok = mpcorb_open(&A.astdb, config_ast_path(), err, sizeof err) == 0;
+            if (A.astdb_ok) mpcorb_open_unc(&A.astdb, config_unc_path(), err, sizeof err);
+        }
         A.ast_sel = -1;
         own_load_saved();
         g_timeout_add(1200, ast_startup_check, NULL);

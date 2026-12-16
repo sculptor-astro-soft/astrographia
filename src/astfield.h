@@ -5,9 +5,13 @@
 #define AG_ASTFIELD_H
 
 #include "../core/mpcorb.h"
+#include "../core/sbdb.h"
 #include "orbreport.h"
 
 #define FAM_OWN FAM_N          /* an own orbit */
+
+/* the three ways of seeing how well an orbit is known, as an ellipse on the sky */
+enum { ELL_U, ELL_CEU, ELL_COV, ELL_N };   /* U of the MPCORB, CEU of the astorb, a covariance (JPL, or the own fit) */
 
 typedef struct {
     char   name[40];           /* "(596) Scheila", "objeto#1" */
@@ -21,6 +25,10 @@ typedef struct {
     double unc;                /* uncertainty of the place, arcsec (own orbits: search radius; known: by its quality) */
     int    refined;
     State  st;                 /* heliocentric; for the known ones at the reference instant */
+    MpcEll ell[ELL_N];         /* 1-sigma ellipses at the reference instant (ok = 0 when there is none) */
+    double cov_de, cov_dn;     /* centre of the covariance ellipse from the place (east, north; arcsec): JPL's own orbit */
+    int    u;                  /* U, -1 if unknown */
+    double ceu;                /* CEU at the reference instant (arcsec), 0 if unknown */
 } AstObj;
 
 typedef struct {
@@ -40,6 +48,13 @@ int  astfield_search(AstField *f, const MpcDb *db, const OrbitJob *own, int nown
                      double jd_utc, double ra0, double dec0, double radius, double mag_lim,
                      int (*progress)(void *ud, double frac), void *ud);
 void astfield_free(AstField *f);
+
+/* The covariance of JPL for one object of the field: its ellipse and the centre of JPL's orbit (0 = ok). */
+int  astfield_apply_jpl(AstField *f, int idx, const SbdbOrbit *so);
+/* The same from the JSON files already downloaded in dir (named by astfield_jpl_query): how many applied. */
+int  astfield_apply_jpl_cache(AstField *f, const char *dir, double max_age_days);
+/* The query of JPL for an object, and the name of its file in the cache ("596", "2010_AB12.json"). */
+void astfield_jpl_query(const AstObj *a, char *q, size_t qlen, char *file, size_t flen);
 
 /* Place (and V, NAN if unknown) of an object at another instant, from the site of the field. */
 void astfield_place(const AstField *f, const AstObj *a, const OrbitJob *own, double jd_utc, double *ra, double *dec, double *mag);

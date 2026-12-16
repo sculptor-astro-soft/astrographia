@@ -91,6 +91,13 @@ int main(void) {
                j.orb.method == ORB_VAISALA ? "Väisälä" : "mínimos cuadrados", j.orb.nobs, val, d, af.o[0].unc);
         CHECK(d < af.o[0].unc, "órbita propia a %.1f\" de la verdad (incertidumbre %.1f\")", d, af.o[0].unc);
         CHECK(af.o[0].rate > 0.05 && af.o[0].rate < 2, "velocidad %.3f\"/min", af.o[0].rate);
+        /* its ellipse (of the covariance of the fit, or of the family of Väisälä) holds the truth at 3 sigma */
+        const MpcEll *el = &af.o[0].ell[ELL_COV];
+        double dx = (ra3 - af.o[0].ra) * cos(dec3 * M_PI / 180) * 3600, dy = (dec3 - af.o[0].dec) * 3600;
+        double pa = el->pa * M_PI / 180, u = dx * sin(pa) + dy * cos(pa), v = dx * cos(pa) - dy * sin(pa);
+        double q = el->ok ? (u / el->a) * (u / el->a) + (v / el->b) * (v / el->b) : 1e9;
+        CHECK(el->ok && q <= 9, "elipse de la órbita propia: %.1f\" × %.1f\" (1σ) AP %.0f°; la verdad a %.1fσ", el->a, el->b, el->pa, sqrt(q));
+        printf("  elipse 1σ %.1f\" × %.1f\" AP %.0f°, verdad a %.1fσ\n", el->a, el->b, el->pa, sqrt(q));
 
         /* the object measured twice that night is identified; a star a few arcminutes away is not */
         AstMeas m[2];
@@ -115,6 +122,31 @@ int main(void) {
         CHECK(nm == 0 || mt[0].verdict != ID_MATCH, "coincide moviéndose al revés");
     }
     astfield_free(&af);
+
+    /* one night only: Väisälä; the next night its ellipse (the family) holds the truth */
+    {
+        OrbitJob v; memset(&v, 0, sizeof v);
+        int rv = orbit_job_run(&v, o, 4, "objeto1", &sites, &site, 1);
+        CHECK(rv == 0 && v.ok && v.orb.method == ORB_VAISALA, "una noche: Väisälä (%s)", v.msg);
+        if (v.ok) {
+            double tn = t0 + 1.0, ran, den;
+            truth(&st, &site, tn, &ran, &den);
+            AstField av;
+            int nv = astfield_search(&av, NULL, &v, 1, &site, 1, tn, ran, den, 1.0, 25, NULL, NULL);
+            if (nv == 1) {
+                const MpcEll *el = &av.o[0].ell[ELL_COV];
+                double dx = (ran - av.o[0].ra) * cos(den * M_PI / 180) * 3600, dy = (den - av.o[0].dec) * 3600;
+                double pa = el->pa * M_PI / 180, u = dx * sin(pa) + dy * cos(pa), w = dx * cos(pa) - dy * sin(pa);
+                double q = el->ok ? (u / el->a) * (u / el->a) + (w / el->b) * (w / el->b) : 1e9;
+                CHECK(el->ok && q <= 9 && 3 * el->a <= av.o[0].unc * 1.2, "elipse de Väisälä al día siguiente: %.0f\" × %.0f\" (1σ) AP %.0f°, la verdad a %.1fσ",
+                      el->a, el->b, el->pa, sqrt(q));
+                printf("  Väisälä: elipse 1σ %.0f\" × %.0f\" AP %.0f° (movimiento AP %.0f°), verdad a %.1fσ, radio de búsqueda %.0f\"\n",
+                       el->a, el->b, el->pa, av.o[0].pa, sqrt(q), av.o[0].unc);
+            } else CHECK(0, "la órbita de una noche no aparece (%d)", nv);
+            astfield_free(&av);
+        }
+        orbit_job_free(&v);
+    }
     orbit_job_free(&j); orbit_job_free(&k);
 
     if (fails) { printf("astfield_test: %d fallas\n", fails); return 1; }

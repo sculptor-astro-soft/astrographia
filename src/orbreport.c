@@ -1,5 +1,6 @@
 /* Astrographia — orbit of one object and its report. Copyright (C) 2026 Sculptor Astro Soft. GPL v3 or later. */
 #include "orbreport.h"
+#include "../core/mpcorb.h"
 #include "version.h"
 #include "../core/timeconv.h"
 #include "../core/wcs.h"
@@ -133,31 +134,38 @@ double orbit_job_default_start(const OrbitJob *j) {
     return floor(last * 24 + 0.5) / 24 + 1;          /* to the hour, the next night */
 }
 
+/* an angle in arcsec, short: 12", 3.4', 1.2° */
+static void fmt_ang(double x, char *o, size_t n) {
+    if (x < 120) snprintf(o, n, "%.1f\"", x);
+    else if (x < 7200) snprintf(o, n, "%.1f'", x / 60);
+    else snprintf(o, n, "%.1f°", x / 3600);
+}
+
 void orbit_job_ephemeris(FILE *f, OrbitJob *j, double jd0, double step, int nrows) {
     if (!j->ok) return;
     const char *sn = j->eph_site.name[0] ? j->eph_site.name : "";
     fprintf(f, _("\nEfemérides para %s %s (posiciones astrométricas J2000)\n"), j->eph_site.code, sn);
     int vais = j->orb.method == ORB_VAISALA;
     fprintf(f, _("  Fecha (UTC)        AR            Dec           Delta     r       Elong.  Fase  Mag.   Mov.\"/min  AP     %s\n"),
-            vais ? _("Radio de búsqueda") : "Incert. 3σ");
+            vais ? _("Radio de búsqueda   Elipse 3σ (ejes, AP)") : _("Elipse 3σ (ejes, AP)"));
     for (int r = 0; r < nrows; r++) {
         double jd = jd0 + r * step;
         Ephem e; ephemeris(&j->orb, &j->eph_site, jd, &e);
-        char t[40], a[24], d[24], m[12] = "  -- ", u[48];
+        char t[40], a[24], d[24], m[12] = "  -- ", u[96] = "", ea[24], eb[24];
         fmt_iso(jd, t, sizeof t, 0); t[16] = 0;
         fmt_ra(e.ra, a, sizeof a, 1); fmt_dec(e.dec, d, sizeof d, 0);
         if (isfinite(e.mag)) snprintf(m, sizeof m, "%5.1f", e.mag);
+        /* the ellipse: of the family of Väisälä, or of the covariance of the fit */
+        double C[3] = { 0, 0, 0 };
+        if (vais) vaisala_sky_cov(j->o, j->n, &j->orb, &j->eph_site, jd, C);
+        else { C[0] = e.sig_ra * e.sig_ra; C[1] = e.sig_dec * e.sig_dec; C[2] = e.cov_ad; }
+        MpcEll el; mpc_ell_from_cov(C, &el);
+        char es[64] = "--";
+        if (el.ok) { fmt_ang(3 * el.a, ea, sizeof ea); fmt_ang(3 * el.b, eb, sizeof eb); snprintf(es, sizeof es, "%s × %s  %3.0f°", ea, eb, el.pa); }
         if (vais) {
-            double sp = vaisala_spread(j->o, j->n, &j->orb, &j->eph_site, jd);
-            if (sp < 120) snprintf(u, sizeof u, "%.0f\"", sp);
-            else if (sp < 7200) snprintf(u, sizeof u, "%.1f'", sp / 60);
-            else snprintf(u, sizeof u, "%.1f°", sp / 3600);
-        } else {
-            double sa = 3 * e.sig_ra, sd = 3 * e.sig_dec, mx = fmax(sa, sd);
-            if (mx < 120) snprintf(u, sizeof u, "%.1f\" × %.1f\"", sa, sd);
-            else if (mx < 7200) snprintf(u, sizeof u, "%.1f' × %.1f'", sa / 60, sd / 60);
-            else snprintf(u, sizeof u, "%.1f° × %.1f°", sa / 3600, sd / 3600);
-        }
+            char sp[24]; fmt_ang(vaisala_spread(j->o, j->n, &j->orb, &j->eph_site, jd), sp, sizeof sp);
+            snprintf(u, sizeof u, "%-18s  %s", sp, es);
+        } else snprintf(u, sizeof u, "%s", es);
         fprintf(f, "  %s   %-12s  %-12s  %7.4f  %7.4f  %5.1f  %5.1f  %s  %7.3f   %5.1f  %s\n",
                 t, a, d, e.delta, e.r, e.elong, e.phase, m, e.rate, e.pa, u);
     }

@@ -23,7 +23,9 @@ static void mpcorb_line(char *L, const char *packed, double H, double G, const c
                         double inc, double e, double a, const char *flags, const char *name) {
     double n = 0.9856076686 / (a * sqrt(a));
     char buf[300];
-    snprintf(buf, sizeof buf, "%-7s %5.2f %5.2f %-5s %9.5f  %9.5f  %9.5f  %9.5f  %9.7f %11.8f %11.7f 0 MPO000000  1234  20 1900-2026 0.50 M-v 38h MPCLINUX   %4s  %-28s20261201",
+    /* columns of the MPC: U in 106, reference 108-116, obs. 118-122, opp. 124-126, arc 128-136, rms 138-141,
+     * perturbers 143-149, computer 151-160, flags 162-165, name 167-194, last observation 195-202 */
+    snprintf(buf, sizeof buf, "%-7s %5.2f %5.2f %-5s %9.5f  %9.5f  %9.5f  %9.5f  %9.7f %11.8f %11.7f  0 MPO000000  1234  20 1900-2026 0.50 M-v 38h MPCLINUX   %4s %-28s20261201",
              packed, H, G, epoch, M, w, node, inc, e, n, a, flags, name);
     strcpy(L, buf);
 }
@@ -47,6 +49,10 @@ int main(void) {
     int ok = mpcorb_parse_line(L, &r);
     CHECK(ok && r.number == 596 && !strcmp(r.name, "(596) Scheila") && fabs(r.a - 2.9331653) < 1e-7 && fabs(r.epoch - 2461200.5) < 1e-9,
           "línea MPCORB: %s, número %u, a = %.7f, época %.1f", r.name, r.number, r.a, r.epoch);
+    CHECK(L[105] == '0' && !strncmp(L + 161, "0000", 4) && !strncmp(L + 166, "(596) Scheila", 13) && !strncmp(L + 194, "20261201", 8),
+          "la línea de prueba tiene las columnas del MPC");
+    CHECK(r.u == 0 && fabs(r.rms - 0.50) < 1e-6 && fabs(r.last_dt - (2461375.5 - 2461200.5)) < 1e-6,
+          "U %d, rms %.2f\", última observación %.1f días después de la época", r.u, r.rms, r.last_dt);
     CHECK(fabs(mpc_unpack_epoch("K2671") - 2461222.5) < 1e-9 && fabs(mpc_unpack_epoch("J9611") - 2450083.5) < 1e-9, "época empaquetada (K2671, J9611)");
     mpcorb_line(L, "K10A12B", 18.3, 0.15, "K2669", 10, 20, 30, 5, 0.6, 1.4, "0803", "2010 AB12");
     ok = mpcorb_parse_line(L, &r);
@@ -57,10 +63,12 @@ int main(void) {
     memcpy(A, "   596 Scheila", 14);
     memcpy(A + 26, "E. Bowell", 9);
     memcpy(A + 42, " 8.92  0.15", 11);
-    snprintf(A + 105, sizeof A - 105, " 20260609 286.852864 177.946295  70.444572 14.624969 0.15950193   2.93316534 260601");
+    snprintf(A + 105, sizeof A - 105, " 20260609 286.852864 177.946295  70.444572 14.624969 0.15950193   2.93316534 20260601    0.04     0.00 20261201    0.05 20270301    0.07 20300101    0.07 20300101");
     ok = astorb_parse_line(A, &r);
     CHECK(ok && r.number == 596 && !strcmp(r.packed, "00596") && !strcmp(r.name, "(596) Scheila") && fabs(r.epoch - 2461200.5) < 1e-9 && fabs(r.a - 2.93316534) < 1e-8,
           "línea astorb: %s (%s), a = %.8f", r.name, r.packed, r.a);
+    CHECK(fabs(r.ceu - 0.04) < 1e-6 && fabs(r.ceu_rate) < 1e-6 && fabs(r.ceu_dt - (2461375.5 - 2461200.5)) < 1e-6 && r.u == -1,
+          "CEU del astorb: %.2f\" + %.2f\"/día desde %.1f días después de la época", r.ceu, r.ceu_rate, r.ceu_dt);
 
     /* --- conversion and opening, with a file of three orbits */
     FILE *f = fopen("/tmp/ag_mpcorb_test.dat", "w");

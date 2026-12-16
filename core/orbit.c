@@ -1059,9 +1059,11 @@ void ephemeris(const Orbit *orb, const Site *site, double jd_utc, Ephem *e) {
             double dra = a1 - a2; if (dra > 180) dra -= 360; if (dra < -180) dra += 360;
             J[0][k] = dra * cos(e->dec * D2R) * 3600 / (2 * h); J[1][k] = (b1 - b2) * 3600 / (2 * h);
         }
-        double va = 0, vd = 0;
-        for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) { va += J[0][i] * orb->cov[i][j] * J[0][j]; vd += J[1][i] * orb->cov[i][j] * J[1][j]; }
-        e->sig_ra = sqrt(fmax(va, 0)); e->sig_dec = sqrt(fmax(vd, 0));
+        double va = 0, vd = 0, vad = 0;
+        for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) {
+            va += J[0][i] * orb->cov[i][j] * J[0][j]; vd += J[1][i] * orb->cov[i][j] * J[1][j]; vad += J[0][i] * orb->cov[i][j] * J[1][j];
+        }
+        e->sig_ra = sqrt(fmax(va, 0)); e->sig_dec = sqrt(fmax(vd, 0)); e->cov_ad = vad;
     }
 }
 
@@ -1096,4 +1098,72 @@ double vaisala_spread(Obs *o, int n, const Orbit *nominal, const Site *site, dou
     }
     orbit_residuals(nominal, o, n);
     return worst;
+}
+
+int vaisala_sky_cov(Obs *o, int n, const Orbit *nominal, const Site *site, double jd_utc, double C[3]) {
+    C[0] = C[1] = C[2] = 0;
+    Ephem e0; ephemeris(nominal, site, jd_utc, &e0);
+    if (!isfinite(e0.ra)) return -1;
+    double px[16], py[16]; int np = 0;
+    double ecc[] = { 0, 0.1, 0.2, 0.3 };
+    for (int a = 0; a < 2; a++)
+        for (int k = 0; k < 4; k++) {
+            Orbit v, alt[8]; int nf;
+            if (orbit_vaisala(o, n, a, ecc[k], &v, alt, 8, &nf)) continue;
+            const Orbit *pick = &v;
+            double rn = norm(nominal->st.r), bd = fabs(norm(v.st.r) - rn);
+            for (int i = 0; i + 1 < nf && i < 8; i++) if (fabs(norm(alt[i].st.r) - rn) < bd) { bd = fabs(norm(alt[i].st.r) - rn); pick = &alt[i]; }
+            Ephem e; ephemeris(pick, site, jd_utc, &e);
+            double da = e.ra - e0.ra; if (da > 180) da -= 360; if (da < -180) da += 360;
+            double x = da * cos(e0.dec * D2R) * 3600, y = (e.dec - e0.dec) * 3600;
+            if (isfinite(x) && isfinite(y) && np < 16) { px[np] = x; py[np] = y; np++; }
+        }
+    /* the error of the measured motion (as in vaisala_spread), round: per coordinate */
+    double sm = 0, t0 = 0, sxx = 0, s2 = 0; int m = 0;
+    for (int i = 0; i < n; i++) if (o[i].use) { t0 += o[i].jd_tdb; m++; }
+    if (m >= 2) {
+        t0 /= m;
+        for (int i = 0; i < n; i++) if (o[i].use) { double x = o[i].jd_tdb - t0; sxx += x * x; s2 += o[i].sig * o[i].sig; }
+        double rms = orbit_residuals(nominal, o, n), sig = sqrt(s2 / m);
+        if (isfinite(rms) && rms > sig) sig = rms;
+        double dt = fabs(utc_to_tdb(jd_utc) - t0);
+        sm = sxx > 0 ? sig * sqrt(1.0 / m + dt * dt / sxx) : 0;            /* 1 sigma per coordinate */
+    }
+    orbit_residuals(nominal, o, n);
+    double r2 = sm * sm + 0.01;
+    /* second moments of the family about the nominal place; scaled so its 3-sigma ellipse holds every member */
+    double mxx = 0, myy = 0, mxy = 0;
+    for (int i = 0; i < np; i++) { mxx += px[i] * px[i]; myy += py[i] * py[i]; mxy += px[i] * py[i]; }
+    if (np) { mxx /= np; myy /= np; mxy /= np; }
+    double eps = 1e-6 * (mxx + myy) + 1e-6;
+    mxx += eps; myy += eps;
+    double det = mxx * myy - mxy * mxy, kmax = 0;
+    if (np && det > 0)
+        for (int i = 0; i < np; i++) {
+            double q = (myy * px[i] * px[i] - 2 * mxy * px[i] * py[i] + mxx * py[i] * py[i]) / det;
+            if (q > kmax) kmax = q;
+        }
+    double sc = kmax > 0 ? kmax / 9 : 0;
+    C[0] = mxx * sc + r2; C[1] = myy * sc + r2; C[2] = mxy * sc;
+    return 0;
+}
+
+int sky_cov_numeric(int (*place)(const double p[6], void *ud, double *ra, double *dec), void *ud,
+                    const double p0[6], const double P[6][6], double C[3]) {
+    C[0] = C[1] = C[2] = 0;
+    double J[2][6], ra0, de0;
+    if (place(p0, ud, &ra0, &de0)) return -1;
+    for (int k = 0; k < 6; k++) {
+        double sg = sqrt(fmax(P[k][k], 0));
+        if (!(sg > 0)) { J[0][k] = J[1][k] = 0; continue; }
+        double h = sg * 0.3, pp[6], pm[6], a1, b1, a2, b2;
+        memcpy(pp, p0, sizeof pp); memcpy(pm, p0, sizeof pm); pp[k] += h; pm[k] -= h;
+        if (place(pp, ud, &a1, &b1) || place(pm, ud, &a2, &b2)) return -1;
+        double dra = a1 - a2; if (dra > 180) dra -= 360; if (dra < -180) dra += 360;
+        J[0][k] = dra * cos(de0 * D2R) * 3600 / (2 * h); J[1][k] = (b1 - b2) * 3600 / (2 * h);
+    }
+    for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) {
+        C[0] += J[0][i] * P[i][j] * J[0][j]; C[1] += J[1][i] * P[i][j] * J[1][j]; C[2] += J[0][i] * P[i][j] * J[1][j];
+    }
+    return isfinite(C[0]) && isfinite(C[1]) && isfinite(C[2]) ? 0 : -1;
 }

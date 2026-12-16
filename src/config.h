@@ -46,11 +46,15 @@ typedef struct {
     int    ast_ask_days;           /* at start, offer to update the orbits when older than this (0 = never ask) */
     double ast_mag;                /* magnitude limit of the overlay */
     int    ast_arrow_min;          /* length of the motion arrow, minutes (0 = the span of the series) */
+    int    ell_show;               /* uncertainty ellipses shown: 1 U (MPCORB), 2 CEU (astorb), 4 covariance (JPL) */
+    int    ell_sigma;              /* 1 or 3 */
     char   own_orbits[4096];       /* own orbits shown on the images, paths separated by '\n' */
 } Config;
 
 /* Where the converted orbits are kept: ~/.local/share/astrographia/asteroids.bin */
 const char *config_ast_path(void);
+const char *config_unc_path(void);     /* the uncertainties of the other catalogue */
+const char *config_jpl_dir(void);      /* the covariances downloaded from JPL */
 /* Address of the orbit file of a source (MPCORB.DAT.gz, NEA.txt, astorb.dat.gz) and a short name for it. */
 const char *config_ast_url(int source);
 const char *config_ast_name(int source);

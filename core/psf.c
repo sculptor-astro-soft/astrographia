@@ -61,56 +61,111 @@ static float pix(const Image *im, int x, int y) {
     return im->data[(size_t)y * im->w + x];
 }
 
-/* --- elliptical Gaussian, axes along x and y: p = { A, x0, y0, sx, sy, B } --- */
+/* --- elliptical Gaussian, axes along x and y: p = { A, x0, y0, sx, sy, B } ---
+ *
+ * Weighted least squares. Each pixel has the variance of the sky, measured in the annulus (it holds
+ * the read noise and the dark current), plus the Poisson noise of the star:
+ *     var_i = sigma_sky^2 + max(model_i - B, 0) / g                    [ADU^2]
+ * taken from the model, not from the pixel (a noisy pixel would weigh itself). Without weights the
+ * star's core, where the position is measured and the noise is largest, counts like the sky and the
+ * centroid error of bright stars came out up to 2x optimistic.
+ * The weights are held fixed during each Levenberg-Marquardt step and renewed when it is accepted.
+ */
 
-typedef struct { int x0, y0, x1, y1; double sat; } Box;
+typedef struct { int x0, y0, x1, y1; double sat; double sky_var, gain; double *w; } Box;
+
+static double gauss_model(const double p[6], int x, int y, double *e) {
+    double dx = x - p[1], dy = y - p[2], ux = dx / p[3], uy = dy / p[4];
+    *e = exp(-0.5 * (ux * ux + uy * uy));
+    return p[5] + p[0] * *e;
+}
+
+static int box_ok(const Image *im, const Box *b, int x, int y, float *v) {
+    *v = pix(im, x, y);
+    return isfinite(*v) && !(b->sat > 0 && *v >= b->sat);   /* saturated cores are left out */
+}
+
+/* weights 1/var_i from the model p */
+static void gauss_weights(const Image *im, const Box *b, const double p[6]) {
+    int k = 0;
+    for (int y = b->y0; y <= b->y1; y++)
+        for (int x = b->x0; x <= b->x1; x++, k++) {
+            float v;
+            if (!box_ok(im, b, x, y, &v)) { b->w[k] = 0; continue; }
+            double e, m = gauss_model(p, x, y, &e);
+            double var = b->sky_var + fmax(m - p[5], 0) / b->gain;
+            b->w[k] = var > 0 ? 1 / var : 0;
+        }
+}
 
 static double gauss_chi2(const Image *im, const Box *b, const double p[6], double JtJ[8][8], double Jtr[8], int *npts) {
     double chi2 = 0;
-    int n = 0;
+    int n = 0, k = 0;
     if (JtJ) { memset(JtJ, 0, sizeof(double) * 64); memset(Jtr, 0, sizeof(double) * 8); }
     for (int y = b->y0; y <= b->y1; y++)
-        for (int x = b->x0; x <= b->x1; x++) {
-            float v = pix(im, x, y);
-            if (!isfinite(v) || (b->sat > 0 && v >= b->sat)) continue;   /* saturated cores are left out */
+        for (int x = b->x0; x <= b->x1; x++, k++) {
+            float v;
+            if (!box_ok(im, b, x, y, &v) || b->w[k] <= 0) continue;
+            double e, r = v - gauss_model(p, x, y, &e), w = b->w[k];
             double dx = x - p[1], dy = y - p[2];
-            double ux = dx / p[3], uy = dy / p[4];
-            double e = exp(-0.5 * (ux * ux + uy * uy));
-            double r = v - (p[5] + p[0] * e);
-            chi2 += r * r; n++;
+            chi2 += w * r * r; n++;
             if (JtJ) {
                 double J[6] = { e, p[0] * e * dx / (p[3] * p[3]), p[0] * e * dy / (p[4] * p[4]),
                                 p[0] * e * dx * dx / (p[3] * p[3] * p[3]), p[0] * e * dy * dy / (p[4] * p[4] * p[4]), 1 };
                 for (int i = 0; i < 6; i++) {
-                    Jtr[i] += J[i] * r;
-                    for (int k = i; k < 6; k++) JtJ[i][k] += J[i] * J[k];
+                    Jtr[i] += w * J[i] * r;
+                    for (int c = i; c < 6; c++) JtJ[i][c] += w * J[i] * J[c];
                 }
             }
         }
-    if (JtJ) for (int i = 0; i < 6; i++) for (int k = 0; k < i; k++) JtJ[i][k] = JtJ[k][i];
+    if (JtJ) for (int i = 0; i < 6; i++) for (int c = 0; c < i; c++) JtJ[i][c] = JtJ[c][i];
     if (npts) *npts = n;
     return chi2;
 }
 
-/* Levenberg-Marquardt. Returns 0 and fills p and the centroid errors on success. */
-static int gauss_fit(const Image *im, const Box *b, double p[6], double *ex, double *ey) {
+/* Inverse of the 6x6 normal matrix, column by column. */
+static int inv6(double H[8][8], double Hi[8][8]) {
+    for (int c = 0; c < 6; c++) {
+        double A[8][8], e[8] = { 0 }, x[8];
+        memcpy(A, H, sizeof A);
+        e[c] = 1;
+        if (solve(6, A, e, x)) return -1;
+        for (int r = 0; r < 6; r++) Hi[r][c] = x[r];
+    }
+    return 0;
+}
+
+/* Levenberg-Marquardt. Returns 0 and fills p and the centroid errors on success.
+ *
+ * Errors: the "sandwich" covariance H^-1 M H^-1, with H = J^T W J and M = J^T W S W J, where S is
+ * the variance of each pixel estimated from the data (sky + Poisson of what is there). When the model
+ * is right, S = W^-1 and this is the usual H^-1; when the star is not Gaussian (Moffat wings, seeing,
+ * guiding) it stays honest, where scaling H^-1 by the reduced chi^2 made bright stars look worse
+ * than they are. */
+static int gauss_fit(const Image *im, Box *b, double p[6], double *ex, double *ey) {
+    size_t nb = (size_t)(b->x1 - b->x0 + 1) * (b->y1 - b->y0 + 1);
+    b->w = malloc(nb * sizeof(double));
+    if (!b->w) return -1;
+    int ret = -1;
     double JtJ[8][8], Jtr[8], lambda = 1e-3;
     int n;
+    gauss_weights(im, b, p);
     double chi2 = gauss_chi2(im, b, p, JtJ, Jtr, &n);
-    if (n < 12) return -1;
+    if (n < 12) goto out;
     double x00 = p[1], y00 = p[2];
     for (int it = 0; it < 60; it++) {
         double A[8][8], r[8], d[8];
         memcpy(A, JtJ, sizeof A); memcpy(r, Jtr, sizeof r);
         for (int i = 0; i < 6; i++) A[i][i] *= 1 + lambda;
-        if (solve(6, A, r, d)) return -1;
+        if (solve(6, A, r, d)) goto out;
         double q[6];
         for (int i = 0; i < 6; i++) q[i] = p[i] + d[i];
-        if (q[3] < 0.15 || q[4] < 0.15 || q[0] <= 0) { lambda *= 10; if (lambda > 1e10) return -1; continue; }
+        if (q[3] < 0.15 || q[4] < 0.15 || q[0] <= 0) { lambda *= 10; if (lambda > 1e10) goto out; continue; }
         double c2 = gauss_chi2(im, b, q, NULL, NULL, NULL);
         if (c2 < chi2) {
             double rel = (chi2 - c2) / (chi2 > 0 ? chi2 : 1);
             memcpy(p, q, sizeof q);
+            gauss_weights(im, b, p);                  /* new model, new weights */
             chi2 = gauss_chi2(im, b, p, JtJ, Jtr, &n);
             lambda = fmax(lambda / 10, 1e-9);
             if (rel < 1e-9 && fabs(d[1]) < 1e-5 && fabs(d[2]) < 1e-5) break;
@@ -119,20 +174,35 @@ static int gauss_fit(const Image *im, const Box *b, double p[6], double *ex, dou
             if (lambda > 1e10) break;
         }
     }
-    if (p[0] <= 0 || p[3] < 0.15 || p[4] < 0.15 || p[3] > 60 || p[4] > 60) return -1;
-    if (fabs(p[1] - x00) > 0.5 * (b->x1 - b->x0) || fabs(p[2] - y00) > 0.5 * (b->y1 - b->y0)) return -1;
-    /* covariance = (J^T J)^-1 * chi2 / (n - 6) */
-    double var = n > 6 ? chi2 / (n - 6) : 0, cov[8];
+    if (p[0] <= 0 || p[3] < 0.15 || p[4] < 0.15 || p[3] > 60 || p[4] > 60) goto out;
+    if (fabs(p[1] - x00) > 0.5 * (b->x1 - b->x0) || fabs(p[2] - y00) > 0.5 * (b->y1 - b->y0)) goto out;
+
+    double Hi[8][8], M[8][8];
+    if (inv6(JtJ, Hi)) goto out;
+    memset(M, 0, sizeof M);
+    int k = 0;
+    for (int y = b->y0; y <= b->y1; y++)
+        for (int x = b->x0; x <= b->x1; x++, k++) {
+            float v;
+            if (!box_ok(im, b, x, y, &v) || b->w[k] <= 0) continue;
+            double e, dx = x - p[1], dy = y - p[2];
+            gauss_model(p, x, y, &e);
+            double J[6] = { e, p[0] * e * dx / (p[3] * p[3]), p[0] * e * dy / (p[4] * p[4]),
+                            p[0] * e * dx * dx / (p[3] * p[3] * p[3]), p[0] * e * dy * dy / (p[4] * p[4] * p[4]), 1 };
+            double S = b->sky_var + fmax(v - p[5], 0) / b->gain, w = b->w[k], ws = w * w * S;
+            for (int i = 0; i < 6; i++) for (int c = i; c < 6; c++) M[i][c] += ws * J[i] * J[c];
+        }
+    for (int i = 0; i < 6; i++) for (int c = 0; c < i; c++) M[i][c] = M[c][i];
     for (int c = 1; c <= 2; c++) {
-        double A[8][8], e[8] = { 0 }, x[8];
-        memcpy(A, JtJ, sizeof A);
-        e[c] = 1;
-        if (solve(6, A, e, x)) return -1;
-        cov[c] = x[c];
+        double v = 0;                                  /* (Hi M Hi)[c][c] */
+        for (int i = 0; i < 6; i++) for (int j = 0; j < 6; j++) v += Hi[c][i] * M[i][j] * Hi[j][c];
+        if (c == 1) *ex = sqrt(fmax(v, 0)); else *ey = sqrt(fmax(v, 0));
     }
-    *ex = sqrt(fmax(cov[1] * var, 0));
-    *ey = sqrt(fmax(cov[2] * var, 0));
-    return 0;
+    ret = 0;
+out:
+    free(b->w);
+    b->w = NULL;
+    return ret;
 }
 
 /* --- local sky in an annulus --- */
@@ -229,8 +299,9 @@ int star_measure(const Image *im, const BgMesh *m, double x0, double y0, const D
     double fx = fwhm, fy = fwhm, ex = 0, ey = 0;
     if (p->method == CENTROID_GAUSS) {
         int half = (int)clampd(ceil(1.6 * fwhm) + 1, 3, 30);
+        double g = p->gain > 0 ? p->gain : 1;
         Box b = { (int)lround(cx) - half, (int)lround(cy) - half, (int)lround(cx) + half, (int)lround(cy) + half,
-                  p->satlevel > 0 ? p->satlevel * 0.999 : 0 };
+                  p->satlevel > 0 ? p->satlevel * 0.999 : 0, bgsig * bgsig, g, NULL };
         if (b.x0 < 0) b.x0 = 0;
         if (b.y0 < 0) b.y0 = 0;
         if (b.x1 >= im->w) b.x1 = im->w - 1;
@@ -240,7 +311,7 @@ int star_measure(const Image *im, const BgMesh *m, double x0, double y0, const D
             for (int x = b.x0; x <= b.x1; x++) { float v = pix(im, x, y); if (isfinite(v) && v - bg > pk) pk = v - bg; }
         double sg = fwhm / FWHM_SIGMA;
         double q[6] = { pk, cx, cy, sg, sg, bg };
-        if (pk > 0 && gauss_fit(im, &b, q, &ex, &ey) == 0 && hypot(q[1] - cx, q[2] - cy) < fmax(1.0, fwhm)) {
+        if (pk > 0 && bgsig > 0 && gauss_fit(im, &b, q, &ex, &ey) == 0 && hypot(q[1] - cx, q[2] - cy) < fmax(1.0, fwhm)) {
             cx = q[1]; cy = q[2];
             fx = FWHM_SIGMA * q[3]; fy = FWHM_SIGMA * q[4];
             fwhm = 0.5 * (fx + fy);
