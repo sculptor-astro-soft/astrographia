@@ -8,3 +8,5 @@
 locale/
 tests/astfield_test
 tests/plate_test
+/build-win/
+__pycache__/

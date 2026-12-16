@@ -2,6 +2,7 @@
 #include "i18n.h"
 #include <locale.h>
 #include <string.h>
+#include "../core/sas_compat.h"
 
 static const char *const CODES[] = { "auto", "es", "en", "fr", "pt" };
 /* each language by its own name, so it can be found whatever the language in use */
@@ -44,6 +45,9 @@ static const char *system_lang(void) {
 
 /* gettext ignores LANGUAGE while the messages locale is "C": look for any real one. */
 static void messages_locale(void) {
+#ifdef _WIN32
+    return;                       /* Windows no tiene locales «xx_YY.UTF-8»; libintl usa LANGUAGE igual */
+#endif
     const char *cur = setlocale(LC_MESSAGES, NULL);
     if (cur && strcmp(cur, "C") && strcmp(cur, "POSIX")) return;
     static const char *const TRY[][5] = {
@@ -80,6 +84,8 @@ void i18n_init(const char *localedir) {
         if (g_file_test(mo, G_FILE_TEST_IS_REGULAR)) dir = g_build_filename(d, "locale", NULL);
         g_free(mo); g_free(d); g_free(exe);
     }
+    char top[1024];                /* Windows: …\share\locale, junto a bin\ */
+    if (!dir && sas_prog_dir(top, sizeof top)) dir = g_build_filename(top, "share", "locale", NULL);
     bindtextdomain(GETTEXT_PACKAGE, dir ? dir : localedir);
     bind_textdomain_codeset(GETTEXT_PACKAGE, "UTF-8");
     textdomain(GETTEXT_PACKAGE);

@@ -10,6 +10,7 @@
 #include <string.h>
 #include <strings.h>
 #include <unistd.h>
+#include "../core/sas_compat.h"
 
 static char *dupstr(const char *s) { size_t l = strlen(s) + 1; char *d = malloc(l); if (d) memcpy(d, s, l); return d; }
 
@@ -34,7 +35,7 @@ Frame *frame_open(const char *path, int start_is_mid, char *err, size_t errlen, 
     if (!f) { snprintf(err, errlen, _("sin memoria")); return NULL; }
     if (fits_read(path, &f->im, err, errlen, warn, warnlen)) { free(f); return NULL; }
     f->path = dupstr(path);
-    const char *b = strrchr(path, '/');
+    const char *b = sas_last_sep(path);
     f->name = dupstr(b ? b + 1 : path);
     f->w = f->im.w; f->h = f->im.h;
     measure(f);

@@ -11,6 +11,7 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include "../core/sas_compat.h"
 
 struct Task {
     char      label[64];
@@ -26,6 +27,8 @@ struct Task {
     char     *url, *dest, *part;
     GIOChannel *errch;
     guint     errwatch;
+    GThread  *errthread;      /* Windows: lee el avance de curl… */
+    int       errfd;          /* …de esta tubería */
     /* thread */
     TaskFn    fn;
     GThread  *th;
@@ -175,7 +178,11 @@ void tasks_cancel_all(void) {
     for (GList *l = tasks; l; l = l->next) {
         Task *t = l->data;
         t->cancel = 1;
+#ifdef _WIN32
+        if (t->is_dl && t->pid) sas_terminate(t->pid);     /* en Windows GPid es el HANDLE del proceso */
+#else
         if (t->is_dl && t->pid > 0) kill(t->pid, SIGTERM);
+#endif
     }
     g_mutex_unlock(&mtx);
 }
@@ -185,25 +192,26 @@ void tasks_cancel_all(void) {
 static int start_child(Task *t);
 
 /* curl --progress-bar writes "###   45.3%" with carriage returns; wget writes "  45%" in its dots */
+static void parse_progress(Task *t, const char *buf) {
+    /* the last percentage in what came */
+    double last = -1;
+    for (const char *p = buf; (p = strchr(p, '%')); p++) {
+        const char *q = p;
+        while (q > buf && (q[-1] == '.' || q[-1] == ',' || (q[-1] >= '0' && q[-1] <= '9'))) q--;
+        if (q < p) { char num[16]; size_t l = (size_t)(p - q) < 15 ? (size_t)(p - q) : 15; memcpy(num, q, l); num[l] = 0;
+            for (char *k = num; *k; k++) if (*k == ',') *k = '.';
+            last = atof(num); }
+    }
+    if (last >= 0) task_progress(t, last / 100.0, NULL);
+}
+
 static gboolean on_err(GIOChannel *ch, GIOCondition c, gpointer d) {
     Task *t = d;
     if (c & (G_IO_IN | G_IO_PRI)) {
         char buf[1024];
         gsize n = 0;
         GIOStatus st = g_io_channel_read_chars(ch, buf, sizeof buf - 1, &n, NULL);
-        if (n > 0) {
-            buf[n] = 0;
-            /* the last percentage in what came */
-            double last = -1;
-            for (char *p = buf; (p = strchr(p, '%')); p++) {
-                char *q = p;
-                while (q > buf && (q[-1] == '.' || q[-1] == ',' || (q[-1] >= '0' && q[-1] <= '9'))) q--;
-                if (q < p) { char num[16]; size_t l = (size_t)(p - q) < 15 ? (size_t)(p - q) : 15; memcpy(num, q, l); num[l] = 0;
-                    for (char *k = num; *k; k++) if (*k == ',') *k = '.';
-                    last = atof(num); }
-            }
-            if (last >= 0) task_progress(t, last / 100.0, NULL);
-        }
+        if (n > 0) { buf[n] = 0; parse_progress(t, buf); }
         if (st == G_IO_STATUS_EOF) { t->errwatch = 0; return FALSE; }
         return TRUE;
     }
@@ -211,10 +219,27 @@ static gboolean on_err(GIOChannel *ch, GIOCondition c, gpointer d) {
     return FALSE;
 }
 
+#ifdef _WIN32
+/* Windows: un hilo lee la salida de errores de curl hasta que se cierra (los canales de GLib sobre
+ * tuberías no avisan bien en Windows) */
+static gpointer err_reader(gpointer d) {
+    Task *t = d;
+    int fd = t->errfd;
+    char buf[1024];
+    int n;
+    while ((n = _read(fd, buf, sizeof buf - 1)) > 0) { buf[n] = 0; parse_progress(t, buf); }
+    _close(fd);
+    return NULL;
+}
+#endif
+
 static void on_child(GPid pid, gint status, gpointer d) {
     Task *t = d;
     g_spawn_close_pid(pid);
     t->pid = 0;
+#ifdef _WIN32
+    if (t->errthread) { g_thread_join(t->errthread); t->errthread = NULL; }
+#endif
     if (t->errwatch) { g_source_remove(t->errwatch); t->errwatch = 0; }
     if (t->errch) { g_io_channel_unref(t->errch); t->errch = NULL; }
     int code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
@@ -233,6 +258,21 @@ static int start_child(Task *t) {
     char *curl[] = { "curl", "-f", "-L", "--progress-bar", "--connect-timeout", "30", "-o", t->part, t->url, NULL };
     char *wget[] = { "wget", "--progress=dot:mega", "-T", "60", "-O", t->part, t->url, NULL };
     gint errfd = -1;
+#ifdef _WIN32
+    /* sin ventana de consola, y el avance leído por un hilo; curl.exe va junto al programa */
+    void *proc = NULL;
+    int r = sas_spawn_hidden(t->tried_wget ? wget : curl, &proc, &errfd);
+    if (r != 0) {
+        if (!t->tried_wget) { t->tried_wget = 1; return start_child(t); }
+        g_snprintf(t->err, sizeof t->err, _("no se encontró curl ni wget: %s"), "curl.exe");
+        return -1;
+    }
+    t->pid = proc;
+    t->errfd = errfd;                     /* el hilo lo lee y lo cierra */
+    t->errthread = errfd >= 0 ? g_thread_new("curl", err_reader, t) : NULL;
+    g_child_watch_add(t->pid, on_child, t);
+    return 0;
+#endif
     GError *e = NULL;
     if (!g_spawn_async_with_pipes(NULL, t->tried_wget ? wget : curl, NULL, G_SPAWN_SEARCH_PATH | G_SPAWN_DO_NOT_REAP_CHILD |
                                   G_SPAWN_STDOUT_TO_DEV_NULL, NULL, NULL, &t->pid, NULL, NULL, &errfd, &e)) {

@@ -10,9 +10,10 @@
 #include <string.h>
 #include <strings.h>
 #include <time.h>
+#include "../core/sas_compat.h"
 
 void platelog_path_for(const Frame *f, char *out, size_t len) {
-    const char *slash = strrchr(f->path, '/');
+    const char *slash = sas_last_sep(f->path);
     if (slash) snprintf(out, len, "%.*s/astrometria.log", (int)(slash - f->path), f->path);
     else snprintf(out, len, "astrometria.log");
 }
