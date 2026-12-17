@@ -6,6 +6,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "test_rand.h"      /* el mismo rand() en todos los sistemas */
 #include <string.h>
 
 static int fails = 0;
