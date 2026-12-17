@@ -1,0 +1,99 @@
+# Astrometria para Windows 7 en adelante: con cada cambio en main se compila (desde Linux, con MinGW-w64 y la
+# pila de GTK2 de observatorium/windows), se arman el instalador y el zip portable, y se publican en la release
+# «windows» del repositorio, que siempre tiene la última versión:
+#   https://github.com/sculptor-astro-soft/astrometria/releases/tag/windows
+# En los pull requests solo se compila, para ver que no se rompió (los archivos quedan como artefactos).
+name: Windows
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  APP: astrometria
+  ARCH: i686
+  OBSERVATORIUM_REF: instalador-windows
+
+jobs:
+  windows:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: app
+
+      - uses: actions/checkout@v4
+        with:
+          repository: sculptor-astro-soft/observatorium
+          ref: ${{ env.OBSERVATORIUM_REF }}
+          path: observatorium
+
+      - name: Herramientas (MinGW-w64, NSIS)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-i686 g++-mingw-w64-i686 mingw-w64-tools autoconf automake \
+            libtool gettext autopoint pkg-config zip nsis ninja-build
+          pip install --break-system-packages -q meson
+
+      # La pila de GTK2 tarda unos 9 minutos: se guarda mientras no cambien sus fuentes
+      - name: Pila de GTK2 en caché
+        id: pila
+        uses: actions/cache@v4
+        with:
+          path: observatorium/windows/build/${{ env.ARCH }}/root
+          key: gtk2-win7-${{ env.ARCH }}-${{ hashFiles('observatorium/windows/build-deps.sh', 'observatorium/windows/SHA256SUMS') }}
+
+      - name: Pila de GTK2
+        if: steps.pila.outputs.cache-hit != 'true'
+        run: sh observatorium/windows/build-deps.sh
+
+      - name: Compilar y armar el zip
+        run: sh observatorium/windows/make-app.sh "$APP" "$GITHUB_WORKSPACE/app"
+
+      - name: Instalador
+        run: sh observatorium/windows/make-installer.sh "$APP" "$GITHUB_WORKSPACE/app"
+
+      - name: Nombres fijos para los enlaces
+        run: |
+          B=observatorium/windows/build/$ARCH
+          mkdir -p out
+          cp "$B"/"$APP"-*-setup-win7-"$ARCH".exe "out/$APP-setup-win7-$ARCH.exe"
+          cp "$B/$APP-win7-$ARCH.zip" "out/$APP-win7-$ARCH.zip"
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.APP }}-windows-${{ env.ARCH }}
+          path: out/
+
+      - name: Publicar en la release «windows»
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd app
+          git tag -f windows
+          git push -f origin windows
+          V=$(sed -n 's/^#define [A-Z_]*VERSION "\([0-9.]*\)".*/\1/p' src/version.h)
+          NOTES="Astrometria $V para Windows 7 en adelante (7, 8, 8.1, 10 y 11; 32 bits, anda también en los de 64).
+
+          - **Instalador**: \`$APP-setup-win7-$ARCH.exe\`. Instala en Archivos de programa, con acceso en el menú Inicio y en «Agregar o quitar programas».
+          - **Portable**: \`$APP-win7-$ARCH.zip\`. Se descomprime en cualquier lugar (también un pendrive) y se abre \`bin\\$APP.exe\`.
+
+          Se arma sola con cada cambio en \`main\`; esta es la del commit $(git rev-parse --short HEAD) ($(date -u +%Y-%m-%d))."
+          if gh release view windows >/dev/null 2>&1; then
+            gh release edit windows --title "Astrometria $V para Windows" --notes "$NOTES"
+          else
+            gh release create windows --title "Astrometria $V para Windows" --notes "$NOTES"
+          fi
+          gh release upload windows ../out/* --clobber
