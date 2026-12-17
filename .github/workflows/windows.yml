@@ -21,7 +21,7 @@ concurrency:
 env:
   APP: astrometria
   ARCH: i686
-  OBSERVATORIUM_REF: main
+  OBSERVATORIUM_REF: instalador-windows
 
 jobs:
   windows:
