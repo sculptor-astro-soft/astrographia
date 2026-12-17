@@ -9,15 +9,20 @@ WARN     = -std=gnu99 -Wall -Wextra -Wno-format-truncation -DGETTEXT_PACKAGE='"a
 # Better to say what is missing (only "make clean" works without it).
 ifeq ($(filter clean,$(MAKECMDGOALS)),)
 ifneq ($(shell pkg-config --exists gtk+-2.0 2>/dev/null && echo si),si)
-$(error Faltan pkg-config o los archivos de desarrollo de GTK 2 (gtk+-2.0). Debian/Ubuntu: sudo apt install build-essential pkg-config libgtk2.0-dev gettext ; Fedora: sudo dnf install gcc make pkgconf-pkg-config gtk2-devel gettext ; Slackware 15: vienen con gtk+2)
+$(error Faltan pkg-config o los archivos de desarrollo de GTK 2 (gtk+-2.0). Debian/Ubuntu: sudo apt install build-essential pkg-config libgtk2.0-dev gettext ; Fedora: sudo dnf install gcc make pkgconf-pkg-config gtk2-devel gettext ; Slackware 15: vienen con gtk+2 ; FreeBSD: pkg install gtk2 pkgconf gettext-tools gmake)
 endif
 # the translations are compiled with msgfmt (GNU gettext)
 ifeq ($(shell command -v msgfmt 2>/dev/null),)
-$(error Falta msgfmt para compilar las traducciones. Debian/Ubuntu: sudo apt install gettext ; Fedora: sudo dnf install gettext ; Slackware 15: paquete gettext-tools)
+$(error Falta msgfmt para compilar las traducciones. Debian/Ubuntu: sudo apt install gettext ; Fedora: sudo dnf install gettext ; Slackware 15: paquete gettext-tools ; FreeBSD: pkg install gtk2 pkgconf gettext-tools gmake)
 endif
 endif
 GTKFLAGS = $(shell pkg-config --cflags gtk+-2.0) -DGLIB_DISABLE_DEPRECATION_WARNINGS
 LIBS     = $(shell pkg-config --libs gtk+-2.0) -lm
+
+# FreeBSD y los otros BSD: gettext está en los paquetes (LOCALBASE), no en el sistema
+include tools/sas-bsd.mk
+WARN    += $(SAS_CPPFLAGS)
+LIBS    += $(SAS_LIBS)
 
 # Languages: the text in the sources is Spanish; po/<lang>.po translates it (see po/README)
 LINGUAS = en fr pt
@@ -34,14 +39,14 @@ all: $(APP) $(MO)
 APPOBJ = src/tasks.o src/astfield.o src/hdrfixui.o src/frame.o src/config.o src/reduce.o src/report.o src/repcheck.o src/obsparse.o src/orbreport.o src/platelog.o src/cli.o src/splash.o src/i18n.o src/app_icon.o src/about.o src/sculptor_icons.o src/main.o
 
 $(APP): $(CORE) $(APPOBJ)
-	$(CC) $(LDFLAGS) -o $@ $^ $(LIBS)
+	$(CC) $(LDFLAGS) $(SAS_CPPFLAGS) -o $@ $^ $(LIBS)
 
 core/%.o: core/%.c core/*.h
 	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
 
 # ERFA (BSD-3), only the Earth and planet ephemerides
 core/erfa/epv00.o core/erfa/plan94.o: core/erfa/%.o: core/erfa/%.c core/erfa/erfa_epv00.h
-	$(CC) $(CFLAGS) -std=gnu99 -c -o $@ $<
+	$(CC) $(CFLAGS) $(SAS_CPPFLAGS) -std=gnu99 -c -o $@ $<
 
 core/orbit.o core/mpcorb.o core/sbdb.o: core/%.o: core/%.c core/*.h core/erfa/erfa_epv00.h
 	$(CC) $(CFLAGS) $(WARN) -c -o $@ $<
@@ -78,28 +83,28 @@ update-po: pot
 
 # the tests use only the core: no GTK and no display needed
 core/tests/core_test: core/tests/core_test.c $(CORE)
-	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm $(SAS_LIBS)
 
 tests/report_test: tests/report_test.c src/report.o src/repcheck.o src/obsparse.o src/config.o $(CORE)
-	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm $(SAS_LIBS)
 
 core/tests/orbit_test: core/tests/orbit_test.c $(CORE)
-	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm $(SAS_LIBS)
 
 core/tests/mpcorb_test: core/tests/mpcorb_test.c $(CORE)
-	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm $(SAS_LIBS)
 
 tests/plate_test: tests/plate_test.c src/frame.o src/platelog.o src/config.o $(CORE)
-	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm $(SAS_LIBS)
 
 core/tests/centroid_test: core/tests/centroid_test.c $(CORE)
-	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm $(SAS_LIBS)
 
 core/tests/uncert_test: core/tests/uncert_test.c $(CORE)
-	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm $(SAS_LIBS)
 
 tests/astfield_test: tests/astfield_test.c src/astfield.o src/orbreport.o src/obsparse.o src/report.o src/repcheck.o src/config.o $(CORE)
-	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm
+	$(CC) $(CFLAGS) $(WARN) $(GTKFLAGS) -o $@ $^ $(shell pkg-config --libs glib-2.0) -lm $(SAS_LIBS)
 
 check: core/tests/core_test core/tests/centroid_test tests/report_test core/tests/orbit_test core/tests/mpcorb_test core/tests/uncert_test tests/plate_test tests/astfield_test
 	./core/tests/core_test
@@ -116,7 +121,7 @@ test: check
 
 # a synthetic series to try the program: make demo && ./astrometria demo/*.fits
 tests/make_series: tests/make_series.c $(CORE)
-	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm
+	$(CC) $(CFLAGS) $(WARN) -o $@ $^ -lm $(SAS_LIBS)
 
 demo: tests/make_series
 	./tests/make_series demo

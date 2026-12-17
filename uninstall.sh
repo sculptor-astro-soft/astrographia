@@ -1,5 +1,5 @@
 #!/bin/sh
-# uninstall.sh — desinstala Astrometria, una app de Sculptor Observatorium (Sculptor Astro Soft).
+# uninstall.sh — desinstala ‹Nombre›, una app de Sculptor Observatorium (Sculptor Astro Soft).
 # © 2026 Santiago Roland, Sculptor Astro Soft. GNU General Public License, versión 3 o posterior.
 #
 # Módulo común de la familia: este archivo es IDÉNTICO en todas las apps salvo las dos líneas APP= y NAME= de
@@ -63,9 +63,10 @@ PREFIX=${PREFIX%/}
 S=$PREFIX/share
 
 # El usuario dueño de los archivos: bajo sudo, el que lo llamó (y sin sus variables XDG, que sudo no pasa)
-if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ] && [ "$SUDO_USER" != root ]; then
-    UHOME=$(getent passwd "$SUDO_USER" 2>/dev/null | cut -d: -f6)
-    [ -n "$UHOME" ] || UHOME=$(eval echo "~$SUDO_USER")
+CALLER=${SUDO_USER:-${DOAS_USER:-}}             # sudo, o doas (lo habitual en los BSD)
+if [ "$(id -u)" = 0 ] && [ -n "$CALLER" ] && [ "$CALLER" != root ]; then
+    UHOME=$(getent passwd "$CALLER" 2>/dev/null | cut -d: -f6)
+    [ -n "$UHOME" ] || UHOME=$(eval echo "~$CALLER")
     XDG_DATA_HOME="" XDG_CONFIG_HOME="" XDG_CACHE_HOME=""
 else
     UHOME=$HOME
@@ -146,10 +147,11 @@ if [ -n "$INSTALLED" ] && [ $DRY = 0 ] && [ "$(id -u)" != 0 ]; then
     need=0
     for p in "$PREFIX/bin" "$S"; do [ -e "$p" ] && [ ! -w "$p" ] && need=1; done
     if [ $need = 1 ]; then
-        command -v sudo >/dev/null 2>&1 || die "no hay permiso para escribir en $PREFIX: correlo como root"
+        ROOT=$(command -v sudo >/dev/null 2>&1 && echo sudo || { command -v doas >/dev/null 2>&1 && echo doas; })
+        [ -n "$ROOT" ] || die "no hay permiso para escribir en $PREFIX: correlo como root"
         say "Hace falta permiso de administrador para $PREFIX."
         case $DATA in purge) M=--purge ;; *) M=--keep-data ;; esac
-        exec sudo sh "$0" --reexec --prefix "$PREFIX" $M
+        exec $ROOT sh "$0" --reexec --prefix "$PREFIX" $M
     fi
 fi
 

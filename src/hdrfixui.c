@@ -225,13 +225,13 @@ gboolean hdrfix_dialog(GtkWindow *parent, int n, char *const *names, HfList *lis
 }
 
 void hdrfix_summary(int n, const HfList *lists, char *out, size_t len) {
-    int add = 0, fix = 0, notes = 0, imgs = 0;
+    int add = 0, fix = 0, imgs = 0;
     for (int i = 0; i < n; i++) {
         int any = 0;
         for (int j = 0; j < lists[i].n; j++) {
             const HfItem *it = &lists[i].it[j];
-            if (it->kind == HF_NOTE) notes++;
-            else if (it->on) { if (it->kind == HF_ADD) add++; else fix++; any = 1; }
+            if (it->kind == HF_NOTE) continue;     /* los avisos no se escriben: no cuentan */
+            if (it->on) { if (it->kind == HF_ADD) add++; else fix++; any = 1; }
         }
         imgs += any;
     }
