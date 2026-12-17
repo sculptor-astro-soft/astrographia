@@ -45,9 +45,10 @@ jobs:
           pip install --break-system-packages -q meson
 
       # La pila de GTK2 tarda unos 9 minutos: se guarda mientras no cambien sus fuentes
+      # (se guarda apenas se compila, así queda aunque después falle algo de la app)
       - name: Pila de GTK2 en caché
         id: pila
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: observatorium/windows/build/${{ env.ARCH }}/root
           key: gtk2-win7-${{ env.ARCH }}-${{ hashFiles('observatorium/windows/build-deps.sh', 'observatorium/windows/SHA256SUMS') }}
@@ -55,6 +56,13 @@ jobs:
       - name: Pila de GTK2
         if: steps.pila.outputs.cache-hit != 'true'
         run: sh observatorium/windows/build-deps.sh
+
+      - name: Guardar la pila de GTK2
+        if: steps.pila.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: observatorium/windows/build/${{ env.ARCH }}/root
+          key: ${{ steps.pila.outputs.cache-primary-key }}
 
       - name: Compilar y armar el zip
         run: sh observatorium/windows/make-app.sh "$APP" "$GITHUB_WORKSPACE/app"
