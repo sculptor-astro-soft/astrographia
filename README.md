@@ -457,7 +457,7 @@ FreeBSD no trae `curl` ni `wget`: hace falta uno de los dos para bajar los catá
 Makefile los busca ahí solo:
 
 ```sh
-pkgin install gtk2+ pkgconf gettext-tools gmake git curl
+pkgin install gtk2+ pkg-config gettext-tools gmake git curl
 git clone https://github.com/sculptor-astro-soft/astrometria.git
 cd astrometria
 gmake
