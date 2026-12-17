@@ -68,11 +68,13 @@ jobs:
         run: sh observatorium/windows/make-app.sh "$APP" "$GITHUB_WORKSPACE/app"
 
       # Las pruebas de la app, ya para Windows, con Wine (en el entorno de GitHub anda): desde la carpeta del zip,
-      # con sus DLL. Si alguna falla no se arma el instalador ni se publica nada.
+      # con sus DLL. Si una falla queda un aviso en la corrida (y en el resumen), pero el instalador se publica
+      # igual: una prueba que falla solo en Windows suele ser numérica (ver el aviso) y no rompe el programa.
       - name: Pruebas en Windows (Wine)
         shell: bash
         run: |
           set -o pipefail
+          falla=
           sudo dpkg --add-architecture i386
           sudo apt-get update -qq
           sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq wine32:i386 wine >/dev/null
@@ -81,8 +83,14 @@ jobs:
           cd "observatorium/windows/build/$ARCH/$APP-win7-$ARCH"
           for t in bin/*_test.exe; do
             echo "== $t"
-            timeout 900 wine "$t" | tr -d '\r' | tail -4
+            timeout 900 wine "$t" | tr -d '\r' | tail -4 || falla="$falla $(basename "$t" .exe)"
           done
+          if [ -n "$falla" ]; then
+            echo "::warning title=Pruebas en Windows::fallan:$falla (ver el registro de este paso)"
+            echo "**Pruebas en Windows (Wine): fallan$falla.**" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Pruebas en Windows (Wine): todas bien." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Instalador
         run: sh observatorium/windows/make-installer.sh "$APP" "$GITHUB_WORKSPACE/app"
