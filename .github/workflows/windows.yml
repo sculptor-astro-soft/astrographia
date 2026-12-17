@@ -51,7 +51,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: observatorium/windows/build/${{ env.ARCH }}/root
-          key: gtk2-win7-${{ env.ARCH }}-${{ hashFiles('observatorium/windows/build-deps.sh', 'observatorium/windows/SHA256SUMS') }}
+          key: win7-${{ env.ARCH }}-${{ hashFiles('observatorium/windows/build-deps.sh', 'observatorium/windows/SHA256SUMS') }}
 
       - name: Pila de GTK2
         if: steps.pila.outputs.cache-hit != 'true'
@@ -67,6 +67,23 @@ jobs:
       - name: Compilar y armar el zip
         run: sh observatorium/windows/make-app.sh "$APP" "$GITHUB_WORKSPACE/app"
 
+      # Las pruebas de la app, ya para Windows, con Wine (en el entorno de GitHub anda): desde la carpeta del zip,
+      # con sus DLL. Si alguna falla no se arma el instalador ni se publica nada.
+      - name: Pruebas en Windows (Wine)
+        shell: bash
+        run: |
+          set -o pipefail
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq wine32:i386 wine >/dev/null
+          export WINEDEBUG=-all WINEARCH=win32 WINEPREFIX=$HOME/.wine32
+          wineboot -i >/dev/null 2>&1 || true
+          cd "observatorium/windows/build/$ARCH/$APP-win7-$ARCH"
+          for t in bin/*_test.exe; do
+            echo "== $t"
+            timeout 900 wine "$t" | tr -d '\r' | tail -4
+          done
+
       - name: Instalador
         run: sh observatorium/windows/make-installer.sh "$APP" "$GITHUB_WORKSPACE/app"
 
@@ -74,7 +91,7 @@ jobs:
         run: |
           B=observatorium/windows/build/$ARCH
           mkdir -p out
-          cp "$B"/"$APP"-*-setup-win7-"$ARCH".exe "out/$APP-setup-win7-$ARCH.exe"
+          cp "$B"/"$APP"-*-setup-win7-"$ARCH".exe "out/$APP-win7-setup.exe"
           cp "$B/$APP-win7-$ARCH.zip" "out/$APP-win7-$ARCH.zip"
           (cd out && sha256sum * > SHA256SUMS.txt)
           ls -l out
@@ -95,7 +112,7 @@ jobs:
           V=$(sed -n 's/^#define [A-Z_]*VERSION "\([0-9.]*\)".*/\1/p' src/version.h)
           NOTES="Astrometria $V para Windows 7 en adelante (7, 8, 8.1, 10 y 11; 32 bits, anda también en los de 64).
 
-          - **Instalador**: \`$APP-setup-win7-$ARCH.exe\`. Instala en Archivos de programa, con acceso en el menú Inicio y en «Agregar o quitar programas».
+          - **Instalador**: \`$APP-win7-setup.exe\`. Instala en Archivos de programa\\Sculptor Observatorium, con acceso en el menú Inicio y en «Agregar o quitar programas».
           - **Portable**: \`$APP-win7-$ARCH.zip\`. Se descomprime en cualquier lugar (también un pendrive) y se abre \`bin\\$APP.exe\`.
 
           Se arma sola con cada cambio en \`main\`; esta es la del commit $(git rev-parse --short HEAD) ($(date -u +%Y-%m-%d))."

@@ -372,16 +372,17 @@ cd observatorium
 
 Para **Windows 7 en adelante** (7, 8, 8.1, 10 y 11) hay un instalador. Es de 32 bits y anda también en los de 64:
 
-- **[Instalador](https://github.com/sculptor-astro-soft/astrometria/releases/download/windows/astrometria-setup-win7-i686.exe)**:
-  instala en «Archivos de programa\Sculptor Astro Soft\Astrometria», con acceso en el menú Inicio, y se
-  desinstala desde «Agregar o quitar programas».
+- **[Instalador](https://github.com/sculptor-astro-soft/astrometria/releases/download/windows/astrometria-win7-setup.exe)**:
+  instala en «Archivos de programa\Sculptor Observatorium\Astrometria», con acceso en la carpeta «Sculptor
+  Observatorium» del menú Inicio, y se desinstala desde «Agregar o quitar programas».
 - **[Portable](https://github.com/sculptor-astro-soft/astrometria/releases/download/windows/astrometria-win7-i686.zip)**:
   se descomprime en cualquier lugar (también un pendrive) y se abre `bin\astrometria.exe`. No instala nada.
 
 Los dos se arman solos con cada cambio y están en la release
 [«windows»](https://github.com/sculptor-astro-soft/astrometria/releases/tag/windows), que siempre tiene la última
 versión. Traen todo lo que hace falta: GTK, las fuentes y `curl` para las descargas. La configuración y las órbitas
-quedan en `%LOCALAPPDATA%\astrometria`, y desinstalar no las borra.
+quedan en `%LOCALAPPDATA%\astrometria`. Al desinstalar, Windows pregunta si también se borran; por omisión se
+conservan.
 
 Para compilar la versión de Windows desde Linux, ver `windows/README.md` en
 [Sculptor Observatorium](https://github.com/sculptor-astro-soft/observatorium).
