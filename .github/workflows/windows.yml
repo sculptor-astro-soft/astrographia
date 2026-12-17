@@ -21,7 +21,7 @@ concurrency:
 env:
   APP: astrometria
   ARCH: i686
-  OBSERVATORIUM_REF: instalador-windows
+  OBSERVATORIUM_REF: main
 
 jobs:
   windows:
@@ -68,8 +68,8 @@ jobs:
         run: sh observatorium/windows/make-app.sh "$APP" "$GITHUB_WORKSPACE/app"
 
       # Las pruebas de la app, ya para Windows, con Wine (en el entorno de GitHub anda): desde la carpeta del zip,
-      # con sus DLL. Si una falla queda un aviso en la corrida (y en el resumen), pero el instalador se publica
-      # igual: una prueba que falla solo en Windows suele ser numérica (ver el aviso) y no rompe el programa.
+      # con sus DLL. Dan lo mismo que en Linux (el ruido de las pruebas sale de core/tests/test_rand.h, igual en
+      # todos los sistemas): si alguna falla, no se arma el instalador ni se publica nada.
       - name: Pruebas en Windows (Wine)
         shell: bash
         run: |
@@ -86,21 +86,12 @@ jobs:
             timeout 900 wine "$t" | tr -d '\r' | tail -4 || falla="$falla $(basename "$t" .exe)"
           done
           if [ -n "$falla" ]; then
-            echo "::warning title=Pruebas en Windows::fallan:$falla (ver el registro de este paso)"
+            echo "::error title=Pruebas en Windows::fallan:$falla (ver el registro de este paso)"
             echo "**Pruebas en Windows (Wine): fallan$falla.**" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           else
             echo "Pruebas en Windows (Wine): todas bien." >> "$GITHUB_STEP_SUMMARY"
           fi
-
-      - name: DIAGNÓSTICO (temporal)
-        shell: bash
-        continue-on-error: true
-        run: |
-          export WINEDEBUG=-all WINEARCH=win32 WINEPREFIX=$HOME/.wine32
-          i686-w64-mingw32-gcc -O2 -msse2 -mfpmath=sse -march=i686 -D__USE_MINGW_ANSI_STDIO=1 -o probe.exe app/tools/winprobe/probe.c -lm
-          wine probe.exe | tr -d '\r'
-          cd "observatorium/windows/build/$ARCH/$APP-win7-$ARCH"
-          wine bin/orbit_test.exe | tr -d '\r'
 
       - name: Instalador
         run: sh observatorium/windows/make-installer.sh "$APP" "$GITHUB_WORKSPACE/app"

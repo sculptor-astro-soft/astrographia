@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "../core/tests/test_rand.h"      /* el mismo rand() en todos los sistemas */
 #include <string.h>
 #include <sys/stat.h>
 
