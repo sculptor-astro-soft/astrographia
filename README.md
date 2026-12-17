@@ -2,10 +2,10 @@
 
 *Astrometry of small Solar System bodies, plate solving and preliminary orbits*
 
-**Astrometria** es astrometría de imágenes CCD y órbitas de asteroides y cometas, para el escritorio (Linux y otros
-Unix): reduce la placa, mide las posiciones, arma el reporte al Minor Planet Center y calcula órbitas. El nombre
-viene de la *Carte du Ciel* y del Catálogo Astrográfico, el gran proyecto de astrometría fotográfica que empezó en
-1887.
+**Astrometria** es astrometría de imágenes CCD y órbitas de asteroides y cometas, para el escritorio (Linux,
+FreeBSD y Windows): reduce la placa, mide las posiciones, arma el reporte al Minor Planet Center y calcula órbitas.
+El nombre es el de la disciplina en latín, como Photometria y Uranographia en la misma familia. Hasta la 0.10 se
+llamaba Astrographia.
 
 Es parte de la suite [Sculptor Observatorium](https://github.com/sculptor-astro-soft/observatorium) de Sculptor Astro
 Soft, que reúne los programas de escritorio. Está escrita en C con GTK2 y Cairo, sin otras dependencias, y funciona
@@ -368,6 +368,24 @@ cd observatorium
 ./install.sh astrometria          # solo Astrometria; sin nombres, todas las apps
 ```
 
+### Windows (desde la 0.10)
+
+Para **Windows 7 en adelante** (7, 8, 8.1, 10 y 11) hay un instalador. Es de 32 bits y anda también en los de 64:
+
+- **[Instalador](https://github.com/sculptor-astro-soft/astrometria/releases/download/windows/astrometria-setup-win7-i686.exe)**:
+  instala en «Archivos de programa\Sculptor Astro Soft\Astrometria», con acceso en el menú Inicio, y se
+  desinstala desde «Agregar o quitar programas».
+- **[Portable](https://github.com/sculptor-astro-soft/astrometria/releases/download/windows/astrometria-win7-i686.zip)**:
+  se descomprime en cualquier lugar (también un pendrive) y se abre `bin\astrometria.exe`. No instala nada.
+
+Los dos se arman solos con cada cambio y están en la release
+[«windows»](https://github.com/sculptor-astro-soft/astrometria/releases/tag/windows), que siempre tiene la última
+versión. Traen todo lo que hace falta: GTK, las fuentes y `curl` para las descargas. La configuración y las órbitas
+quedan en `%LOCALAPPDATA%\astrometria`, y desinstalar no las borra.
+
+Para compilar la versión de Windows desde Linux, ver `windows/README.md` en
+[Sculptor Observatorium](https://github.com/sculptor-astro-soft/observatorium).
+
 ### Compilar desde el código
 
 ```sh
@@ -533,6 +551,10 @@ sentido horario y antihorario, **N** pone el norte arriba. **F1** las lista toda
 - `astrometria.log`, junto a las imágenes: el registro de las reducciones, como el de Astrometrica.
 
 El idioma de la interfaz se comparte con las demás apps de la familia, en `~/.config/sculptor-astro-soft/`.
+
+En **Windows**, `~/.config/astrometria` y `~/.local/share/astrometria` son la misma carpeta,
+`%LOCALAPPDATA%\astrometria`, y el idioma queda en `%LOCALAPPDATA%\sculptor-astro-soft`. El caché (`~/.cache`) va a
+la carpeta de archivos temporales de Internet de Windows.
 
 ## Convenciones
 
