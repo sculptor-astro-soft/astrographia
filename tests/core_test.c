@@ -17,6 +17,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "test_rand.h"      /* el mismo rand() en todos los sistemas */
 #include <string.h>
 #include <unistd.h>
 
