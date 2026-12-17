@@ -397,8 +397,19 @@ sudo make install          # o ./astrometria sin instalar
 
 **Fedora:** `sudo dnf install gcc make pkgconf-pkg-config gtk2-devel gettext git curl`
 
-**Otros Unix:** NetBSD, FreeBSD y OpenBSD, con GTK 2 de pkgsrc o de ports y GNU make (`gmake`, porque el
-Makefile usa `$(shell …)`).
+**FreeBSD** (y GhostBSD), con GNU make (desde la 0.10):
+
+```sh
+pkg install gtk2 pkgconf gettext-tools gmake git curl
+gmake
+gmake test
+gmake install              # en /usr/local
+```
+
+FreeBSD no trae `curl` ni `wget`: hace falta uno de los dos para bajar los catálogos y las órbitas.
+
+**Otros Unix:** NetBSD y OpenBSD, con GTK 2 de pkgsrc o de ports y GNU make (`gmake`, porque el Makefile usa
+`$(shell …)`).
 
 **Si falta algo**, `make` lo avisa antes de compilar y dice qué paquete instalar. Para comprobarlo a mano:
 
