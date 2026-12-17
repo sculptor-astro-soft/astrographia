@@ -5,6 +5,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "test_rand.h"      /* el mismo rand() en todos los sistemas */
 #include <string.h>
 #include <time.h>
 
@@ -86,9 +87,11 @@ int main(void) {
     int op = n == 3 ? mpcorb_open(&db, "/tmp/ag_mpcorb_test.bin", msg, sizeof msg) : -1;
     CHECK(n == 3 && op == 0 && db.n == 3 && !strcmp(db.source, "MPCORB") && fabs(db.epoch - 2461200.5) < 1e-9, "conversión: %ld órbitas, fuente %s %s", n, op ? "-" : db.source, msg);
     if (op == 0) mpcorb_close(&db);
-    if (system("gzip -kf /tmp/ag_mpcorb_test.dat")) printf("  (sin gzip)\n");
-    n = mpcorb_convert("/tmp/ag_mpcorb_test.dat.gz", "/tmp/ag_mpcorb_test2.bin", NULL, NULL, msg, sizeof msg);
-    CHECK(n == 3, "conversión desde .gz: %ld órbitas %s", n, msg);
+    /* el .gz lo arma el comando gzip; donde no está (Windows) esta comprobación se saltea */
+    if (system("gzip -kf /tmp/ag_mpcorb_test.dat") == 0) {
+        n = mpcorb_convert("/tmp/ag_mpcorb_test.dat.gz", "/tmp/ag_mpcorb_test2.bin", NULL, NULL, msg, sizeof msg);
+        CHECK(n == 3, "conversión desde .gz: %ld órbitas %s", n, msg);
+    } else printf("  (sin el comando gzip: no se prueba la conversión desde .gz)\n");
 
     /* --- places against JPL Horizons (geocentric, astrometric). Elements of JPL at 2026-06-30. */
     MpcRec R[3];

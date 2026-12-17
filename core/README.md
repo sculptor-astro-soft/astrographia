@@ -82,6 +82,15 @@ Ese archivo tiene que dar:
 `plate` usa solo la estructura `Star` de `star.h`, sin ninguna dependencia de la lectura de imágenes. `catalog`,
 `match` y `photband` no dependen de nada.
 
+### Windows
+`sas_compat.{h,c}` junta lo que cambia entre Linux y Windows (7 en adelante). En Linux no cambia nada. Para
+Windows, la aplicación compila con MinGW-w64 y `-include core/sas_compat.h -Icore/winstub`: así las funciones de
+POSIX toman rutas en UTF-8 y abren en binario, `mmap` cae en leer el archivo entero, y el resto del núcleo queda
+igual. `catalog` baja de VizieR con `sas_run` (fork/exec o CreateProcess) y `mpcorb` descomprime con
+`sas_gunzip_open` (gzip o zlib, que en Windows hay que enlazar con `-lz`). Es el mismo archivo que usan todas las
+apps de escritorio de Sculptor Astro Soft; la pila de GTK y el zip están en
+[observatorium/windows](https://github.com/sculptor-astro-soft/observatorium/tree/main/windows).
+
 ### Los arreglos van al núcleo
 Un arreglo en el núcleo se hace en este repositorio, o en la aplicación seguido de `git subtree push`, y después
 cada aplicación lo trae con `git subtree pull`. Si se edita la copia de una sola aplicación sin subirla, las dos
