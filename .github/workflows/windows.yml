@@ -92,6 +92,16 @@ jobs:
             echo "Pruebas en Windows (Wine): todas bien." >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: DIAGNÓSTICO (temporal)
+        shell: bash
+        continue-on-error: true
+        run: |
+          export WINEDEBUG=-all WINEARCH=win32 WINEPREFIX=$HOME/.wine32
+          i686-w64-mingw32-gcc -O2 -msse2 -mfpmath=sse -march=i686 -D__USE_MINGW_ANSI_STDIO=1 -o probe.exe app/tools/winprobe/probe.c -lm
+          wine probe.exe | tr -d '\r'
+          cd "observatorium/windows/build/$ARCH/$APP-win7-$ARCH"
+          wine bin/orbit_test.exe | tr -d '\r'
+
       - name: Instalador
         run: sh observatorium/windows/make-installer.sh "$APP" "$GITHUB_WORKSPACE/app"
 
